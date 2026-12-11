@@ -14,6 +14,7 @@ import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
+import { useCalls } from "@/lib/calls/CallProvider";
 import { usePerson, useThread, useTyping, type Message } from "@/lib/chats";
 import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadMedia } from "@/lib/media";
@@ -55,6 +56,12 @@ export default function Chat() {
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [held, setHeld] = useState<Message | null>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const { startCall } = useCalls();
+  const call = (voice: boolean) => {
+    if (!who?.person) return;
+    haptic.light();
+    startCall({ id, name: who.person.full_name ?? "Ember user", avatar: who.person.avatar_url }, voice);
+  };
 
   const byId = useMemo(() => new Map(thread.messages.map((m) => [m.id, m])), [thread.messages]);
   // Newest first, for a list that starts at the bottom.
@@ -128,18 +135,8 @@ export default function Chat() {
             )}
           </View>
         </PressableScale>
-        <IconButton
-          icon="Phone"
-          label="Voice call"
-          variant="plain"
-          onPress={() => toast.show("Calls come in the next part of this stage")}
-        />
-        <IconButton
-          icon="Video"
-          label="Video call"
-          variant="plain"
-          onPress={() => toast.show("Calls come in the next part of this stage")}
-        />
+        <IconButton icon="Phone" label="Voice call" variant="plain" onPress={() => call(true)} />
+        <IconButton icon="Video" label="Video call" variant="plain" onPress={() => call(false)} />
       </View>
 
       {thread.loading ? (
