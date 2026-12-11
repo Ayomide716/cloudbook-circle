@@ -37,6 +37,7 @@ import { dbChannel } from "@/lib/realtime";
 import { markMessagesDelivered } from "@/lib/delivered";
 import { useResync } from "@/hooks/use-resync";
 import { disablePush } from "@/lib/web-push";
+import { useSession } from "@/hooks/use-session";
 import { isSubPage } from "@/lib/sub-pages";
 
 interface NavigationProps {
@@ -45,7 +46,11 @@ interface NavigationProps {
   hideMobileTopBar?: boolean;
 }
 
-export const AppNavigation = ({ currentUserId, hideMobileTopBar = false }: NavigationProps) => {
+export const AppNavigation = ({ currentUserId: pageUserId, hideMobileTopBar = false }: NavigationProps) => {
+  // Pages pass their user once they've loaded it; until then (a slow feed, a page still fetching)
+  // the signed-in session stands in, so the tab bar is there from the first frame.
+  const session = useSession();
+  const currentUserId = pageUserId ?? session?.user.id;
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
