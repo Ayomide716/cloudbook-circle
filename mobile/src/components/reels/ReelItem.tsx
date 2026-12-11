@@ -102,6 +102,18 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
   const [held, setHeld] = useState(false);
   const [seekFlash, setSeekFlash] = useState<{ side: -1 | 1; n: number } | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
+  // The 10 s and play/pause marks show for a moment, then fade away (as on TikTok).
+  const [tapFlash, setTapFlash] = useState<{ playing: boolean; n: number } | null>(null);
+  useEffect(() => {
+    if (!seekFlash) return;
+    const t = setTimeout(() => setSeekFlash(null), 650);
+    return () => clearTimeout(t);
+  }, [seekFlash]);
+  useEffect(() => {
+    if (!tapFlash) return;
+    const t = setTimeout(() => setTapFlash(null), 700);
+    return () => clearTimeout(t);
+  }, [tapFlash]);
   const resumeAfterScrub = useRef(false);
   const seekBy = (secs: number) => {
     const d = player.duration || 0;
@@ -113,7 +125,10 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
     maxDuration: 250,
     onActivate: () => {
       haptic.tick();
-      setPaused((p) => !p);
+      setPaused((p) => {
+        setTapFlash((f) => ({ playing: p, n: (f?.n ?? 0) + 1 }));
+        return !p;
+      });
     },
   });
   const double = useTapGesture({
@@ -240,9 +255,15 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
         </Animated.View>
       )}
 
-      {paused && (
-        <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} pointerEvents="none" style={styles.playGlyph}>
-          <Icon name="Play" size={34} color="rgba(255,255,255,0.92)" solid />
+      {tapFlash && (
+        <Animated.View
+          key={tapFlash.n}
+          entering={FadeIn.duration(120)}
+          exiting={FadeOut.duration(260)}
+          pointerEvents="none"
+          style={styles.playGlyph}
+        >
+          <Icon name={tapFlash.playing ? "Play" : "Pause"} size={34} color="rgba(255,255,255,0.92)" solid />
         </Animated.View>
       )}
       {burst > 0 && <HeartBurst key={burst} />}

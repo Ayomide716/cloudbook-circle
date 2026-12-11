@@ -27,14 +27,17 @@ export function MediaPanel({
   onSticker,
   onGif,
   onGiphySticker,
+  kinds,
 }: {
   height: number;
+  /** Which tabs to offer (all three in chat); one alone hides the tab row. */
+  kinds?: Tab[];
   onSticker: (id: string) => void;
   onGif: (url: string) => void;
   onGiphySticker: (url: string) => void;
 }) {
   const { colors } = useTheme();
-  const [tab, setTab] = useState<Tab>("stickers");
+  const [tab, setTab] = useState<Tab>(kinds?.[0] ?? "stickers");
   const [pack, setPack] = useState(STICKER_PACKS[0]?.id ?? "faces");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GifResult[] | null>(null);
@@ -63,8 +66,8 @@ export function MediaPanel({
       entering={FadeIn.duration(160)}
       style={[styles.panel, { height, borderColor: colors.border, backgroundColor: colors.background }]}
     >
-      <View style={styles.tabs}>
-        {TABS.map((t) => {
+      <View style={[styles.tabs, kinds?.length === 1 && { display: "none" }]}>
+        {TABS.filter((t) => !kinds || kinds.includes(t.key)).map((t) => {
           const on = t.key === tab;
           return (
             <PressableScale

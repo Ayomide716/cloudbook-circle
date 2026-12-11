@@ -61,28 +61,47 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
   // The newest post, so quick taps in a row each see the last one's result.
   const latest = useRef(post);
   latest.current = post;
-  const busy = useRef(false);
+  // Every tap shows at once; the database follows one write at a time to whatever the last tap
+  // chose, so quick taps are never dropped and the heart always matches what's saved.
+  const saved = useRef<string | null | undefined>(undefined);
+  const syncing = useRef(false);
+  const sync = async () => {
+    if (syncing.current) return;
+    syncing.current = true;
+    try {
+      while (saved.current !== latest.current.myReaction) {
+        const from = saved.current ?? null;
+        const to = latest.current.myReaction;
+        try {
+          await saveReaction(post.id, userId, from, to ?? from ?? "like");
+          saved.current = to;
+        } catch (e) {
+          // Put the post back as the database has it.
+          const back = from;
+          const restore = (p: Post) => (p.myReaction === back ? p : toggleReaction(p, back ?? p.myReaction ?? "like"));
+          update(post.id, restore);
+          latest.current = restore(latest.current);
+          saved.current = back;
+          toast.show(friendlyError(e), "error");
+          break;
+        }
+      }
+    } finally {
+      syncing.current = false;
+    }
+  };
 
-  const react = async (type: string) => {
-    if (busy.current) return;
-    busy.current = true;
-    const snapshot = latest.current;
-    const before = snapshot.myReaction;
-    const adding = before !== type;
+  const react = (type: string) => {
+    if (saved.current === undefined) saved.current = latest.current.myReaction;
+    const adding = latest.current.myReaction !== type;
     update(post.id, (p) => toggleReaction(p, type));
+    latest.current = toggleReaction(latest.current, type);
     if (adding) {
       pop.value = withSequence(withTiming(0.7, { duration: 70 }), withSpring(1, spring.snappy));
       haptic.light();
       playSound("like");
     } else haptic.tick();
-    try {
-      await saveReaction(post.id, userId, before, type);
-    } catch (e) {
-      update(post.id, (p) => ({ ...p, reactions: snapshot.reactions, myReaction: before }));
-      toast.show(friendlyError(e), "error");
-    } finally {
-      busy.current = false;
-    }
+    sync();
   };
   const picker = useReactionPicker(react, () => react(latest.current.myReaction ?? "like"));
 
@@ -188,13 +207,27 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
         <View style={styles.counts}>
           {total > 0 ? (
             <View style={styles.faces}>
-              {faces.map((t, i) => (
-                <Image
-                  key={t}
-                  source={reactionImage(t)}
-                  style={[styles.face, { marginLeft: i ? -5 : 0, borderColor: colors.background }]}
-                />
-              ))}
+              {faces.map((t, i) =>
+                // A like is a heart, as on the Like button; the other faces are their pictures.
+                t === "like" ? (
+                  <View
+                    key={t}
+                    style={[
+                      styles.face,
+                      styles.likeFace,
+                      { marginLeft: i ? -5 : 0, borderColor: colors.background, backgroundColor: colors.primary },
+                    ]}
+                  >
+                    <Icon name="Heart" size={11} color="#fff" solid />
+                  </View>
+                ) : (
+                  <Image
+                    key={t}
+                    source={reactionImage(t)}
+                    style={[styles.face, { marginLeft: i ? -5 : 0, borderColor: colors.background }]}
+                  />
+                )
+              )}
               <Text variant="second" tone="muted" style={{ marginLeft: 6 }}>
                 {compactCount(total)}
               </Text>
@@ -302,6 +335,7 @@ const styles = StyleSheet.create({
   counts: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 },
   faces: { flexDirection: "row", alignItems: "center" },
   face: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5 },
+  likeFace: { alignItems: "center", justifyContent: "center" },
   actions: { flexDirection: "row", marginTop: 8, borderTopWidth: StyleSheet.hairlineWidth, marginHorizontal: -6 },
   action: { flex: 1 },
   actionInner: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 46 },

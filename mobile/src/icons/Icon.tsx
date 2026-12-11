@@ -34,7 +34,11 @@ function build(name: IconName, solid: boolean, strokeWidth: number) {
     return g.startsWith("<svg") ? g : `<svg viewBox="0 0 24 24">${g}</svg>`;
   }
   const [line, fill] = SOLAR[name as SolarName];
-  const body = solid ? fill : line.replace(/stroke-width="[\d.]+"/g, `stroke-width="${strokeWidth}"`);
+  // A filled shape gets its colour on the shape itself: react-native-svg doesn't pass the root's
+  // fill="currentColor" down, and filled icons came out black.
+  const body = solid
+    ? fill.replace(/<(path|circle|rect|ellipse|polygon)(?![^>]*\sfill=)/g, '<$1 fill="currentColor"')
+    : line.replace(/stroke-width="[\d.]+"/g, `stroke-width="${strokeWidth}"`);
   return `<svg viewBox="0 0 24 24" fill="${solid ? "currentColor" : "none"}">${body}</svg>`;
 }
 
