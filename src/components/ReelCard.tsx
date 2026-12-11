@@ -37,6 +37,7 @@ interface ReelCardProps {
     profiles: { full_name: string | null; avatar_url: string | null };
     reel_likes: { user_id: string }[];
     reel_comments: { id: string }[];
+    shares_count?: number | null;
   };
   isActive: boolean;
   /** The comment sheet is up for this reel: the video shrinks into the space above it, as on TikTok. */
@@ -345,8 +346,9 @@ export default function ReelCard({
 
   // The buttons down the right edge: bare, solid white icons with a soft shadow so they read on
   // any video, as on TikTok (no glass circles, which hid the video and looked heavy).
-  const railButton = "flex h-11 w-11 items-center justify-center text-white [filter:drop-shadow(0_1px_5px_rgb(0_0_0/0.5))]";
-  const railCount = "mt-0.5 text-[13px] font-semibold text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]";
+  const railButton = "flex h-12 w-12 items-center justify-center text-white [filter:drop-shadow(0_1px_6px_rgb(0_0_0/0.45))]";
+  const railCount = "-mt-0.5 text-[13px] font-semibold tabular-nums text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]";
+  const shares = reel.shares_count ?? 0;
 
   return (
     <div ref={containerRef} className="h-[100dvh] md:h-[calc(100dvh-57px)] snap-start snap-always flex items-center justify-center relative">
@@ -613,7 +615,7 @@ export default function ReelCard({
 
         {/* Side actions */}
         <motion.div
-          className="reel-chrome absolute bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] right-3 z-30 flex flex-col items-center gap-4 md:bottom-6"
+          className="reel-chrome absolute bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] right-2.5 z-30 flex flex-col items-center gap-3.5 md:bottom-6"
           initial={false}
           animate={isActive ? { opacity: 1, x: 0 } : { opacity: 0, x: 10 }}
           transition={{ duration: 0.45, delay: isActive ? 0.14 : 0, ease: [0.22, 1, 0.36, 1] }}
@@ -623,30 +625,30 @@ export default function ReelCard({
               <AnimatePresence mode="wait" initial={false}>
                 {isLiked ? (
                   <motion.span key="on" initial={{ scale: 0.3 }} animate={{ scale: 1 }} exit={{ scale: 0.6, opacity: 0 }} transition={{ type: "spring", stiffness: 520, damping: 15 }}>
-                    <Heart className="h-[34px] w-[34px] text-[#F0705A]" weight="fill" />
+                    <Heart className="h-[38px] w-[38px] text-[#F0705A]" weight="fill" />
                   </motion.span>
                 ) : (
                   <motion.span key="off" initial={{ scale: 0.7 }} animate={{ scale: 1 }} exit={{ scale: 0.7 }}>
-                    <Heart className="h-[34px] w-[34px]" weight="fill" />
+                    <Heart className="h-[38px] w-[38px]" weight="fill" />
                   </motion.span>
                 )}
               </AnimatePresence>
             </motion.span>
-            <span className={railCount}>{reel.reel_likes.length ? <AnimatedCount value={reel.reel_likes.length} format={formatCount} /> : "Like"}</span>
+            <span className={railCount}><AnimatedCount value={reel.reel_likes.length} format={formatCount} /></span>
           </button>
 
           <button onClick={() => onComment(reel.id)} className="flex flex-col items-center" aria-label="Comments">
             <motion.span whileTap={{ scale: 0.82 }} className={railButton}>
-              <ChatCircleDots className="h-[32px] w-[32px] -scale-x-100" weight="fill" />
+              <ChatCircleDots className="h-[36px] w-[36px] -scale-x-100" weight="fill" />
             </motion.span>
-            <span className={railCount}>{reel.reel_comments.length ? <AnimatedCount value={reel.reel_comments.length} format={formatCount} /> : "Comment"}</span>
+            <span className={railCount}><AnimatedCount value={reel.reel_comments.length} format={formatCount} /></span>
           </button>
 
           <button onClick={() => onShare(reel.id)} className="flex flex-col items-center" aria-label="Share">
             <motion.span whileTap={{ scale: 0.82 }} className={railButton}>
-              <ShareFat className="h-[32px] w-[32px]" weight="fill" />
+              <ShareFat className="h-[35px] w-[35px]" weight="fill" />
             </motion.span>
-            <span className={railCount}>Share</span>
+            <span className={railCount}>{shares ? formatCount(shares) : "Share"}</span>
           </button>
 
           <ActionMenu>
