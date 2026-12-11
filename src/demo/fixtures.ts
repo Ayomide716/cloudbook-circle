@@ -160,12 +160,33 @@ const groups: Row[] = [
   image_url: pic(`group${i}`, 600, 400),
   is_chat,
   is_private: i === 3,
-  category: "Hobbies",
+  category: ["sports", "business", "hobbies", "family"][i],
   created_by: ME,
   created_at: ago(60 * 24 * 60),
   updated_at: ago(60),
 }));
-const group_members: Row[] = groups.flatMap((g, gi) =>
+// Groups you're not in, for Discover.
+groups.push(
+  ...[
+    ["Lekki Estate Residents", "Security, power and the monthly levy.", "estate", false],
+    ["RCCG Youth, Surulere", "Sunday service notes and choir rehearsals.", "church", false],
+    ["Unilag Class of 2019", "Catching up after graduation.", "school", true],
+    ["Small Business Owners Lagos", "Suppliers, pricing and payments.", "business", false],
+  ].map(([name, description, category, is_private], i) => ({
+    id: id(640 + i),
+    name,
+    description,
+    image_url: pic(`dgroup${i}`, 600, 400),
+    is_chat: false,
+    is_private,
+    category,
+    created_by: P(5 + i),
+    created_at: ago(90 * 24 * 60),
+    updated_at: ago(300),
+  })),
+);
+const mineGroups = groups.slice(0, 4);
+const group_members: Row[] = mineGroups.flatMap((g, gi) =>
   [0, 1, 2, 3, 4].map((pi) => ({
     id: id(700 + gi * 10 + pi),
     group_id: g.id,
@@ -176,7 +197,7 @@ const group_members: Row[] = groups.flatMap((g, gi) =>
     muted_until: null,
   })),
 );
-const group_messages: Row[] = groups.map((g, gi) => ({
+const group_messages: Row[] = mineGroups.map((g, gi) => ({
   id: id(800 + gi),
   group_id: g.id,
   user_id: P(gi + 1),
@@ -288,6 +309,8 @@ export const rpcs: Record<string, (args: Row) => unknown> = {
   profile_friend_stats: () => [{ friend_count: 248, mutual_ids: [P(1), P(2), P(3)] }],
   group_member_counts: (a) => (a._group_ids ?? []).map((g: string) => ({ group_id: g, member_count: 1240 })),
   group_member_preview: () => [1, 2, 3, 4, 5].map((i) => ({ user_id: P(i), full_name: profiles[i].full_name, avatar_url: profiles[i].avatar_url })),
+  my_group_new_posts: () => [{ group_id: id(600), new_posts: 3 }, { group_id: id(601), new_posts: 1 }],
+  mark_group_posts_seen: () => null,
   trending_hashtags: () => [{ tag: "lagos", posts: 120 }, { tag: "design", posts: 64 }, { tag: "running", posts: 31 }],
 };
 
