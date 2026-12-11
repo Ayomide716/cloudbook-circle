@@ -24,13 +24,12 @@ for mode in light dark; do
   if [ "$mode" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
   adb shell am force-stop "$PKG"
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  # The "ember." launch animation, caught midway, then Home once it has faded.
+  # The "ember." launch animation, caught midway, then the first screen once it has faded.
+  # Signed out, that's Log in: every other screen needs an account, so CI can't reach it.
   shot "$mode-0-splash" 0.6
-  shot "$mode-1-home" 4
-  open_url "ember:///reels"; shot "$mode-2-reels"
-  open_url "ember:///chats"; shot "$mode-3-chats"
-  open_url "ember:///menu"; shot "$mode-4-menu"
-  open_url "ember:///parts"; shot "$mode-5-parts"
+  shot "$mode-1-login" 4
+  open_url "ember:///forgot"; shot "$mode-2-forgot"
+  open_url "ember:///parts"; shot "$mode-3-parts"
 done
 adb shell cmd uimode night no
 adb logcat -d -t 2000 | grep -iE "FATAL|AndroidRuntime|ReactNativeJS.*(Error|Warning)" | tail -40 || true
