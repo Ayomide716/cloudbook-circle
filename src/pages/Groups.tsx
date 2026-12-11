@@ -2,7 +2,7 @@ import EmptyState from "@/components/EmptyState";
 import LoadErrorCard from "@/components/LoadErrorCard";
 import PullToRefresh from "@/components/PullToRefresh";
 import { uploadMedia } from "@/lib/media-upload";
-import { friendlyError } from "@/lib/utils";
+import { cn, friendlyError } from "@/lib/utils";
 import { IMAGE_SIZES, shrinkImage } from "@/lib/image-compress";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useSingleFlight } from "@/hooks/use-single-flight";
@@ -12,14 +12,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSEO } from "@/hooks/useSEO";
 import { useToast } from "@/hooks/use-toast";
 import Navigation from "@/components/Navigation";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Loader2, Plus, Globe, ImagePlus, Check, Lock, Clock } from "@/components/icons";
-import { PageHeader, HeaderAction, PageSearch, Chips } from "@/components/layout/PageHeader";
+import { PageHeader, HeaderAction, PageSearch } from "@/components/layout/PageHeader";
+import { m as motion } from "framer-motion";
 import GroupsSkeleton from "@/components/skeletons/GroupsSkeleton";
 import { useEffectEvent } from "@/hooks/use-effect-event";
 import { useGroupChats } from "@/lib/group-chats";
@@ -54,8 +54,9 @@ const Groups = () => {
   const [loadFailed, setLoadFailed] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  // Feed: posts from your groups (Facebook's Groups tab). Your groups and Discover are lists.
-  const [view, setView] = useState<"feed" | "mine" | "discover">("feed");
+  // Start a group: 1 name and photo, 2 who can join (3 is inviting friends, on the group's page).
+  const [step, setStep] = useState<1 | 2>(1);
+  const startCreate = () => { setStep(1); setIsCreating(true); };
   // Pulling down to refresh also reloads the feed of posts from your groups.
   const [hubKey, setHubKey] = useState(0);
   const [category, setCategory] = useState<GroupCategory | "all">("all");
@@ -145,11 +146,8 @@ const Groups = () => {
     if (query) {
       return groups.filter((group) => group.name.toLowerCase().includes(query) || group.description?.toLowerCase().includes(query));
     }
-    return groups.filter((g) =>
-      view === "mine" ? g.is_member : !g.is_member && (g as { is_chat?: boolean }).is_chat !== true && (category === "all" || g.category === category)
-    );
-  }, [groups, searchQuery, view, category]);
-  const myCount = groups.filter((g) => g.is_member).length;
+    return [];
+  }, [groups, searchQuery]);
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -261,7 +259,9 @@ const Groups = () => {
     setGroupImage(null);
     setGroupImagePreview(null);
     setIsUploading(false);
-    navigate(`/groups/${groupId}`);
+    setStep(1);
+    // Step 3: the group's page opens with the invite list.
+    navigate(`/groups/${groupId}?invite=1`);
   });
 
   const handleJoinGroup = async (e: React.MouseEvent, groupId: string) => {
@@ -313,252 +313,266 @@ const Groups = () => {
     );
   }
 
+  // One row per group (search results): photo, name and members, then Join.
+  const groupRow = (group: Group) => (
+    <div
+      key={group.id}
+      role="link"
+      tabIndex={0}
+      aria-label={group.name}
+      className="group flex cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors hover:bg-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => navigate(`/groups/${group.id}`)}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          navigate(`/groups/${group.id}`);
+        }
+      }}
+    >
+      <div className="flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-secondary">
+        {group.image_url ? (
+          <img src={group.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+        ) : (
+          <span className="font-display text-lg font-medium text-foreground" aria-hidden="true">{groupInitials(group.name)}</span>
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate text-[15px] font-semibold">{group.name}</h3>
+        <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+          {group.is_private ? <Lock className="h-3 w-3 shrink-0" /> : <Globe className="h-3 w-3 shrink-0" />}
+          <span>{group.is_private ? "Private" : "Public"}</span>
+          {group.member_count !== undefined && (
+            <><span>·</span><span className="shrink-0">{group.member_count.toLocaleString()} {group.member_count === 1 ? "member" : "members"}</span></>
+          )}
+        </div>
+      </div>
+      {joinControl(group)}
+    </div>
+  );
+
+  // Join / Ask / Requested / Joined, the same everywhere on this page.
+  const joinControl = (group: Group, wide = false) =>
+    group.is_member ? (
+      <span className={cn("flex shrink-0 items-center justify-center gap-1 text-xs font-medium text-muted-foreground", wide && "h-8")}><Check className="h-3.5 w-3.5" aria-hidden="true" />Joined</span>
+    ) : requested.has(group.id) ? (
+      <span className={cn("flex shrink-0 items-center justify-center gap-1 text-xs font-medium text-muted-foreground", wide && "h-8")}><Clock className="h-3.5 w-3.5" aria-hidden="true" />Requested</span>
+    ) : (
+      <Button
+        size="sm"
+        variant="secondary"
+        className={cn("h-8 shrink-0 rounded-full px-4 font-semibold", wide && "w-full")}
+        onClick={(e) => handleJoinGroup(e, group.id)}
+        onKeyDown={(e) => e.stopPropagation()}
+        disabled={joiningId === group.id}
+        aria-label={group.is_private ? `Ask to join ${group.name}` : `Join ${group.name}`}
+      >
+        {joiningId === group.id && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+        {group.is_private ? "Ask to join" : "Join"}
+      </Button>
+    );
+
+  const discoverList = groups.filter((g) => !g.is_member && (g as { is_chat?: boolean }).is_chat !== true && (category === "all" || g.category === category));
+
+  // Groups you're not in, by what they're about, as a row of tiles under your own groups.
+  const discover = (
+    <section aria-label="Discover groups" className="feed-section feed-row">
+      <div className="feed-row-head pb-2">
+        <h2 className="feed-row-title">Discover</h2>
+        <button type="button" onClick={startCreate} className="feed-row-link">Start a group</button>
+      </div>
+      {features.groupsV2 && (
+        <div className="mb-3 flex gap-2 overflow-x-auto px-4 scrollbar-hide" role="group" aria-label="Category">
+          {[{ value: "all" as const, label: "All" }, ...GROUP_CATEGORIES.map((c) => ({ value: c.value, label: c.label }))].map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              aria-pressed={category === o.value}
+              onClick={() => setCategory(o.value)}
+              className={cn(
+                "press h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors",
+                category === o.value ? "bg-foreground text-background" : "bg-secondary text-foreground hover:bg-secondary/80"
+              )}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {discoverList.length === 0 ? (
+        <p className="px-4 pb-1 text-[15px] text-muted-foreground">
+          {category === "all" ? "You're in every group so far." : `No ${categoryLabel(category)?.toLowerCase()} groups yet.`}{" "}
+          <button type="button" onClick={startCreate} className="font-medium text-foreground underline underline-offset-2">Start one</button>
+        </p>
+      ) : (
+        <div className="feed-row-track">
+          {discoverList.slice(0, 12).map((g) => (
+            <div key={g.id} className="feed-tile w-[160px] flex-shrink-0 snap-start">
+              <button type="button" onClick={() => navigate(`/groups/${g.id}`)} className="block w-full" aria-label={g.name}>
+                {g.image_url ? (
+                  <img src={g.image_url} alt="" loading="lazy" className="h-[92px] w-full object-cover" />
+                ) : (
+                  <div className="flex h-[92px] items-center justify-center bg-secondary font-display text-2xl font-medium">{groupInitials(g.name)}</div>
+                )}
+              </button>
+              <div className="p-2.5">
+                <button type="button" onClick={() => navigate(`/groups/${g.id}`)} className="line-clamp-2 min-h-[2.5em] text-left text-[14px] font-semibold leading-tight hover:underline">{g.name}</button>
+                <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
+                  {g.is_private ? <Lock className="h-3 w-3 shrink-0" /> : <Globe className="h-3 w-3 shrink-0" />}
+                  {g.member_count !== undefined ? `${g.member_count.toLocaleString()} ${g.member_count === 1 ? "member" : "members"}` : g.is_private ? "Private" : "Public"}
+                </p>
+                <div className="mt-2">{joinControl(g, true)}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
+  const canNext = step === 1 ? !!formData.name.trim() : true;
+
   return (
     <div className="content-fade min-h-screen bg-background">
       <Navigation currentUserId={currentUserId || undefined} />
-      
+
       <PullToRefresh onRefresh={async () => { await loadGroups(); setHubKey((k) => k + 1); }}>
-      <div className="page-flush max-w-[1200px] mx-auto px-0 sm:px-4 lg:px-6 pb-6 sm:py-6 space-y-2 sm:space-y-0">
+      <div className="page-flush mx-auto max-w-2xl space-y-2 px-0 pb-6 sm:space-y-3 sm:px-4 sm:py-6">
         <PageHeader
           back
           title="Groups"
-          actions={<HeaderAction icon={Plus} label="Create group" primary onClick={() => setIsCreating(true)} />}
+          actions={<HeaderAction icon={Plus} label="Start a group" primary onClick={startCreate} />}
         >
           <PageSearch value={searchQuery} onChange={setSearchQuery} placeholder="Search groups" />
-          <Chips
-            label="Show"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "feed", label: "For you" },
-              { value: "mine", label: `Your groups${myCount ? ` · ${myCount}` : ""}` },
-              { value: "discover", label: "Discover" },
-            ]}
-          />
-          {/* Discover by what a group is about. */}
-          {view === "discover" && !searchQuery && features.groupsV2 && (
-            <Chips
-              label="Category"
-              value={category}
-              onChange={setCategory}
-              options={[{ value: "all" as const, label: "All" }, ...GROUP_CATEGORIES.map((c) => ({ value: c.value, label: c.label }))]}
-            />
-          )}
-          {searchQuery && (
-            <p className="text-sm text-muted-foreground">
-              {filteredGroups.length} {filteredGroups.length === 1 ? "group" : "groups"} found for "{searchQuery}"
-            </p>
-          )}
         </PageHeader>
 
         {communityInvites.length > 0 && (
-          <div className="mb-3 sm:mb-4">
-            <GroupInviteCards
-              invites={communityInvites}
-              onAnswered={(groupId, accepted) => { void reloadInvites(); if (accepted) navigate(`/groups/${groupId}`); }}
-            />
-          </div>
+          <GroupInviteCards
+            invites={communityInvites}
+            onAnswered={(groupId, accepted) => { void reloadInvites(); if (accepted) navigate(`/groups/${groupId}`); }}
+          />
         )}
 
-        {/* Facebook's Groups tab: your groups as round tiles, then their latest posts. */}
         {loadFailed && groups.length === 0 ? (
           <LoadErrorCard what="groups" onRetry={() => loadGroups()} />
-        ) : view === "feed" && !searchQuery && currentUserId ? (
-          <GroupsHub key={hubKey} groups={groups.filter((g) => g.is_member)} userId={currentUserId} onDiscover={() => setView("discover")} />
-        ) : filteredGroups.length === 0 ? (
-          <Card className="feed-section flat-list">
-            {searchQuery || view === "mine" || category !== "all" ? (
+        ) : searchQuery.trim() ? (
+          <section className="feed-section feed-row py-2" aria-label="Search results">
+            <p className="px-4 pb-1 pt-1 text-[13px] text-muted-foreground">
+              {filteredGroups.length} {filteredGroups.length === 1 ? "group" : "groups"} for "{searchQuery.trim()}"
+            </p>
+            {filteredGroups.length === 0 ? (
               <EmptyState
-                emoji={searchQuery ? "search" : "people"}
-                title={searchQuery ? "No groups found" : view === "mine" ? "You haven't joined any groups yet" : `No ${categoryLabel(category)?.toLowerCase()} groups yet`}
-                text={searchQuery ? "Try a different search, or create a new group." : view === "mine" ? "Find one in Discover, or start your own." : "Start the first one."}
-                action={
-                  view === "mine" && !searchQuery ? (
-                    <Button onClick={() => setView("discover")} className="rounded-full px-5">Discover groups</Button>
-                  ) : searchQuery ? (
-                    <Button onClick={() => setSearchQuery("")} variant="outline" className="rounded-full">Clear search</Button>
-                  ) : (
-                    <Button onClick={() => setIsCreating(true)} className="rounded-full px-5"><Plus className="mr-2 h-4 w-4" />Create a group</Button>
-                  )
-                }
+                emoji="search"
+                title="No groups found"
+                text="Try another word, or start the group yourself."
+                action={<Button onClick={startCreate} className="rounded-full px-5"><Plus className="mr-2 h-4 w-4" />Start a group</Button>}
               />
             ) : (
-              <EmptyState
-                emoji="people"
-                title="No groups yet"
-                text="Create a group to connect with people who share your interests."
-                action={
-                  <Button onClick={() => setIsCreating(true)} className="rounded-full">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Create a group
-                  </Button>
-                }
-              />
+              filteredGroups.map(groupRow)
             )}
-          </Card>
-        ) : (
-          // Flat rows on the page, as in native apps: photo, name and members, then Join.
-          <div className="grid grid-cols-1 gap-0.5 md:grid-cols-2 md:gap-2">
-            {filteredGroups.map((group) => (
-              <div
-                key={group.id}
-                role="link"
-                tabIndex={0}
-                aria-label={group.name}
-                className="group flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-accent/60 active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => navigate(`/groups/${group.id}`)}
-                onKeyDown={(e) => {
-                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                    e.preventDefault();
-                    navigate(`/groups/${group.id}`);
-                  }
-                }}
-              >
-                <div
-                  className="flex h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-secondary"
-                >
-                  {group.image_url ? (
-                    <img src={group.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
-                  ) : (
-                    <span className="font-display text-lg font-medium text-foreground" aria-hidden="true">{groupInitials(group.name)}</span>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h3 className="truncate text-[16px] font-semibold">{group.name}</h3>
-                  <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-                    {/* Without the count function, only members can count a group, so hide it. */}
-                    {group.is_private ? <Lock className="h-3 w-3 shrink-0" /> : <Globe className="h-3 w-3 shrink-0" />}
-                    <span>{group.is_private ? "Private" : "Public"}</span>
-                    {group.member_count !== undefined && (
-                      <>
-                        <span>·</span>
-                        <span className="shrink-0">{group.member_count.toLocaleString()} {group.member_count === 1 ? "member" : "members"}</span>
-                      </>
-                    )}
-                    {categoryLabel(group.category) && (
-                      <>
-                        <span>·</span>
-                        <span className="truncate">{categoryLabel(group.category)}</span>
-                      </>
-                    )}
-                  </div>
-                  {group.description && (
-                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{group.description}</p>
-                  )}
-                </div>
-                {group.is_member ? (
-                  <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground"><Check className="h-3.5 w-3.5" aria-hidden="true" />Joined</span>
-                ) : requested.has(group.id) ? (
-                  <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground"><Clock className="h-3.5 w-3.5" aria-hidden="true" />Requested</span>
-                ) : (
-                  <Button
-                    size="sm"
-                    className="h-8 shrink-0 rounded-full px-4"
-                    onClick={(e) => handleJoinGroup(e, group.id)}
-                    onKeyDown={(e) => e.stopPropagation()}
-                    disabled={joiningId === group.id}
-                    aria-label={group.is_private ? `Ask to join ${group.name}` : `Join ${group.name}`}
-                  >
-                    {joiningId === group.id && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
-                    {group.is_private ? "Ask" : "Join"}
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+          </section>
+        ) : currentUserId ? (
+          <GroupsHub key={hubKey} groups={groups.filter((g) => g.is_member)} userId={currentUserId} onCreate={startCreate} discover={discover} />
+        ) : null}
       </div>
       </PullToRefresh>
 
-
-      {/* Create Group Dialog */}
+      {/* Start a group in three short steps: name and photo, who can join, then invite friends
+          (on the new group's page, where the invite list opens by itself). */}
       <Dialog open={isCreating} onOpenChange={(open) => {
         setIsCreating(open);
         if (!open) {
           setGroupImage(null);
           setGroupImagePreview(null);
+          setStep(1);
         }
       }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Create a group</DialogTitle>
+        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
+          <div className="flex items-center gap-2 px-5 pt-5">
+            {[1, 2, 3].map((n) => (
+              <span key={n} className={cn("h-1 flex-1 rounded-full transition-colors duration-300", n <= step ? "bg-foreground" : "bg-secondary")} />
+            ))}
+          </div>
+          <DialogHeader className="px-5 pb-1 pt-4 text-left">
+            <p className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Step {step} of 3</p>
+            <DialogTitle className="font-display text-[24px] font-medium leading-tight">
+              {step === 1 ? "Name your group" : "Who can join?"}
+            </DialogTitle>
           </DialogHeader>
-          
-          <form onSubmit={handleCreateGroup} className="space-y-4">
-            {/* Group Logo Upload */}
-            <div className="space-y-2">
-              <Label>Group Logo (optional)</Label>
-              <input
-                type="file"
-                ref={fileInputRef}
-                accept="image/*"
-                onChange={handleImageSelect}
-                className="hidden"
-                aria-hidden="true"
-                tabIndex={-1}
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                aria-label={groupImagePreview ? "Change group logo" : "Add group logo"}
-                className="relative h-32 w-32 mx-auto rounded-xl border-2 border-dashed border-muted-foreground/30 hover:border-primary/50 transition-colors cursor-pointer overflow-hidden bg-secondary/50 flex items-center justify-center"
-              >
-                {groupImagePreview ? (
-                  <img src={groupImagePreview} alt="Preview" className="w-full h-full object-cover" />
-                ) : (
-                  <div className="text-center">
-                    <ImagePlus className="h-8 w-8 mx-auto text-muted-foreground/50" />
-                    <span className="text-xs text-muted-foreground mt-1 block">Add logo</span>
+
+          <form onSubmit={(e) => { if (step === 1) { e.preventDefault(); if (canNext) setStep(2); return; } handleCreateGroup(e); }}>
+            <motion.div
+              key={step}
+              initial={{ opacity: 0, x: 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-4 px-5 py-4"
+            >
+              {step === 1 ? (
+                <>
+                  <div className="flex items-center gap-4">
+                    <input type="file" ref={fileInputRef} accept="image/*" onChange={handleImageSelect} className="hidden" aria-hidden="true" tabIndex={-1} />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      aria-label={groupImagePreview ? "Change group photo" : "Add group photo"}
+                      className="press relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[22px] border border-dashed border-muted-foreground/40 bg-secondary/60 transition-colors hover:border-foreground/50"
+                    >
+                      {groupImagePreview ? (
+                        <img src={groupImagePreview} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <ImagePlus className="h-7 w-7 text-muted-foreground" />
+                      )}
+                    </button>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <Label htmlFor="name">Group name</Label>
+                      <Input
+                        id="name"
+                        autoFocus
+                        value={formData.name}
+                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                        placeholder="Lagos Runners"
+                        maxLength={100}
+                        className="h-11 rounded-xl text-[15px]"
+                      />
+                    </div>
                   </div>
-                )}
-              </button>
-            </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="description">What's it for? <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                    <Textarea
+                      id="description"
+                      value={formData.description}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      placeholder="Weekend long runs around the island."
+                      className="min-h-[84px] rounded-xl text-[15px]"
+                    />
+                  </div>
+                </>
+              ) : features.groupsV2 ? (
+                <GroupSettingsFields
+                  category={formData.category}
+                  isPrivate={formData.isPrivate}
+                  onChange={(next) => setFormData({ ...formData, ...next })}
+                />
+              ) : (
+                <p className="text-[15px] text-muted-foreground">Anyone on Ember can find and join it. You can invite friends next.</p>
+              )}
+            </motion.div>
 
-            <div className="space-y-2">
-              <Label htmlFor="name">Group Name</Label>
-              <Input
-                id="name"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="Enter group name"
-                maxLength={100}
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="description">Description</Label>
-              <Textarea
-                id="description"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="What is this group about?"
-                className="min-h-[100px]"
-              />
-            </div>
-
-            {features.groupsV2 && (
-              <GroupSettingsFields
-                category={formData.category}
-                isPrivate={formData.isPrivate}
-                onChange={(next) => setFormData({ ...formData, ...next })}
-              />
-            )}
-
-            <DialogFooter>
+            <div className="flex items-center justify-between gap-2 border-t border-border/70 px-5 py-3.5">
               <Button
                 type="button"
-                variant="outline"
-                onClick={() => setIsCreating(false)}
+                variant="ghost"
+                className="rounded-full px-4"
+                onClick={() => (step === 1 ? setIsCreating(false) : setStep(1))}
                 disabled={isUploading}
               >
-                Cancel
+                {step === 1 ? "Cancel" : "Back"}
               </Button>
-              <Button type="submit" disabled={isUploading}>
-                {isUploading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                Create group
+              <Button type="submit" className="rounded-full px-5" disabled={isUploading || !canNext}>
+                {isUploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {step === 1 ? "Next" : "Create and invite friends"}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         </DialogContent>
       </Dialog>
