@@ -27,6 +27,12 @@ import { POSTED_EVENT, postWhenReady } from "@/lib/video-jobs";
 import { deleteWithUndo } from "@/lib/undo-delete";
 import { useDarkStatusBar } from "@/lib/status-bar";
 
+/** Remembered after a first reel, so the composer can skip its intro screen. */
+const postedKey = (userId: string) => `ember:reel-posted:${userId}`;
+const postedReelBefore = (userId: string) => {
+  try { return localStorage.getItem(postedKey(userId)) === "1"; } catch { return false; }
+};
+
 interface Reel {
   id: string;
   video_url: string;
@@ -293,6 +299,7 @@ export default function Reels() {
     };
     try {
       postWhenReady(videoRef, "reel", save);
+      try { localStorage.setItem(postedKey(userId), "1"); } catch { /* the intro shows again next time */ }
     } catch (e) {
       toast({ title: "Couldn't post the reel", description: friendlyError(e), variant: "destructive" });
       throw e;
@@ -559,7 +566,12 @@ export default function Reels() {
 
 
       {showUpload && user && (
-        <ReelComposer userId={user.id} onClose={() => setShowUpload(false)} onPost={postReel} />
+        <ReelComposer
+          userId={user.id}
+          onClose={() => setShowUpload(false)}
+          onPost={postReel}
+          skipIntro={postedReelBefore(user.id) || reels.some((r) => r.user_id === user.id)}
+        />
       )}
     </div>
   );
