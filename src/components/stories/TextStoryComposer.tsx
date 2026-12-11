@@ -5,26 +5,30 @@ import DarkStatusBar from "@/components/DarkStatusBar";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { TEXT_STORY_COLORS, TEXT_STORY_FONTS as FONTS, paintTextStory } from "@/lib/text-story";
+import type { StoryAudience } from "@/lib/story-audience";
+import AudiencePill from "./AudiencePill";
 
 const MAX_CHARS = 700;
 
 interface TextStoryComposerProps {
-  /** Shows "Close friends" beside the send button when that list exists. */
+  /** Shows who sees it beside the send button when the close friends list exists. */
   closeFriends?: boolean;
+  /** The one remembered choice, shared with the create sheet. */
+  audience: StoryAudience;
+  onAudienceChange: (next: StoryAudience) => void;
   onCancel: () => void;
   /** The finished story as a picture, and who sees it. */
-  onSend: (file: File, audience: "everyone" | "close_friends") => Promise<void> | void;
+  onSend: (file: File, audience: StoryAudience) => Promise<void> | void;
 }
 
 /**
  * A text story, as WhatsApp does it: a full-screen colour with your words big in the middle.
  * Tap the palette for the next colour and the T for the next font; the arrow shares it.
  */
-const TextStoryComposer = ({ closeFriends, onCancel, onSend }: TextStoryComposerProps) => {
+const TextStoryComposer = ({ closeFriends, audience, onAudienceChange, onCancel, onSend }: TextStoryComposerProps) => {
   const [text, setText] = useState("");
   const [color, setColor] = useState(0);
   const [font, setFont] = useState(0);
-  const [audience, setAudience] = useState<"everyone" | "close_friends">("everyone");
   const [sending, setSending] = useState(false);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const [size, setSize] = useState(40);
@@ -99,15 +103,7 @@ const TextStoryComposer = ({ closeFriends, onCancel, onSend }: TextStoryComposer
 
       <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
         {closeFriends ? (
-          <button
-            type="button"
-            onClick={() => setAudience((a) => (a === "everyone" ? "close_friends" : "everyone"))}
-            className="press flex h-10 items-center gap-2 rounded-full bg-black/20 px-4 text-[14px] font-semibold backdrop-blur-md"
-            aria-label={`Who can see it: ${audience === "everyone" ? "Friends" : "Close friends"}. Change`}
-          >
-            {audience === "close_friends" && <span className="h-2.5 w-2.5 rounded-full bg-green-400" aria-hidden="true" />}
-            {audience === "everyone" ? "Friends" : "Close friends"}
-          </button>
+          <AudiencePill audience={audience} onChange={onAudienceChange} tone="glass" className="h-10 px-4 text-[14px]" />
         ) : <span />}
         <button
           type="button"
