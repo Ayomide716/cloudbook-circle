@@ -48,9 +48,11 @@ jobs:
           cache: npm
       - run: npm ci
 
+      # A fixed version: "latest" makes the action ask GitHub's API which release is newest, and
+      # that unauthenticated call keeps failing with "rate limit exceeded" on shared runners.
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0
 
       # A throwaway local Supabase built from supabase/migrations. The live project is never touched.
       - name: Start Supabase
