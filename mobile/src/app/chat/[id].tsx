@@ -1,13 +1,14 @@
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useRef, useState, type ComponentRef } from "react";
-import { FlatList, KeyboardAvoidingView, StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { lastSeen } from "@shared/time";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { Bubble } from "@/components/chat/Bubble";
+import { MediaPanel } from "@/components/chat/MediaPanel";
 import { VoiceButton, voiceLabel } from "@/components/chat/VoiceButton";
 import { IconButton } from "@/components/IconButton";
 import { PressableScale } from "@/components/PressableScale";
@@ -20,6 +21,7 @@ import { usePerson, useThread, useTyping, type Message } from "@/lib/chats";
 import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadMedia } from "@/lib/media";
 import { pickPhotos } from "@/lib/pick";
+import { GIPHY_STICKER, stickerMessage } from "@/lib/stickers";
 import { useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon } from "@/icons/Icon";
@@ -57,6 +59,34 @@ export default function Chat() {
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [held, setHeld] = useState<Message | null>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  // Stickers and GIFs open where the keyboard was, at the keyboard's own height.
+  const [panel, setPanel] = useState(false);
+  const [kbHeight, setKbHeight] = useState(300);
+  useEffect(() => {
+    const sub = Keyboard.addListener("keyboardDidShow", (e) => {
+      setKbHeight(Math.max(260, Math.min(e.endCoordinates.height, 380)));
+      setPanel(false);
+    });
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (!panel) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setPanel(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [panel]);
+  const togglePanel = () => {
+    haptic.tick();
+    if (panel) {
+      setPanel(false);
+      input.current?.focus();
+    } else {
+      Keyboard.dismiss();
+      setPanel(true);
+    }
+  };
   const { startCall } = useCalls();
   const call = (voice: boolean) => {
     if (!who?.person) return;
@@ -109,6 +139,12 @@ export default function Chat() {
         uploadMedia("voice-messages", uri, "audio/mp4", undefined, "m4a")
       )
       .catch((e) => toast.show((e as Error).message, "error"));
+  };
+
+  const sendPicked = (content: string, image_url?: string) => {
+    const reply = replyTo?.id ?? null;
+    setReplyTo(null);
+    thread.send({ content, image_url, reply_to: reply }).catch((e) => toast.show((e as Error).message, "error"));
   };
 
   const sendPhotos = async () => {
@@ -229,8 +265,14 @@ export default function Chat() {
         </Animated.View>
       )}
 
-      <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 8), borderColor: colors.border }]}>
+      <View style={[styles.composer, { paddingBottom: panel ? 8 : Math.max(insets.bottom, 8), borderColor: colors.border }]}>
         <IconButton icon="ImagePlus" label="Send photos" variant="plain" onPress={sendPhotos} />
+        <IconButton
+          icon={panel ? "Keyboard" : "Smile"}
+          label={panel ? "Show keyboard" : "Stickers and GIFs"}
+          variant="plain"
+          onPress={togglePanel}
+        />
         <TextInput
           ref={input}
           value={text}
@@ -238,6 +280,7 @@ export default function Chat() {
             setText(t);
             typing.onType();
           }}
+          onFocus={() => setPanel(false)}
           placeholder="Message"
           placeholderTextColor={colors.mutedForeground}
           selectionColor={colors.primary}
@@ -263,6 +306,16 @@ export default function Chat() {
           />
         )}
       </View>
+      {panel && (
+        <View style={{ paddingBottom: insets.bottom }}>
+          <MediaPanel
+            height={kbHeight}
+            onSticker={(sid) => sendPicked(stickerMessage(sid))}
+            onGif={(url) => sendPicked("GIF", url)}
+            onGiphySticker={(url) => sendPicked(GIPHY_STICKER, url)}
+          />
+        </View>
+      )}
 
       <Sheet open={!!held} onClose={() => setHeld(null)} height={0.36}>
         {held && (

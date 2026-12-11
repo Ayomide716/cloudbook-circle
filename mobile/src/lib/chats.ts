@@ -20,6 +20,8 @@ const between = (me: string, other: string) =>
 export function preview(m: Message, me: string) {
   const who = m.sender_id === me ? "You: " : "";
   if (m.deleted_at) return "This message was deleted";
+  if (m.content?.startsWith("[sticker]:")) return `${who}Sticker`;
+  if (m.content === "GIF") return `${who}GIF`;
   if (m.image_url && /\.(webm|m4a|ogg|mp3|aac)(\?|$)/i.test(m.image_url)) return `${who}Voice message`;
   if (m.image_url && !m.content.trim()) return `${who}Photo`;
   if (m.file) return `${who}File`;

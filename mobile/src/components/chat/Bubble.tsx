@@ -6,6 +6,8 @@ import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring, ZoomIn 
 import { scheduleOnRN } from "react-native-worklets";
 import type { Message } from "@/lib/chats";
 import { haptic } from "@/lib/haptics";
+import { isGiphyMedia } from "@/lib/gifs";
+import { isGiphySticker, stickerName, stickerOf, stickerSource } from "@/lib/stickers";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spring } from "@/theme/tokens";
@@ -65,7 +67,12 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   const bg = mine ? colors.chatSent : colors.chatSurface;
   const fg = mine ? "hsl(39, 28%, 94%)" : colors.foreground;
   const isVoice = !!m.image_url && (m.content.startsWith("🎤") || /\.(webm|m4a|ogg|mp3|aac|mp4a)(\?|#|$)/i.test(m.image_url));
-  const photo = m.image_url && !isVoice && !m.deleted_at ? m.image_url : null;
+  const sticker = !m.deleted_at ? stickerOf(m.content) : null;
+  const giphySticker = !m.deleted_at && isGiphySticker(m.content) && isGiphyMedia(m.image_url) ? m.image_url : null;
+  const bare = !!(sticker || giphySticker);
+  const photo = m.image_url && !isVoice && !m.deleted_at && !bare ? m.image_url : null;
+  // "GIF" and the other stand-ins for a picture aren't shown as words under it.
+  const words = photo && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
   const r = 20;
   const shape = mine
     ? { borderTopRightRadius: first ? r : 6, borderBottomRightRadius: last ? 6 : 6, borderTopLeftRadius: r, borderBottomLeftRadius: r }
@@ -94,10 +101,10 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               styles.bubble,
               shape,
               {
-                backgroundColor: m.deleted_at ? "transparent" : bg,
+                backgroundColor: m.deleted_at || bare ? "transparent" : bg,
                 borderWidth: m.deleted_at ? 1 : 0,
                 borderColor: colors.border,
-                padding: photo && !m.content.trim() ? 3 : undefined,
+                padding: bare ? 0 : photo && !words.trim() ? 3 : undefined,
               },
             ]}
           >
@@ -113,6 +120,15 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 </Text>
               </View>
             )}
+            {sticker && (
+              <Image
+                source={stickerSource(sticker)}
+                style={styles.sticker}
+                contentFit="contain"
+                accessibilityLabel={stickerName(sticker)}
+              />
+            )}
+            {giphySticker && <Image source={{ uri: giphySticker }} style={styles.sticker} contentFit="contain" autoplay />}
             {photo && (
               <Image
                 source={{ uri: photo }}
@@ -128,14 +144,14 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               </Text>
             ) : isVoice ? (
               <VoicePlayer uri={m.image_url!} content={m.content} fg={fg} />
-            ) : m.content.trim() ? (
+            ) : bare ? null : words.trim() ? (
               <Text
                 variant="body"
                 color={fg}
                 selectable
                 style={photo ? { paddingHorizontal: 9, paddingTop: 6, paddingBottom: 2 } : undefined}
               >
-                {m.content}
+                {words}
               </Text>
             ) : null}
             {last && (
@@ -161,7 +177,10 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   );
 });
 
+const PLACEHOLDERS = ["GIF", "📷 Photo", "Sent an image"];
+
 const styles = StyleSheet.create({
+  sticker: { width: 132, height: 132 },
   line: { flexDirection: "row", paddingHorizontal: 12 },
   hint: { position: "absolute", left: 18, top: "30%" },
   bubble: { paddingHorizontal: 13, paddingVertical: 8, overflow: "hidden" },
