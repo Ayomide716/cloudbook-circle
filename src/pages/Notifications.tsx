@@ -16,7 +16,7 @@ import { PageHeader, Chips } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import NotificationsSkeleton from "@/components/skeletons/NotificationsSkeleton";
 import { differenceInCalendarDays } from "date-fns";
-import { AnimatePresence, m as motion, type PanInfo } from "framer-motion";
+import { AnimatePresence, m as motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
 import { cn, friendlyError, toDate } from "@/lib/utils";
 import { useEffectEvent } from "@/hooks/use-effect-event";
 import { groupMessage, groupNotifications, type GroupableNotification, type NotificationGroup } from "@/lib/notification-groups";
@@ -453,6 +453,8 @@ function NotificationItem({ n, index, badge, icon, onOpen, onRemove, onMute, abo
   const unread = !n.read;
   // A swipe isn't a tap: letting go after dragging doesn't open the notification.
   const dragged = useRef(false);
+  const x = useMotionValue(0);
+  const reveal = useTransform(x, [-120, -8, 0], [1, 0.5, 0]);
   const onDragEnd = (_: unknown, info: PanInfo) => {
     setTimeout(() => { dragged.current = false; }, 0);
     if (info.offset.x < -110 || info.velocity.x < -650) onRemove();
@@ -466,11 +468,12 @@ function NotificationItem({ n, index, badge, icon, onOpen, onRemove, onMute, abo
       className="relative mx-1.5 overflow-hidden rounded-2xl sm:mx-2"
     >
       {/* Behind the row: what a swipe to the left does. */}
-      <div className="absolute inset-0 flex items-center justify-end rounded-2xl bg-destructive pr-5 text-sm font-semibold text-white" aria-hidden="true">
+      <motion.div style={{ opacity: reveal }} className="absolute inset-0 flex items-center justify-end rounded-2xl bg-destructive pr-5 text-sm font-semibold text-white" aria-hidden="true">
         <Trash2 className="mr-1.5 h-4 w-4" /> Remove
-      </div>
+      </motion.div>
       <motion.div
         drag="x"
+        style={{ x }}
         dragDirectionLock
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={{ left: 0.6, right: 0 }}
