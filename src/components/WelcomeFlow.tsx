@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, fullScreenOnPhones } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, fullScreenOnPhones } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import ImageUpload from "@/components/ImageUpload";
@@ -75,7 +75,7 @@ const WelcomeFlow = ({ me }: { me: Me }) => {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) finish(); }}>
-      <DialogContent hideHandle className={`overflow-hidden sm:max-w-lg ${fullScreenOnPhones}`}>
+      <DialogContent hideHandle className={`overflow-hidden sm:max-w-lg ${fullScreenOnPhones} max-sm:flex max-sm:flex-col`}>
         {/* A warm glow behind the top of the sheet, like the sign-in screens. */}
         <div className="auth-glow pointer-events-none absolute -top-48 left-1/2 h-[420px] w-[560px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,hsl(var(--primary)/0.14),transparent)] blur-2xl" aria-hidden="true" />
         <div className="relative flex items-center justify-between pt-1">
@@ -95,9 +95,8 @@ const WelcomeFlow = ({ me }: { me: Me }) => {
               </span>
             ))}
           </div>
-          <button type="button" onClick={finish} className="press -mr-2 rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground">
-            Close
-          </button>
+          {/* The sheet's own close button sits here. */}
+          <span className="w-12" aria-hidden="true" />
         </div>
         <AnimatePresence mode="wait" initial={false} custom={dir}>
           <motion.div
@@ -117,12 +116,12 @@ const WelcomeFlow = ({ me }: { me: Me }) => {
             <div className="mt-2">{s.body}</div>
           </motion.div>
         </AnimatePresence>
-        <DialogFooter className="relative mt-auto gap-1 sm:flex-col sm:space-x-0">
+        <div className="relative mt-auto flex flex-col gap-1 pb-[env(safe-area-inset-bottom)] pt-2">
           <Button className="h-12 w-full rounded-full text-[15px]" onClick={() => (last ? finish() : go(step + 1))}>{last ? "Start exploring" : "Continue"}</Button>
           {!last && (
             <Button variant="ghost" className="h-11 w-full rounded-full text-muted-foreground" onClick={() => go(step + 1)}>Skip for now</Button>
           )}
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );
