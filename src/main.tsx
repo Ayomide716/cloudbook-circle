@@ -1,3 +1,4 @@
+import "./demo/boot";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/figtree";
 import "@fontsource-variable/newsreader/opsz.css";

@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Ember redesign preview</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body{margin:0;background:#e9e9ee;font:14px -apple-system,system-ui,Roboto,sans-serif;color:#1d1d1f}
+  .row{display:flex;gap:28px;padding:28px;flex-wrap:wrap;justify-content:center}
+  figure{margin:0;text-align:center}
+  iframe{width:390px;height:844px;border:0;border-radius:36px;background:#fff;box-shadow:0 0 0 10px #1d1d1f}
+  figcaption{margin-top:18px;color:#6e6e73}
+</style></head>
+<body><div class="row" id="row"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const pages = (q.get("p") || "/").split("|");
+  const dark = q.get("dark") === "1";
+  for (const p of pages) {
+    const f = document.createElement("figure");
+    f.innerHTML = `<iframe src="${p}"></iframe><figcaption>${p}</figcaption>`;
+    document.getElementById("row").appendChild(f);
+  }
+</script></body></html>
