@@ -1310,7 +1310,7 @@ const Messages = () => {
                     ) : undefined}
                   />
                 ) : (
-                  <div className="flat-list divide-y">
+                  <div className="flat-list list-rise divide-y">
                     {chatRows.map((row) =>
                       row.kind === "group" ? (
                         <GroupChatRow

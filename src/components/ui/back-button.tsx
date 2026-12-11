@@ -26,7 +26,7 @@ const BackButton = ({ onClick, label = "Back", tone = "plain", className }: Back
       className
     )}
   >
-    <ChevronLeft className="h-[19px] w-[19px] -translate-x-px" strokeWidth={2.2} />
+    <ChevronLeft className="h-[19px] w-[19px] -translate-x-px" />
   </button>
 );
 

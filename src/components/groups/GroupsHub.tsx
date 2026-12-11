@@ -97,7 +97,7 @@ const GroupsHub = ({ groups, userId, onCreate, discover }: { groups: HubGroup[];
           </div>
         ) : (
           <>
-            <ul>
+            <ul className="list-rise">
               {shown.map((g, i) => {
                 const n = newCount(g);
                 const last = lastPost(g);

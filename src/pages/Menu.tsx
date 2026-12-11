@@ -167,7 +167,8 @@ const Menu = () => {
 
   const initial = profile?.full_name?.[0]?.toUpperCase() || "U";
 
-  const card = "rounded-2xl bg-card dark:border dark:border-border";
+  // The same grouped cards as Settings: a hairline border on the page colour, so the two read as one family.
+  const card = "rounded-2xl border border-border bg-card";
   const places = PLACES.filter((p) => !p.extra || features.extras);
 
   // Invite is a tile too: the phone's share sheet, or the link copied where there's none.
@@ -186,15 +187,13 @@ const Menu = () => {
   const iconBox = "flex h-11 w-11 items-center justify-center rounded-[14px] bg-foreground/[0.05] dark:bg-foreground/10";
 
   return (
-    // A soft page with cards on it. The colour runs on under the floating tab bar too, so no
-    // lighter strip shows.
-    <div className="min-h-screen bg-secondary dark:bg-background max-md:-mb-[calc(6.75rem+env(safe-area-inset-bottom,0px))] max-md:pb-[calc(6.75rem+env(safe-area-inset-bottom,0px))]">
+    <div className="min-h-screen bg-background">
       <Navigation currentUserId={userId || undefined} />
 
       <div className="page-stagger mx-auto max-w-2xl px-4 pb-6 pt-3 sm:py-4">
         <div className="mb-2 flex h-11 items-center justify-between">
           <h1 className="font-display text-[28px] font-medium leading-tight tracking-tight">Menu</h1>
-          <button type="button" onClick={() => navigate("/settings")} aria-label="Settings and privacy" className="-mr-2.5 flex h-11 w-11 items-center justify-center rounded-full text-foreground active:bg-card">
+          <button type="button" onClick={() => navigate("/settings")} aria-label="Settings and privacy" className="-mr-2.5 flex h-11 w-11 items-center justify-center rounded-full text-foreground active:bg-secondary">
             <Settings className="h-[22px] w-[22px]" />
           </button>
         </div>

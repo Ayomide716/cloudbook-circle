@@ -21,7 +21,7 @@ export const StaticChips = ({ labels }: { labels: string[] }) => (
       <span
         key={label}
         className={cn(
-          "inline-flex h-[34px] shrink-0 items-center rounded-full px-3.5 text-[14px] font-semibold",
+          "inline-flex h-8 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold",
           i === 0 ? "bg-foreground text-background" : "bg-secondary text-foreground"
         )}
       >
