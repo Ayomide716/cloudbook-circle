@@ -17,14 +17,15 @@ test.describe("feed", () => {
     await expect(bar.getByRole("button", { name: "Menu, 1 friend request" })).toBeVisible();
     // The bar slides in when the page opens; measure once it has settled.
     const viewport = page.viewportSize()!;
-    // Docked to the bottom edge, full width.
+    // A floating glass bar: just above the bottom edge, inset from both sides and centred.
     await expect.poll(async () => {
       const box = (await bar.boundingBox())!;
-      return Math.abs(viewport.height - (box.y + box.height)) <= 1;
+      const gap = viewport.height - (box.y + box.height);
+      return gap >= 4 && gap <= 24;
     }).toBe(true);
     const box = (await bar.boundingBox())!;
-    expect(Math.round(box.x)).toBe(0);
-    expect(Math.round(box.width)).toBe(viewport.width);
+    expect(box.x).toBeGreaterThanOrEqual(8);
+    expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(1);
 
     // Top bar: search and notifications; Chats and Menu are tabs.
     await expect(bar.getByRole("button", { name: /^Menu/ })).toBeVisible();
@@ -63,14 +64,16 @@ test.describe("feed", () => {
     await dialog.getByRole("button", { name: "Post", exact: true }).click();
     await expect(dialog).toBeHidden();
 
-    const plus = page.getByRole("button", { name: "Open photo 5 of 7, 2 more" });
+    // Newest first (a retry of this test leaves an earlier copy further down).
+    const plus = page.getByRole("button", { name: "Open photo 5 of 7, 2 more" }).first();
     await expect(plus).toBeVisible();
     await expect(plus).toContainText("+2");
     await plus.click();
 
     const viewer = page.getByRole("dialog");
     await expect(viewer.getByText("5 of 7", { exact: true })).toBeVisible();
-    await viewer.getByRole("button", { name: "Next photo" }).click();
+    // On a phone you swipe (the arrows are for screen readers and wide screens); the arrow keys work too.
+    await page.keyboard.press("ArrowRight");
     await expect(viewer.getByText("6 of 7", { exact: true })).toBeVisible();
     await page.keyboard.press("ArrowLeft");
     await expect(viewer.getByText("5 of 7", { exact: true })).toBeVisible();
@@ -107,14 +110,15 @@ test.describe("feed", () => {
     await expect(page.getByRole("dialog").getByText("Create post")).toBeVisible();
   });
 
-  test("✕ hides a friend's post and asks why, as on Facebook", async ({ page }) => {
+  test("Hide post (in the ⋯ menu) hides a friend's post and asks why, as on Facebook", async ({ page }) => {
     await signIn(page, "alice");
     const post = page.locator(".feed-section")
       .filter({ hasText: "Saturday at Lekki Conservation Centre" })
-      .filter({ has: page.getByRole("button", { name: "Hide post" }) })
+      .filter({ has: page.getByRole("button", { name: "Post options" }) })
       .last();
     await expect(post.getByText("Lekki, Lagos")).toBeVisible();
-    await post.getByRole("button", { name: "Hide post" }).click();
+    await post.getByRole("button", { name: "Post options" }).click();
+    await page.getByRole("menuitem", { name: "Hide post" }).click();
 
     const panel = page.getByRole("region", { name: "Post hidden" });
     await expect(panel.getByText("Why aren't you interested?")).toBeVisible();

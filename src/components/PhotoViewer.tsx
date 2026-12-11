@@ -258,7 +258,7 @@ const PhotoViewer = ({ images, index, onIndexChange, caption, actions }: PhotoVi
               <button
                 type="button"
                 onClick={() => go(-1)}
-                className="glass-chip press absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full max-sm:hidden sm:left-4"
+                className="glass-chip press absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full max-sm:sr-only sm:left-4"
                 aria-label="Previous photo"
               >
                 <ChevronLeft className="h-6 w-6" />
@@ -268,7 +268,7 @@ const PhotoViewer = ({ images, index, onIndexChange, caption, actions }: PhotoVi
               <button
                 type="button"
                 onClick={() => go(1)}
-                className="glass-chip press absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full max-sm:hidden sm:right-4"
+                className="glass-chip press absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full max-sm:sr-only sm:right-4"
                 aria-label="Next photo"
               >
                 <ChevronRight className="h-6 w-6" />
