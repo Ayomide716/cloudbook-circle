@@ -17,7 +17,6 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { takePendingPhotos, type PickedPhoto } from "@/lib/compose-store";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadPhoto } from "@/lib/media";
 import { cancelUpload, coverOf, postUpload, setUploadCover, startUpload, useUpload } from "@/lib/uploads";
 import { useFriends, type Friend } from "@/lib/people";
@@ -31,7 +30,7 @@ import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, fonts, radius, space, spring } from "@/theme/tokens";
 
-type Photo = PickedPhoto & { key: string; url?: string; preview?: string | null; progress: number; failed?: boolean };
+type Photo = PickedPhoto & { key: string; url?: string; local?: string; preview?: string | null; progress: number; failed?: boolean };
 const EXPIRY = [
   { key: "never", label: "Stays up", ms: 0 },
   { key: "24h", label: "24 hours", ms: 864e5 },
@@ -103,6 +102,8 @@ export default function Compose() {
     fresh.forEach(async (p) => {
       try {
         const prepared = await preparePhoto(p.uri, p.width, p.height);
+        // Show the shrunk copy as soon as it's made: it always decodes, unlike some originals.
+        setPhotos((cur) => cur.map((x) => (x.key === p.key ? { ...x, local: prepared.uri } : x)));
         const url = await uploadPhoto("post-images", prepared, (progress) =>
           setPhotos((cur) => cur.map((x) => (x.key === p.key ? { ...x, progress } : x)))
         );
@@ -140,7 +141,6 @@ export default function Compose() {
   const post = async () => {
     if (!canPost) return;
     setPosting(true);
-    haptic.light();
     const urls = ready.map((p) => p.url!);
     const e = EXPIRY[expiry];
     if (video) {
@@ -205,7 +205,6 @@ export default function Compose() {
           throw new Error("Your poll didn't save, so the post wasn't shared. Please try again.");
         }
       }
-      haptic.success();
       playSound("posted");
       await qc.invalidateQueries({ queryKey: ["feed"] });
       router.back();
@@ -265,7 +264,6 @@ export default function Compose() {
                 accessibilityRole="button"
                 accessibilityLabel={`How long it stays up: ${EXPIRY[expiry].label}`}
                 onPress={() => {
-                  haptic.tick();
                   setExpiry((x) => (x + 1) % EXPIRY.length);
                 }}
                 style={[styles.pill, { borderColor: colors.border }]}
@@ -334,13 +332,10 @@ export default function Compose() {
             style={styles.grid}
           >
             {photos.map((p) => (
-              <Animated.View
-                key={p.key}
-                entering={FadeInDown.springify().stiffness(300).damping(25)}
-                exiting={ZoomOut.duration(160)}
-                style={styles.thumb}
-              >
-                <Image source={{ uri: p.uri }} style={[StyleSheet.absoluteFill, { opacity: p.url ? 1 : 0.45 }]} contentFit="cover" />
+              // No entering animation here: photos added while the screen is still sliding in
+              // could stay invisible (the "no preview" report).
+              <Animated.View key={p.key} exiting={ZoomOut.duration(160)} style={[styles.thumb, { backgroundColor: colors.secondary }]}>
+                <Image source={{ uri: p.local ?? p.uri }} style={[StyleSheet.absoluteFill, { opacity: p.url ? 1 : 0.45 }]} contentFit="cover" />
                 {!p.url && !p.failed && (
                   <View style={[styles.progress, { width: `${Math.max(6, p.progress * 100)}%`, backgroundColor: colors.primary }]} />
                 )}
@@ -475,7 +470,6 @@ function Swatch({
       accessibilityLabel={label ?? "No colour"}
       scaleTo={0.9}
       onPress={() => {
-        haptic.tick();
         onPress();
       }}
       style={[styles.swatchRing, { borderColor: selected ? colors.foreground : "transparent" }]}
@@ -555,7 +549,6 @@ function PollEditor({
           accessibilityRole="button"
           scaleTo={0.97}
           onPress={() => {
-            haptic.tick();
             onChange({ ...poll, options: [...poll.options, ""] });
           }}
           style={styles.pollAdd}
@@ -630,7 +623,6 @@ function TagSheet({
                   accessibilityState={{ checked: on }}
                   scaleTo={0.98}
                   onPress={() => {
-                    haptic.tick();
                     onChange(on ? value.filter((v) => v.id !== f.id) : [...value, f]);
                   }}
                   style={styles.friendRow}
@@ -664,7 +656,6 @@ function Tool({ icon, label, onPress, active }: { icon: IconName; label: string;
       accessibilityRole="button"
       scaleTo={0.94}
       onPress={() => {
-        haptic.tick();
         onPress();
       }}
       style={[styles.tool, { backgroundColor: active ? colors.accent : colors.secondary }]}

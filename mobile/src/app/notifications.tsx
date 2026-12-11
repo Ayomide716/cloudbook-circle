@@ -23,7 +23,6 @@ import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
-import { haptic } from "@/lib/haptics";
 import { unreadKey } from "@/lib/notifications";
 import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -115,7 +114,6 @@ export default function Notifications() {
   };
 
   const open = async (n: Note) => {
-    haptic.tick();
     if (!n.read) {
       setList((l) => l.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
       supabase
@@ -131,7 +129,6 @@ export default function Notifications() {
   };
 
   const clear = (n: Note) => {
-    haptic.light();
     setList((l) => l.filter((x) => x.id !== n.id));
     supabase
       .from("notifications")
@@ -141,7 +138,6 @@ export default function Notifications() {
   };
 
   const readAll = () => {
-    haptic.light();
     setList((l) => l.map((x) => ({ ...x, read: true })));
     supabase
       .from("notifications")

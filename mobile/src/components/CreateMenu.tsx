@@ -11,7 +11,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { haptic } from "@/lib/haptics";
 import { Icon, type SolarName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, radius } from "@/theme/tokens";
@@ -86,7 +85,6 @@ export function CreateMenu({ open, onClose, bottom }: { open: boolean; onClose: 
             scaleTo={0.98}
             style={styles.item}
             onPress={() => {
-              haptic.tick();
               onClose();
               if (it.label === "Post") router.push("/compose");
               else if (it.label === "Reel") router.push("/reel-new");

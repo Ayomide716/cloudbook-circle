@@ -3,7 +3,6 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
-import { haptic } from "@/lib/haptics";
 import { Icon } from "@/icons/Icon";
 
 /** A video sent in a chat: its first frame with a play button; a tap plays it with sound, another pauses. */
@@ -42,7 +41,6 @@ export function ChatVideo({ uri }: { uri: string }) {
         accessibilityRole="button"
         accessibilityLabel={isPlaying ? "Pause video" : "Play video"}
         onPress={() => {
-          haptic.tick();
           if (player.playing) player.pause();
           else player.play();
         }}

@@ -99,9 +99,9 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
     latest.current = toggleReaction(latest.current, type);
     if (adding) {
       pop.value = withSequence(withTiming(0.7, { duration: 70 }), withSpring(1, spring.snappy));
-      haptic.light();
+      haptic.like();
       playSound("like");
-    } else haptic.tick();
+    }
     sync();
   };
   const picker = useReactionPicker(react, () => react(latest.current.myReaction ?? "like"));
@@ -109,7 +109,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
   const likeWithHeart = () => {
     setBurst((b) => b + 1);
     if (!latest.current.myReaction) react("like");
-    else haptic.light();
+    else haptic.like();
   };
 
   const saving = useRef(false);
@@ -118,7 +118,6 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
     saving.current = true;
     const next = !latest.current.saved;
     update(post.id, (p) => ({ ...p, saved: next }));
-    haptic.light();
     try {
       await setSaved(post.id, userId, next);
       toast.show(next ? "Saved" : "Removed from saved", next ? "success" : "default");
@@ -185,7 +184,6 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
           scaleTo={0.9}
           accessibilityLabel="More"
           onPress={() => {
-            haptic.tick();
             setOptions(true);
           }}
         >
@@ -308,7 +306,6 @@ function Action({
       scaleTo={0.9}
       style={[styles.action, styles.actionInner]}
       onPress={() => {
-        haptic.tick();
         onPress();
       }}
     >

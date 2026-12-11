@@ -14,7 +14,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { haptic } from "@/lib/haptics";
 import { emitTabReselect } from "@/lib/tab-events";
 import { Icon, type SolarName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -115,7 +114,6 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
       const land = landing(x.value);
       if (land !== over.value) {
         over.value = land;
-        scheduleOnRN(haptic.tick);
       }
     },
     onDeactivate: (e) => {
@@ -152,7 +150,6 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
   });
 
   const press = (tab: TabName) => {
-    haptic.tick();
     if (tab === active) return emitTabReselect(tab);
     const col = COLUMNS.indexOf(tab);
     over.value = col;
@@ -194,7 +191,6 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
                         scaleTo={0.9}
                         hitSlop={6}
                         onPress={() => {
-                          haptic.tick();
                           // On Reels, the plus goes straight to making a reel.
                           if (active === "reels") router.push("/reel-new");
                           else setMenuOpen((o) => !o);

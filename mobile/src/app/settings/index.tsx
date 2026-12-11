@@ -14,7 +14,6 @@ import { Switch } from "@/components/Switch";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { WEB_URL } from "@/lib/links";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { reportProblem } from "@/lib/sentry";
@@ -63,7 +62,6 @@ export default function Settings() {
 
   const resetPassword = async () => {
     if (!email) return;
-    haptic.light();
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${WEB_URL}/reset-password` });
     toast.show(error ? friendlyError(error) : `We've emailed a link to ${email}`, error ? "error" : "default");
   };

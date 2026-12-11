@@ -11,7 +11,6 @@ import { Screen } from "@/components/Screen";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadMedia } from "@/lib/media";
 import { useProfile } from "@/lib/people";
 import { pickPhotos } from "@/lib/pick";
@@ -81,7 +80,6 @@ export default function EditProfile() {
         .update(which === "avatar" ? { avatar_url: url } : { cover_url: url })
         .eq("id", me);
       if (error) throw error;
-      haptic.success();
       refresh();
     } catch (e) {
       toast.show(friendlyError(e), "error");
@@ -106,7 +104,6 @@ export default function EditProfile() {
     const { error } = await supabase.from("profiles").update(patch).eq("id", me);
     setSaving(false);
     if (error) return toast.show(friendlyError(error), "error");
-    haptic.success();
     refresh();
     toast.show("Profile saved");
     router.back();

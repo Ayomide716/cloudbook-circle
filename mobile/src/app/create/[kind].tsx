@@ -14,7 +14,6 @@ import { Screen } from "@/components/Screen";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadPhoto, type MediaFolder } from "@/lib/media";
 import { pickPhotos } from "@/lib/pick";
 import { useUserId } from "@/lib/session";
@@ -116,7 +115,6 @@ export default function Create() {
     if (!canSave || busy.current) return;
     busy.current = true;
     setSaving(true);
-    haptic.light();
     try {
       if (kind === "event") {
         const { urls, failed } = await upload("post-images");
@@ -184,7 +182,6 @@ export default function Create() {
         qc.invalidateQueries({ queryKey: ["pages"] });
         router.replace({ pathname: "/page/[id]", params: { id: data.id } });
       }
-      haptic.success();
       playSound("posted");
     } catch (e) {
       toast.show(friendlyError(e), "error");
@@ -390,7 +387,6 @@ function ChoiceRow({ items, value, onChange }: { items: { key: string; label: st
             accessibilityState={{ selected: on }}
             scaleTo={0.95}
             onPress={() => {
-              haptic.tick();
               onChange(it.key);
             }}
             style={[styles.choice, { backgroundColor: on ? colors.foreground : colors.secondary }]}

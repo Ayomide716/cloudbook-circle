@@ -108,7 +108,6 @@ export const FullVideo = memo(function FullVideo({
     player.currentTime = Math.min(duration - 0.1, Math.max(0, player.currentTime + secs));
   };
   const togglePlay = () => {
-    haptic.tick();
     setPaused((p) => !p);
     setControls(true);
   };
@@ -126,7 +125,6 @@ export const FullVideo = memo(function FullVideo({
       const x = e.x / width;
       if (x > 0.35 && x < 0.65) return togglePlay();
       const side = x < 0.5 ? -1 : 1;
-      haptic.light();
       seekBy(side * 10);
       setSeekFlash((f) => ({ side, n: (f?.n ?? 0) + 1 }));
     },
@@ -137,7 +135,6 @@ export const FullVideo = memo(function FullVideo({
     onActivate: (e) => {
       const x = e.x / width;
       if (x < 0.25 || x > 0.75) {
-        haptic.light();
         player.playbackRate = 2;
         setFast(true);
       }
@@ -162,7 +159,6 @@ export const FullVideo = memo(function FullVideo({
     onActivate: (e) => {
       resumeAfterScrub.current = !paused;
       player.pause();
-      haptic.tick();
       scrubTo(e.absoluteX);
     },
     onUpdate: (e) => scrubTo(e.absoluteX),
@@ -180,8 +176,7 @@ export const FullVideo = memo(function FullVideo({
   const like = async () => {
     if (saved.current === undefined) saved.current = latest.current.myReaction;
     const type = latest.current.myReaction ?? "like";
-    if (!latest.current.myReaction) haptic.light();
-    else haptic.tick();
+    if (!latest.current.myReaction) haptic.like();
     update(post.id, (p) => toggleReaction(p, type));
     latest.current = toggleReaction(latest.current, type);
     if (syncing.current) return;

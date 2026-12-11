@@ -11,7 +11,6 @@ export function useFollow() {
   const qc = useQueryClient();
   const toast = useToast();
   return async (p: PageCard) => {
-    haptic.light();
     const flip = (on: boolean) =>
       qc.setQueryData<PageCard[]>(["pages", me], (l) =>
         l?.map((x) => (x.id === p.id ? { ...x, following: on, followers_count: (x.followers_count ?? 0) + (on ? 1 : -1) } : x))

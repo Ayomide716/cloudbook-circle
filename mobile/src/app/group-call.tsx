@@ -9,7 +9,6 @@ import { Text } from "@/components/Text";
 import { useCalls } from "@/lib/calls/CallProvider";
 import { useGroupCall, type GroupCallInfo } from "@/lib/calls/group";
 import { formatDuration } from "@/lib/calls/ice";
-import { haptic } from "@/lib/haptics";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -129,7 +128,6 @@ function GroupCallScreen({
           accessibilityLabel="Leave call"
           scaleTo={0.9}
           onPress={() => {
-            haptic.medium();
             s.leave();
           }}
           style={styles.hangUp}
@@ -193,7 +191,6 @@ function Control({ icon, label, onPress, on = true }: { icon: IconName; label: s
       accessibilityLabel={label}
       scaleTo={0.9}
       onPress={() => {
-        haptic.tick();
         onPress();
       }}
       style={[styles.ctrl, !on && { backgroundColor: INK }]}

@@ -50,7 +50,6 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
       x.value = t < 64 ? t : 64 + (t - 64) * 0.25;
       if (t > 64 && !crossed.value) {
         crossed.value = 1;
-        scheduleOnRN(haptic.tick);
       } else if (t <= 64) crossed.value = 0;
     },
     onDeactivate: () => {
@@ -97,7 +96,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
             scaleTo={0.97}
             delayLongPress={320}
             onLongPress={() => {
-              haptic.medium();
+              haptic.hold();
               onLongPress(m);
             }}
             onPress={m._failed && onRetry ? () => onRetry(m) : undefined}

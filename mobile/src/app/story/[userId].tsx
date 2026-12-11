@@ -30,7 +30,6 @@ import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { deleteStory, replyToStory, storiesKey, useMarkSeen, useStories, type Story } from "@/lib/stories";
@@ -222,7 +221,6 @@ function StoryPage({
     const text = reply.trim();
     if (!text) return;
     setReply("");
-    haptic.light();
     try {
       await replyToStory(me, story, text);
       playSound("send");
@@ -236,7 +234,6 @@ function StoryPage({
     setMenu(false);
     try {
       await deleteStory(me, story.id);
-      haptic.success();
       await qc.invalidateQueries({ queryKey: storiesKey(me) });
       onClose();
     } catch (e) {
@@ -277,7 +274,6 @@ function StoryPage({
                 style={{ flex: 1 }}
                 accessibilityLabel="Previous"
                 onPress={() => {
-                  haptic.tick();
                   onStep(-1);
                 }}
                 onLongPress={() => setHeld(true)}
@@ -288,7 +284,6 @@ function StoryPage({
                 style={{ flex: 2 }}
                 accessibilityLabel="Next"
                 onPress={() => {
-                  haptic.tick();
                   onStep(1);
                 }}
                 onLongPress={() => setHeld(true)}

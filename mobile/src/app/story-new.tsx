@@ -26,7 +26,6 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { gradientOf } from "@/lib/gradients";
-import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadMedia } from "@/lib/media";
 import { useFriends } from "@/lib/people";
 import { useUserId } from "@/lib/session";
@@ -111,13 +110,11 @@ export default function NewStory() {
     setEditing({ id: `t${Date.now()}`, kind: "text", text: "", color: "#FFFFFF", pill: false, x: 0.5, y: 0.42, scale: 1 });
   }
   const add = (it: Omit<Item, "id" | "x" | "y" | "scale">) => {
-    haptic.light();
     setItems((cur) => [...cur, { ...it, id: `i${Date.now()}`, x: 0.5, y: 0.4 + (cur.length % 4) * 0.06, scale: 1 }]);
   };
   const update = (id: string, patch: Partial<Item>) => setItems((cur) => cur.map((i) => (i.id === id ? { ...i, ...patch } : i)));
 
   const startWith = (m: Media) => {
-    haptic.light();
     setMedia(m);
     setItems([]);
     setPoll(null);
@@ -138,7 +135,6 @@ export default function NewStory() {
     const hasSomething = media || items.length > 0 || poll;
     if (!hasSomething) return toast.show("Add some words, a photo or a video first.");
     setPosting(true);
-    haptic.light();
     try {
       const overlay: StoryOverlay = {};
       if (poll) overlay.poll = { question: poll.question, options: poll.options, x: poll.x, y: poll.y };
@@ -165,7 +161,6 @@ export default function NewStory() {
           qc.invalidateQueries({ queryKey: storiesKey(me) });
           return `/story/${me}`;
         });
-        haptic.success();
         router.back();
         return;
       } else {
@@ -178,7 +173,6 @@ export default function NewStory() {
         const url = await uploadMedia("post-images", p.uri, "image/webp");
         await addStory(me, url, "image", { caption, overlay: hasOverlay ? overlay : null });
       }
-      haptic.success();
       playSound("posted");
       qc.invalidateQueries({ queryKey: storiesKey(me) });
       toast.show("Your story is up for 24 hours");
@@ -258,14 +252,12 @@ export default function NewStory() {
                 const over = on && binHit(absY);
                 if (over !== overBin) {
                   setOverBin(over);
-                  if (over) haptic.tick();
                 }
               }}
               onDrop={(absY) => {
                 setDragging(false);
                 setOverBin(false);
                 if (binHit(absY)) {
-                  haptic.light();
                   setItems((cur) => cur.filter((x) => x.id !== it.id));
                 }
               }}
@@ -441,7 +433,6 @@ function TextStart({
   const [font, setFont] = useState(0);
   const g = gradientOf(bg);
   const nextBg = () => {
-    haptic.tick();
     const i = POST_BACKGROUNDS.findIndex((b) => b.key === bg);
     onBg(POST_BACKGROUNDS[(i + 1) % POST_BACKGROUNDS.length]?.key ?? null);
   };
@@ -467,7 +458,6 @@ function TextStart({
           accessibilityRole="button"
           accessibilityLabel="Change the text style"
           onPress={() => {
-            haptic.tick();
             setFont((f) => (f + 1) % TEXT_FONTS.length);
           }}
           style={styles.roundBtn}
@@ -668,7 +658,6 @@ function TextEditor({ item, onDone }: { item: Item; onDone: (it: Item) => void }
               accessibilityState={{ selected: c === color }}
               scaleTo={0.85}
               onPress={() => {
-                haptic.tick();
                 setColor(c);
               }}
               style={[
@@ -876,7 +865,6 @@ function Tool({ icon, label, onPress, fallback }: { icon: IconName | "Type"; lab
       accessibilityLabel={label}
       scaleTo={0.88}
       onPress={() => {
-        haptic.tick();
         onPress();
       }}
       style={styles.tool}

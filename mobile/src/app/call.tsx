@@ -22,7 +22,6 @@ import { nativeCalls } from "../../modules/ember-calls";
 import { useCalls, type ActiveCall } from "@/lib/calls/CallProvider";
 import { formatDuration } from "@/lib/calls/ice";
 import { useCallSession } from "@/lib/calls/session";
-import { haptic } from "@/lib/haptics";
 import { useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -183,7 +182,6 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
               accessibilityLabel="End call"
               scaleTo={0.9}
               onPress={() => {
-                haptic.medium();
                 s.end("hangup");
               }}
               style={styles.hangUp}
@@ -215,7 +213,6 @@ function Control({ icon, label, onPress, on = true }: { icon: IconName; label: s
       accessibilityLabel={label}
       scaleTo={0.9}
       onPress={() => {
-        haptic.tick();
         onPress();
       }}
       style={[styles.ctrl, !on && { backgroundColor: INK }]}

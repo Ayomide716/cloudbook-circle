@@ -19,7 +19,6 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { useCalls } from "@/lib/calls/CallProvider";
 import { usePerson, useThread, useTyping, type Message } from "@/lib/chats";
-import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadMedia, uploadPhoto } from "@/lib/media";
 import { pickMedia } from "@/lib/pick";
 import { compressVideo } from "../../../modules/ember-media";
@@ -80,7 +79,6 @@ export default function Chat() {
     return () => sub.remove();
   }, [panel]);
   const togglePanel = () => {
-    haptic.tick();
     if (panel) {
       setPanel(false);
       input.current?.focus();
@@ -92,7 +90,6 @@ export default function Chat() {
   const { startCall } = useCalls();
   const call = (voice: boolean) => {
     if (!who?.person) return;
-    haptic.light();
     startCall({ id, name: who.person.full_name ?? "Ember user", avatar: who.person.avatar_url }, voice);
   };
 
@@ -121,7 +118,6 @@ export default function Chat() {
   const send = async () => {
     const body = text.trim();
     if (!body) return;
-    haptic.light();
     setText("");
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
@@ -364,7 +360,6 @@ export default function Chat() {
                 label="Delete for everyone"
                 danger
                 onPress={() => {
-                  haptic.warning();
                   thread.remove(held.id);
                   setHeld(null);
                 }}

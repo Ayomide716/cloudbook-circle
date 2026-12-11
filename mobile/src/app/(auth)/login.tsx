@@ -13,7 +13,6 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { Wordmark } from "@/components/Wordmark";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { WEB_URL } from "@/lib/links";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
@@ -58,7 +57,6 @@ export default function Login() {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
       }
-      haptic.success();
     } catch (e) {
       toast.show(friendlyError(e), "error");
     } finally {
@@ -204,7 +202,6 @@ function CheckEmail({ email, onBack }: { email: string; onBack: () => void }) {
     const { error } = await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${WEB_URL}/` } });
     setSending(false);
     if (error) return toast.show(friendlyError(error), "error");
-    haptic.success();
     setResent(true);
   };
   const openMail = async () => {

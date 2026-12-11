@@ -138,7 +138,6 @@ export const ReelItem = memo(function ReelItem({
     runOnJS: true,
     maxDuration: 250,
     onActivate: () => {
-      haptic.tick();
       setPaused((p) => {
         setTapFlash((f) => ({ playing: p, n: (f?.n ?? 0) + 1 }));
         return !p;
@@ -153,12 +152,11 @@ export const ReelItem = memo(function ReelItem({
       const x = e.x / width;
       if (x < 0.35 || x > 0.65) {
         const side = x < 0.35 ? -1 : 1;
-        haptic.light();
         seekBy(side * 10);
         setSeekFlash((f) => ({ side, n: (f?.n ?? 0) + 1 }));
         return;
       }
-      haptic.light();
+      haptic.like();
       setBurst((b) => b + 1);
       if (!reel.liked) onLike(reel, true);
     },
@@ -168,7 +166,7 @@ export const ReelItem = memo(function ReelItem({
     minDuration: 300,
     onActivate: (e) => {
       const x = e.x / width;
-      haptic.light();
+      haptic.hold();
       if (x < 0.22 || x > 0.78) {
         player.playbackRate = 2;
         setFast(true);
@@ -200,7 +198,6 @@ export const ReelItem = memo(function ReelItem({
     onActivate: (e) => {
       resumeAfterScrub.current = player.playing;
       player.pause();
-      haptic.tick();
       scrubTo(e.absoluteX);
     },
     onUpdate: (e) => scrubTo(e.absoluteX),
@@ -282,7 +279,7 @@ export const ReelItem = memo(function ReelItem({
           label={reel.likes ? String(reel.likes) : "Like"}
           a11y={reel.liked ? "Unlike" : "Like"}
           onPress={() => {
-            haptic.light();
+            if (!reel.liked) haptic.like();
             onLike(reel, !reel.liked);
           }}
         />
@@ -297,7 +294,6 @@ export const ReelItem = memo(function ReelItem({
           label="Share"
           a11y="Share"
           onPress={() => {
-            haptic.tick();
             Share.share({ message: `${WEB_URL}/reels/${reel.id}` }).catch(() => {});
           }}
         />

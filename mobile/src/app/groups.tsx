@@ -19,7 +19,6 @@ import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { joinGroup, useGroups, useGroupsHub, type GroupCard } from "@/lib/places";
 import { useUserId } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
@@ -67,7 +66,6 @@ export default function Groups() {
 
   const join = async (g: GroupCard) => {
     setBusy(g.id);
-    haptic.light();
     try {
       await joinGroup(me!, g);
       await qc.invalidateQueries({ queryKey: ["groups", me] });
@@ -261,7 +259,6 @@ export default function Groups() {
                   accessibilityState={{ selected: on }}
                   scaleTo={0.95}
                   onPress={() => {
-                    haptic.tick();
                     setCategory(c.value);
                   }}
                   style={[styles.cat, { backgroundColor: on ? colors.foreground : colors.secondary }]}

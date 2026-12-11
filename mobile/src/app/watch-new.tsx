@@ -12,7 +12,6 @@ import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
-import { haptic } from "@/lib/haptics";
 import { useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { supabase } from "@/lib/supabase";
@@ -65,7 +64,6 @@ export default function NewWatchVideo() {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], quality: 1 });
     const a = res.canceled ? null : res.assets[0];
     if (!a) return;
-    haptic.light();
     if (video) cancelUpload(video.job);
     const mime = a.mimeType ?? "video/mp4";
     setVideo({
@@ -92,7 +90,6 @@ export default function NewWatchVideo() {
   const post = async () => {
     if (!video) return;
     if (!title.trim()) return toast.show("Give your video a title.");
-    haptic.light();
     sent.current = true;
     setUploadCover(video.job, await coverOf(player, Math.min(1, video.duration / 2)));
     const row = {

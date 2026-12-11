@@ -3,7 +3,6 @@ import { StyleSheet, View } from "react-native";
 import { Button } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
-import { haptic } from "@/lib/haptics";
 import { space } from "@/theme/tokens";
 
 type Ask = { title: string; body?: string; confirm: string; danger?: boolean; cancel?: string };
@@ -23,7 +22,6 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     answer.current?.(false);
     setAsk(a);
     setOpen(true);
-    if (a.danger) haptic.warning();
     return new Promise<boolean>((resolve) => {
       answer.current = resolve;
     });

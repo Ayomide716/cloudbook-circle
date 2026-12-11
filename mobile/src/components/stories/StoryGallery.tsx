@@ -9,7 +9,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
-import { haptic } from "@/lib/haptics";
 import { Icon } from "@/icons/Icon";
 import { fonts } from "@/theme/tokens";
 
@@ -67,7 +66,6 @@ export function StoryGallery({ onText, onPick, onClose }: { onText: () => void; 
 
   const choose = async (a: MediaLibrary.Asset) => {
     if (opening) return;
-    haptic.light();
     setOpening(a.id);
     try {
       // On Android the asset's own address is a file Ember can read. Asking for more (its "info")

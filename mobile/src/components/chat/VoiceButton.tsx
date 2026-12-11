@@ -85,7 +85,7 @@ export function VoiceButton({
       }
       recorder.record();
       started.current = true;
-      haptic.medium();
+      haptic.hold();
       setRecording(true);
       onRecording?.(true);
       pulse.value = withRepeat(withTiming(1, { duration: 900 }), -1, true);
@@ -93,7 +93,6 @@ export function VoiceButton({
       await reset();
       setRecording(false);
       onRecording?.(false);
-      haptic.warning();
       onFailed?.();
     } finally {
       busy.current = false;
@@ -120,11 +119,9 @@ export function VoiceButton({
     onRecording?.(false);
     pulse.value = 0;
     if (cancel || seconds < 1 || !recorder.uri) {
-      if (cancel) haptic.warning();
-      else onHint();
+      if (!cancel) onHint();
       return;
     }
-    haptic.light();
     onSend(recorder.uri, Math.max(1, seconds));
   };
 

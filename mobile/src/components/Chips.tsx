@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View, type LayoutRectangle } from "react-native";
 import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
-import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, space, spring } from "@/theme/tokens";
 import { PressableScale } from "./PressableScale";
@@ -47,7 +46,6 @@ export function Chips<T extends string>({ options, value, onChange, scroll = tru
             }}
             onPress={() => {
               if (on) return;
-              haptic.tick();
               onChange(o.value);
             }}
             style={[

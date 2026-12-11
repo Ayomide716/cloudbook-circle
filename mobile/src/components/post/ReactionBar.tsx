@@ -48,7 +48,7 @@ export function useReactionPicker(onPick: (type: string) => void, onTap: () => v
     runOnJS: true,
     activateAfterLongPress: 320,
     onActivate: (e) => {
-      haptic.soft();
+      haptic.hold();
       originX.current = e.absoluteX - e.x + 10;
       setOpen(true);
     },
@@ -57,7 +57,6 @@ export function useReactionPicker(onPick: (type: string) => void, onTap: () => v
       if (i !== overRef.current) {
         overRef.current = i;
         setOver(i);
-        if (i !== null) haptic.tick();
       }
     },
     onDeactivate: () => {

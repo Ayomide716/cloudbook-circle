@@ -6,7 +6,6 @@ import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
 import { setStoryOrigin } from "@/components/stories/Iris";
 import { Text } from "@/components/Text";
-import { haptic } from "@/lib/haptics";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { useStories, type StoryGroup } from "@/lib/stories";
 import { Icon } from "@/icons/Icon";
@@ -33,14 +32,12 @@ export function StoriesRow() {
   const others = groups.filter((g) => g.userId !== me);
 
   const add = () => {
-    haptic.tick();
     router.push("/story-new");
   };
 
   // Each ring's place on screen, so the story can grow out of it.
   const rings = useRef(new Map<string, ComponentRef<typeof View> | null>());
   const open = (g: StoryGroup) => {
-    haptic.tick();
     const go = () => router.push({ pathname: "/story/[userId]", params: { userId: g.userId } });
     const node = rings.current.get(g.userId);
     if (!node) {

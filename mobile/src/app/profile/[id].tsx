@@ -23,7 +23,6 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { fetchPostsBy, type Post } from "@/lib/feed";
-import { haptic } from "@/lib/haptics";
 import { useFriendActions, useFriendCount, useProfile, useRelation } from "@/lib/people";
 import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -97,7 +96,6 @@ export default function ProfilePage() {
   const run = async (fn: () => Promise<void>, done?: string) => {
     if (busy) return;
     setBusy(true);
-    haptic.light();
     try {
       await fn();
       if (done) toast.show(done);

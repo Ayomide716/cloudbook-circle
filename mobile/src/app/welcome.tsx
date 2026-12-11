@@ -13,7 +13,6 @@ import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadMedia } from "@/lib/media";
 import { useFriendActions, useSuggestions } from "@/lib/people";
 import { pickPhotos } from "@/lib/pick";
@@ -68,13 +67,11 @@ export default function Welcome() {
   const last = step === STEPS - 1;
 
   const go = (to: number) => {
-    haptic.tick();
     setDir(to > step ? 1 : -1);
     setStep(to);
   };
   const finish = () => {
     AsyncStorage.setItem(welcomeDoneKey(me), "1").catch(() => {});
-    haptic.success();
     router.back();
   };
 
@@ -88,7 +85,6 @@ export default function Welcome() {
       const url = await uploadMedia("avatars", p.uri, "image/webp");
       const { error } = await supabase.from("profiles").update({ avatar_url: url }).eq("id", me);
       if (error) throw error;
-      haptic.success();
       qc.invalidateQueries({ queryKey: ["profile", me] });
     } catch (e) {
       setAvatar(null);
@@ -99,7 +95,6 @@ export default function Welcome() {
   };
 
   const toggle = (value: string) => {
-    haptic.tick();
     setInterests((list) => {
       const next = list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
       AsyncStorage.setItem(interestsKey(me), JSON.stringify(next)).catch(() => {});
@@ -108,7 +103,6 @@ export default function Welcome() {
   };
 
   const add = async (id: string) => {
-    haptic.light();
     setSent((s) => new Set(s).add(id));
     try {
       await actions.request(id);

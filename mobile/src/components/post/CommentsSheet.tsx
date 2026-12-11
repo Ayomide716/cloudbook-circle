@@ -127,9 +127,8 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     const set = (rows: LikeRow[]) => qc.setQueryData<Likes>(likesKey, (d) => (d ? { ...d, rows } : d));
     const others = cur.rows.filter((r) => !(r.comment_id === commentId && r.user_id === userId));
     set(next ? [...others, { comment_id: commentId, user_id: userId, reaction_type: next }] : others);
-    if (!next) haptic.tick();
-    else {
-      haptic.light();
+    if (next) {
+      haptic.like();
       if (!mine) playSound("like");
     }
     const table = supabase.from("comment_likes");
@@ -190,7 +189,6 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     setText(next);
     setCaret(query.start + name.length + 2);
     setMentions((m) => [...m.filter((x) => x.id !== p.id), { id: p.id, name }]);
-    haptic.tick();
   };
   const insert = (piece: string) => {
     const at = Math.min(caret, text.length);
@@ -242,7 +240,6 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
   const remove = async (c: Comment) => {
     const yes = await confirm({ title: "Delete comment?", body: "This can't be undone.", confirm: "Delete", danger: true });
     if (!yes) return;
-    haptic.warning();
     const before = qc.getQueryData<Comment[]>(key);
     const gone = (before ?? []).filter((x) => x.id === c.id || x.parent_id === c.id).length || 1;
     qc.setQueryData<Comment[]>(key, (l) => (l ?? []).filter((x) => x.id !== c.id && x.parent_id !== c.id));
@@ -260,7 +257,6 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     if (!body || !targetId || sending) return;
     const content = raw ? raw : encodeMentions(body, mentions);
     setSending(true);
-    haptic.light();
     if (editing && !raw) {
       const was = editing;
       qc.setQueryData<Comment[]>(key, (l) => (l ?? []).map((x) => (x.id === was.id ? { ...x, content } : x)));
@@ -315,7 +311,6 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
             accessibilityLabel={sort === "top" ? "Sorted by top comments. Show newest first" : "Sorted by newest. Show top comments"}
             hitSlop={8}
             onPress={() => {
-              haptic.tick();
               setSort((m) => (m === "top" ? "newest" : "top"));
             }}
             style={[styles.sort, { backgroundColor: colors.secondary }]}
@@ -493,7 +488,6 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
             accessibilityLabel={stickers ? "Show keyboard" : "Stickers"}
             hitSlop={6}
             onPress={() => {
-              haptic.tick();
               if (stickers) {
                 setStickers(false);
                 input.current?.focus();

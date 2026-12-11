@@ -1,6 +1,5 @@
 import { Pressable, StyleSheet } from "react-native";
 import Animated, { interpolateColor, useAnimatedStyle, useDerivedValue, withSpring } from "react-native-reanimated";
-import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spring } from "@/theme/tokens";
 
@@ -19,7 +18,6 @@ export function Switch({ value, onChange, label }: { value: boolean; onChange: (
       accessibilityState={{ checked: value }}
       hitSlop={8}
       onPress={() => {
-        haptic.light();
         onChange(!value);
       }}
     >

@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { SlideInUp, SlideOutUp, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { haptic } from "@/lib/haptics";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, fonts, spring } from "@/theme/tokens";
@@ -24,7 +23,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const hide = useCallback(() => setItem(null), []);
   const show = useCallback(
     (text: string, tone: Tone = "default", opts?: { action?: Action; ms?: number }) => {
-      if (tone === "error") haptic.error();
       setItem({ id: ++seq.current, text, tone, action: opts?.action });
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(hide, opts?.ms ?? (opts?.action ? 5000 : 2800));
@@ -79,7 +77,6 @@ function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
               accessibilityRole="button"
               hitSlop={10}
               onPress={() => {
-                haptic.light();
                 item.action!.onPress();
                 onDismiss();
               }}

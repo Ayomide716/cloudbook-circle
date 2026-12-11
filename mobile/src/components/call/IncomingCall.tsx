@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
-import { haptic } from "@/lib/haptics";
 import type { Incoming } from "@/lib/calls/CallProvider";
 import { Icon } from "@/icons/Icon";
 import { ease, radius } from "@/theme/tokens";
@@ -20,7 +19,6 @@ export function IncomingCall({ call, onAccept, onDecline }: { call: Incoming; on
   // A slow breathing ring round the caller's photo.
   const pulse = useSharedValue(0);
   useEffect(() => {
-    haptic.medium();
     pulse.value = withRepeat(withTiming(1, { duration: 1600, easing: Easing.out(Easing.quad) }), -1, false);
   }, [pulse]);
   const ringStyle = useAnimatedStyle(() => ({ opacity: 0.5 * (1 - pulse.value), transform: [{ scale: 1 + pulse.value * 0.45 }] }));
@@ -51,7 +49,6 @@ export function IncomingCall({ call, onAccept, onDecline }: { call: Incoming; on
             accessibilityLabel="Decline"
             scaleTo={0.9}
             onPress={() => {
-              haptic.light();
               onDecline();
             }}
             style={[styles.btn, { backgroundColor: DECLINE }]}
@@ -63,7 +60,6 @@ export function IncomingCall({ call, onAccept, onDecline }: { call: Incoming; on
             accessibilityLabel="Answer"
             scaleTo={0.9}
             onPress={() => {
-              haptic.success();
               onAccept();
             }}
             style={[styles.btn, { backgroundColor: ACCEPT }]}

@@ -10,7 +10,6 @@ import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { hidePost } from "@/lib/hidden";
 import { WEB_URL } from "@/lib/links";
 import type { FeedPage, Post } from "@/lib/feed";
@@ -90,7 +89,6 @@ export function PostOptions({
     if (!yes) return;
     const saved = [...qc.getQueriesData({ queryKey: ["feed"] }), ...qc.getQueriesData({ queryKey: ["post-list"] })];
     drop(post.id);
-    haptic.success();
     let undone = false;
     const timer = setTimeout(async () => {
       if (undone) return;
@@ -187,7 +185,6 @@ export function PostOptions({
                 onPress={() => {
                   close();
                   hidePost(post.id);
-                  haptic.light();
                 }}
               />
               <Row icon="Flag" label="Report post" onPress={() => setMode("report")} />
@@ -222,7 +219,6 @@ function EditPost({ post, onDone }: { post: Post; onDone: (content: string) => v
     const { error } = await supabase.from("posts").update({ content }).eq("id", post.id);
     setSaving(false);
     if (error) return toast.show(friendlyError(error), "error");
-    haptic.success();
     toast.show("Post updated", "success");
     onDone(content);
   };
@@ -266,7 +262,6 @@ function ReportPost({ postId, userId, onDone }: { postId: string; userId: string
     });
     setSending(false);
     if (error) return toast.show(friendlyError(error), "error");
-    haptic.success();
     toast.show("Thanks. We'll look at this post.");
     onDone();
   };
@@ -282,7 +277,6 @@ function ReportPost({ postId, userId, onDone }: { postId: string; userId: string
             accessibilityState={{ selected: on }}
             scaleTo={0.98}
             onPress={() => {
-              haptic.tick();
               setReason(r);
             }}
             style={[styles.reason, { borderColor: on ? colors.foreground : colors.border }]}
@@ -315,7 +309,6 @@ function Row({ icon, label, onPress, danger }: { icon: IconName; label: string; 
       accessibilityRole="button"
       scaleTo={0.98}
       onPress={() => {
-        haptic.tick();
         onPress();
       }}
       style={styles.row}

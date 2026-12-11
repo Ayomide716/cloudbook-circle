@@ -4,7 +4,6 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
-import { haptic } from "@/lib/haptics";
 import type { StoryOverlay } from "@/lib/stories";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
@@ -50,7 +49,6 @@ export function StoryOverlayLayer({
   if (!overlay && !caption) return null;
   const at = (x: number, y: number) => ({ left: frame.left + x * frame.width, top: frame.top + y * frame.height });
   const open = (path: Parameters<typeof router.push>[0]) => {
-    haptic.tick();
     router.push(path);
   };
   return (
@@ -136,7 +134,6 @@ function StoryPollCard({
 
   const vote = async (i: number) => {
     if (picked !== null || mine) return;
-    haptic.light();
     setPicked(i);
     onPause(true);
     await supabase.from("story_poll_votes").insert({ story_id: storyId, user_id: me, option: i });

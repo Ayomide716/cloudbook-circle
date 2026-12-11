@@ -14,7 +14,6 @@ import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { setRsvp, useEvents, type EventCard, type Rsvp } from "@/lib/places";
 import { useUserId } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
@@ -35,7 +34,6 @@ export default function Events() {
   const list = (q.data ?? []).filter((e) => (tab === "mine" ? !!e.mine : tab === "hosting" ? e.created_by === me : true));
 
   const rsvp = async (e: EventCard, next: Rsvp) => {
-    haptic.tick();
     const to = e.mine === next ? null : next;
     const apply = (from: Rsvp | null, t: Rsvp | null) =>
       qc.setQueryData<EventCard[]>(["events", me], (l) =>

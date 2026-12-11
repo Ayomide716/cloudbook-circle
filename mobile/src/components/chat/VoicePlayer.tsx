@@ -5,7 +5,6 @@ import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { fallbackPeaks } from "@shared/waveform";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
-import { haptic } from "@/lib/haptics";
 import { Icon } from "@/icons/Icon";
 import { fonts } from "@/theme/tokens";
 
@@ -39,19 +38,17 @@ export function VoicePlayer({ uri, content, fg }: { uri: string; content: string
   const share = total ? Math.min(1, at / total) : 0;
 
   const toggle = () => {
-    haptic.tick();
     if (playing) player.pause();
     else {
       if (status.didJustFinish || (total && at >= total - 0.2)) player.seekTo(0);
-      player.playbackRate = speed;
+      player.setPlaybackRate(speed);
       player.play();
     }
   };
   const nextSpeed = () => {
-    haptic.tick();
     const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
     setSpeed(next);
-    player.playbackRate = next;
+    player.setPlaybackRate(next);
   };
   const timeAt = (x: number) => (width.current && total ? Math.max(0, Math.min(total, (x / width.current) * total)) : 0);
   const pan = usePanGesture({
@@ -63,7 +60,6 @@ export function VoicePlayer({ uri, content, fg }: { uri: string; content: string
       const t = timeAt(e.x);
       setScrub(null);
       player.seekTo(t);
-      haptic.tick();
     },
   });
 

@@ -94,7 +94,7 @@ export default function Home() {
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
-    haptic.light();
+    haptic.refresh();
     await feed.refetch();
     setRefreshing(false);
     playSound("pop");
@@ -144,7 +144,6 @@ export default function Home() {
           label="Add a video"
           variant="plain"
           onPress={() => {
-            haptic.tick();
             router.push({ pathname: "/compose", params: { add: "video" } });
           }}
         />

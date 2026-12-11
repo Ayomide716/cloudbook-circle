@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
-import { haptic } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, radius } from "@/theme/tokens";
@@ -31,7 +30,6 @@ export function PollView({ poll, userId }: { poll: Poll; userId: string }) {
   const total = votes.length;
   const vote = async (i: number) => {
     if (mine !== null) return;
-    haptic.light();
     qc.setQueryData(key, [...votes, { option_index: i, user_id: userId }]);
     const { error } = await supabase.from("poll_votes").insert({ poll_id: poll.id, option_index: i, user_id: userId });
     if (error) {

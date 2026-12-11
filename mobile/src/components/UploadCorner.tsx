@@ -14,7 +14,6 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { Text } from "@/components/Text";
-import { haptic } from "@/lib/haptics";
 import { cancelUpload, retryUpload, useUploads, type Upload } from "@/lib/uploads";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -48,8 +47,6 @@ function Item({ u }: { u: Upload }) {
     p.value = withTiming(u.progress, { duration: 400, easing: ease.out });
   }, [u.progress, p]);
   useEffect(() => {
-    if (u.state === "done") haptic.success();
-    if (u.state === "failed") haptic.warning();
   }, [u.state]);
   const arc = useAnimatedProps(() => ({ strokeDashoffset: ARC * (1 - Math.max(0.02, p.value)) }));
   const done = u.state === "done";
@@ -58,10 +55,8 @@ function Item({ u }: { u: Upload }) {
 
   const press = () => {
     if (failed) {
-      haptic.light();
       retryUpload(u.id);
     } else if (done && u.open) {
-      haptic.tick();
       router.push(u.open as never);
     }
   };

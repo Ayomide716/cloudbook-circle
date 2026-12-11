@@ -5,7 +5,6 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { findMedia, type GifResult } from "@/lib/gifs";
-import { haptic } from "@/lib/haptics";
 import { STICKER_PACKS, stickerName, stickerSource } from "@/lib/stickers";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -76,7 +75,6 @@ export function MediaPanel({
               accessibilityState={{ selected: on }}
               scaleTo={0.95}
               onPress={() => {
-                haptic.tick();
                 setTab(t.key);
               }}
               style={[styles.tab, { backgroundColor: on ? colors.foreground : colors.secondary }]}
@@ -114,7 +112,6 @@ export function MediaPanel({
                 accessibilityLabel={`Send ${stickerName(id)}`}
                 scaleTo={0.85}
                 onPress={() => {
-                  haptic.light();
                   onSticker(id);
                 }}
                 style={styles.stickerCell}
@@ -159,7 +156,6 @@ export function MediaPanel({
                   accessibilityLabel={`Send ${item.title}`}
                   scaleTo={0.94}
                   onPress={() => {
-                    haptic.light();
                     if (tab === "gifs") onGif(item.url);
                     else onGiphySticker(item.url);
                   }}

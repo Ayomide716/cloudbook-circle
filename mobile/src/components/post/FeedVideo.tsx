@@ -5,7 +5,6 @@ import { playable } from "@/lib/offline";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
-import { haptic } from "@/lib/haptics";
 import { useAppActive } from "@/lib/screen-active";
 import { Icon } from "@/icons/Icon";
 
@@ -61,12 +60,10 @@ export function FeedVideo({ postId, uri, alwaysActive = false }: { postId: strin
 
   // A tap opens the video full screen (as on Facebook), carrying on from where it is.
   const tap = () => {
-    haptic.tick();
     player.pause();
     router.push({ pathname: "/video/[id]", params: { id: postId, t: String(Math.floor(player.currentTime || 0)) } });
   };
   const toggleSound = () => {
-    haptic.tick();
     if (!auto && !started) setStarted(true);
     setMuted((m) => !m);
     setPaused(false);

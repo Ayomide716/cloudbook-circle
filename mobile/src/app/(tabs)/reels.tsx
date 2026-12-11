@@ -14,7 +14,6 @@ import { useConfirm } from "@/components/Confirm";
 import { deleteReel, onReelPosted, setReelLike, takeJustPosted, useReels, useRemoveReel, useUpdateReel, type Reel } from "@/lib/reels";
 import { useUserId } from "@/lib/session";
 import { Text } from "@/components/Text";
-import { haptic } from "@/lib/haptics";
 import { useScreenActive } from "@/lib/screen-active";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon } from "@/icons/Icon";
@@ -117,7 +116,6 @@ export default function Reels() {
   );
 
   const toggleMute = useCallback(() => {
-    haptic.tick();
     setMuted((m) => !m);
   }, []);
 
@@ -187,7 +185,6 @@ export default function Reels() {
               style={styles.seg}
               onPress={() => {
                 if (feed === f) return;
-                haptic.tick();
                 setIndex(0);
                 setFeed(f);
               }}

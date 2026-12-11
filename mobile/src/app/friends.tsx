@@ -12,7 +12,6 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { useFriends } from "@/lib/chats";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { useFriendActions, useRequests, useSuggestions } from "@/lib/people";
 import { useUserId } from "@/lib/session";
 import { ease, space, stagger } from "@/theme/tokens";
@@ -34,7 +33,6 @@ export default function Friends() {
 
   const run = async (key: string, fn: () => Promise<void>, done?: string) => {
     setBusy(key);
-    haptic.light();
     try {
       await fn();
       if (done) toast.show(done);

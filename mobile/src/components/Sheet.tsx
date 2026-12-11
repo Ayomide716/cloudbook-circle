@@ -4,7 +4,6 @@ import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, radius, spring } from "@/theme/tokens";
 
@@ -54,7 +53,6 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
       else if (fit) rising.value = true;
       else y.value = withTiming(rest, { duration: 420, easing: ease.sheet });
       scrim.value = withTiming(1, { duration: 300 });
-      haptic.tick();
     } else if (mounted) {
       scrim.value = withTiming(0, { duration: 220 });
       y.value = withTiming(fit ? measured.value + 60 : full, { duration: 260, easing: Easing.in(Easing.quad) }, (done) => {
@@ -100,7 +98,6 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
       } else {
         y.value = withSpring(target, spring.soft);
       }
-      if (Math.abs(e.translationY) > 24) scheduleOnRN(haptic.tick);
     },
   });
 

@@ -16,7 +16,6 @@ import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { Ticks } from "@/components/chat/Ticks";
 import { preview, useConversations, useFriends, useInboxTyping, type Conversation } from "@/lib/chats";
-import { haptic } from "@/lib/haptics";
 import { useUserId } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -89,7 +88,6 @@ function Row({ c, me, index, typing }: { c: Conversation; me: string; index: num
         accessibilityRole="button"
         accessibilityLabel={`${c.person.full_name}${unread ? `, ${c.unread} unread` : ""}`}
         onPress={() => {
-          haptic.tick();
           router.push({ pathname: "/chat/[id]", params: { id: c.person.id } });
         }}
         style={styles.row}

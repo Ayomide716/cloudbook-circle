@@ -14,7 +14,6 @@ import { Button } from "@/components/Button";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
-import { haptic } from "@/lib/haptics";
 import { getPrefs, setPref } from "@/lib/prefs";
 import { formatSeconds, initialTrim, moveEnd, moveStart, REEL_PICK_MAX_SECONDS, shiftTrim, type TrimRange } from "@/lib/reel-trim";
 import { useUserId } from "@/lib/session";
@@ -145,7 +144,6 @@ export default function NewReel() {
     from.current = { trim: trimRef.current, cover: from.current.cover };
   };
   const settle = () => {
-    haptic.tick();
     setCoverAt((c) => Math.min(trimRef.current.end - 0.05, Math.max(trimRef.current.start, c)));
   };
   const startPan = usePanGesture({
@@ -188,12 +186,10 @@ export default function NewReel() {
       setCoverAt(t);
     },
     onUpdate: (e) => setCoverAt(clampCover(from.current.cover + toSeconds(e.translationX))),
-    onDeactivate: () => haptic.tick(),
   });
 
   const next = async () => {
     if (!video || busy) return;
-    haptic.light();
     setBusy(true);
     player.pause();
     let still: string | null = null;
@@ -227,7 +223,6 @@ export default function NewReel() {
   const post = () => {
     if (!job || posted.current) return;
     posted.current = true;
-    haptic.light();
     const words = caption.trim() || null;
     postUpload(job, async (url, thumbnail) => {
       const { data, error } = await supabase
@@ -388,7 +383,6 @@ export default function NewReel() {
                 scaleTo={0.95}
                 onPress={() => {
                   if (tool === t) return;
-                  haptic.tick();
                   setTool(t);
                   if (t === "trim") setPlaying(true);
                 }}

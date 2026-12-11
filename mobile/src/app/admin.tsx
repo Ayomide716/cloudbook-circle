@@ -15,7 +15,6 @@ import { Screen } from "@/components/Screen";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { WEB_URL } from "@/lib/links";
 import { openProfile } from "@/lib/nav";
 import { supabase } from "@/lib/supabase";
@@ -168,7 +167,6 @@ export default function Admin() {
 
   type Row = NonNullable<typeof reports.data>[number];
   const setStatus = async (r: Row, status: "resolved" | "dismissed") => {
-    haptic.light();
     const { error } = await supabase.from("reports").update({ status }).eq("id", r.id);
     if (error) return toast.show(friendlyError(error), "error");
     qc.setQueryData<Row[]>(["admin-reports"], (l) => l?.map((x) => (x.id === r.id ? { ...x, status } : x)));
@@ -185,7 +183,6 @@ export default function Admin() {
       danger: true,
     });
     if (!yes) return;
-    haptic.warning();
     const { error, count } = await supabase
       .from(what === "reel" ? "reels" : "posts")
       .delete({ count: "exact" })

@@ -24,7 +24,6 @@ import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { useFriends } from "@/lib/people";
 import { joinGroup, useGroupPosts, useGroups } from "@/lib/places";
 import { useMyProfile, useUserId } from "@/lib/session";
@@ -125,7 +124,6 @@ export default function GroupPage() {
   const run = async (fn: () => PromiseLike<{ error: { message: string } | null } | void>, done?: string) => {
     if (busy) return;
     setBusy(true);
-    haptic.light();
     try {
       const res = await fn();
       if (res && res.error) throw res.error;
@@ -142,7 +140,6 @@ export default function GroupPage() {
     const body = text.trim();
     if (!body) return;
     setText("");
-    haptic.light();
     const { error } = await supabase.from("group_posts").insert({ group_id: id, user_id: me, content: body });
     if (error) {
       setText(body);
@@ -631,7 +628,6 @@ function Tabs({ section, onChange, badge }: { section: Section; onChange: (s: Se
             scaleTo={0.97}
             onPress={() => {
               if (on) return;
-              haptic.tick();
               onChange(s);
             }}
             style={styles.tab}
@@ -665,7 +661,6 @@ function MenuRow({ icon, label, onPress, danger }: { icon: IconName; label: stri
       accessibilityRole="button"
       scaleTo={0.98}
       onPress={() => {
-        haptic.tick();
         onPress();
       }}
       style={styles.menuRow}
@@ -709,7 +704,6 @@ function EditGroupSheet({
       .eq("id", group.id);
     setSaving(false);
     if (error) return toast.show(friendlyError(error), "error");
-    haptic.success();
     onSaved();
   };
   return (
@@ -762,7 +756,6 @@ function InviteSheet({
   const [added, setAdded] = useState<Set<string>>(new Set());
   const shown = (friends.data ?? []).filter((f) => !q.trim() || f.full_name?.toLowerCase().includes(q.trim().toLowerCase()));
   const add = async (fid: string, name: string | null) => {
-    haptic.light();
     const { error } = await supabase.rpc("add_group_member", { _group: groupId, _user: fid });
     if (error) return toast.show(friendlyError(error), "error");
     setAdded((s) => new Set(s).add(fid));
