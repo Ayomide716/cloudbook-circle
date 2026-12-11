@@ -32,5 +32,14 @@ export function Switch({ value, onChange, label }: { value: boolean; onChange: (
 
 const styles = StyleSheet.create({
   track: { width: 48, height: 28, borderRadius: 14, padding: 3 },
-  knob: { width: 22, height: 22, borderRadius: 11, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  knob: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
+  },
 });

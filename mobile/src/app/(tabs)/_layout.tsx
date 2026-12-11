@@ -6,6 +6,7 @@ import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming, useSharedValue } from "react-native-reanimated";
 import { GlassTabBar, type TabName } from "@/components/GlassTabBar";
 import { TabBarContext } from "@/components/TabBarContext";
+import { useMyProfile } from "@/lib/session";
 import { useTheme } from "@/theme/ThemeProvider";
 import { duration } from "@/theme/tokens";
 
@@ -34,16 +35,24 @@ export default function TabsLayout() {
   );
 }
 
-function Bar({ slim, target }: { slim: ReturnType<typeof useSharedValue<number>>; target: React.RefObject<ComponentRef<typeof View> | null> }) {
+function Bar({
+  slim,
+  target,
+}: {
+  slim: ReturnType<typeof useSharedValue<number>>;
+  target: React.RefObject<ComponentRef<typeof View> | null>;
+}) {
   const { switchTab, getTrigger } = useTabTrigger({ name: "home" });
   const names: TabName[] = ["home", "reels", "chats", "menu"];
   const active = names.find((n) => getTrigger(n)?.isFocused) ?? "home";
   usePathname(); // re-render when the tab changes
+  const me = useMyProfile().data;
   return (
     <GlassTabBar
       active={active}
       slim={slim}
       blurTarget={target}
+      me={me ? { avatar: me.avatar_url, name: me.full_name } : undefined}
       onSwitch={(t) => {
         slim.value = withTiming(0, { duration: 200 });
         switchTab(t, { resetOnFocus: false });
@@ -55,7 +64,11 @@ function Bar({ slim, target }: { slim: ReturnType<typeof useSharedValue<number>>
 /** Each tab stays mounted once opened, and fades in over 180 ms when chosen. */
 function renderFade(descriptor: { route: { key?: string }; render: () => React.ReactNode }, { isFocused, loaded }: TabsSlotRenderOptions) {
   if (!loaded && !isFocused) return null;
-  return <FadeScreen key={descriptor.route.key} focused={isFocused}>{descriptor.render()}</FadeScreen>;
+  return (
+    <FadeScreen key={descriptor.route.key} focused={isFocused}>
+      {descriptor.render()}
+    </FadeScreen>
+  );
 }
 
 function FadeScreen({ focused, children }: { focused: boolean; children: React.ReactNode }) {

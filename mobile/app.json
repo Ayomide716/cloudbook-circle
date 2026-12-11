@@ -73,7 +73,8 @@
         {
           "style": "dark"
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

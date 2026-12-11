@@ -1,0 +1,228 @@
+/**
+ * The Home feed: the same ranked feed as the web app (get_ranked_posts), plus each post's
+ * photos, place, poll, reactions and whether you saved it.
+ */
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { supabase } from "./supabase";
+
+const PAGE_SIZE = 10;
+
+export type FeedFilter = "foryou" | "friends";
+
+export type Post = {
+  id: string;
+  content: string;
+  image_url: string | null;
+  image_urls: string[];
+  image_previews: string[];
+  video_url: string | null;
+  location: string | null;
+  background: string | null;
+  created_at: string;
+  user_id: string;
+  author: { id: string; name: string; avatar: string | null; verified: boolean };
+  poll: { id: string; question: string; options: string[] } | null;
+  reactions: Record<string, number>;
+  myReaction: string | null;
+  comments: number;
+  saved: boolean;
+  score: number;
+};
+
+export type FeedPage = { posts: Post[]; next: { score: number; id: string } | null };
+
+async function fetchPage(userId: string, filter: FeedFilter, cursor: { score: number; id: string } | null): Promise<FeedPage> {
+  const { data: ranked, error } = await supabase.rpc("get_ranked_posts", {
+    _user_id: userId,
+    _feed_filter: filter,
+    _cursor_score: cursor?.score,
+    _cursor_id: cursor?.id,
+    _page_size: PAGE_SIZE,
+  });
+  if (error) throw error;
+  const rows = ranked ?? [];
+  const posts: Post[] = rows.map((r) => ({
+    id: r.id,
+    content: r.content ?? "",
+    image_url: r.image_url,
+    image_urls: r.image_url ? [r.image_url] : [],
+    image_previews: [],
+    video_url: r.video_url,
+    location: null,
+    background: r.background ?? null,
+    created_at: r.created_at,
+    user_id: r.user_id,
+    author: { id: r.profile_id, name: r.profile_full_name || "Someone", avatar: r.profile_avatar_url, verified: !!r.profile_is_verified },
+    poll: null,
+    reactions: {},
+    myReaction: null,
+    comments: Number(r.comment_count ?? 0),
+    saved: false,
+    score: Number(r.engagement_score ?? 0),
+  }));
+
+  // Your own posts from the last few hours go first: a new post has no likes yet, so the
+  // ranking alone could put it below older, busier ones (as on the web).
+  if (!cursor) {
+    const since = new Date(Date.now() - 3 * 3600_000).toISOString();
+    const [{ data: mine }, { data: me }] = await Promise.all([
+      supabase.from("posts").select("*").eq("user_id", userId).gt("created_at", since).order("created_at", { ascending: false }).limit(3),
+      supabase.from("profiles").select("id, full_name, avatar_url, is_verified").eq("id", userId).maybeSingle(),
+    ]);
+    const fresh = (mine ?? []).filter((p) => !p.expires_at || new Date(p.expires_at) > new Date());
+    if (fresh.length && me) {
+      const ids = new Set(fresh.map((p) => p.id));
+      const own: Post[] = fresh.map((p) => ({
+        ...posts.find((x) => x.id === p.id),
+        id: p.id,
+        content: p.content ?? "",
+        image_url: p.image_url,
+        image_urls: p.image_urls?.length ? p.image_urls : p.image_url ? [p.image_url] : [],
+        image_previews: p.image_previews ?? [],
+        video_url: p.video_url,
+        location: p.location ?? null,
+        background: p.background ?? null,
+        created_at: p.created_at ?? new Date().toISOString(),
+        user_id: p.user_id,
+        author: { id: me.id, name: me.full_name || "You", avatar: me.avatar_url, verified: !!me.is_verified },
+        poll: null,
+        reactions: {},
+        myReaction: null,
+        comments: posts.find((x) => x.id === p.id)?.comments ?? 0,
+        saved: false,
+        score: 0,
+      }));
+      posts.splice(0, posts.length, ...own, ...posts.filter((p) => !ids.has(p.id)));
+    }
+  }
+
+  await enrich(posts, userId);
+
+  const last = rows[rows.length - 1];
+  return { posts, next: rows.length === PAGE_SIZE && last ? { score: Number(last.engagement_score), id: last.id } : null };
+}
+
+/** Each post's photos, place, poll, reactions and whether you saved it (the ranking returns the basics). */
+async function enrich(posts: Post[], userId: string) {
+  if (posts.length) {
+    const ids = posts.map((p) => p.id);
+    const [{ data: extra }, { data: polls }, { data: reacts }, { data: saved }] = await Promise.all([
+      supabase.from("posts").select("id, image_urls, image_previews, location").in("id", ids),
+      supabase.from("polls").select("id, post_id, question, options").in("post_id", ids),
+      supabase.from("reactions").select("post_id, user_id, reaction_type").in("post_id", ids),
+      supabase.from("saved_posts").select("post_id").eq("user_id", userId).in("post_id", ids),
+    ]);
+    const savedIds = new Set((saved ?? []).map((s) => s.post_id));
+    for (const p of posts) {
+      const e = extra?.find((x) => x.id === p.id);
+      if (e?.image_urls?.length) p.image_urls = e.image_urls;
+      if (e?.image_previews?.length) p.image_previews = e.image_previews;
+      if (e?.location) p.location = e.location;
+      const poll = polls?.find((x) => x.post_id === p.id);
+      if (poll) p.poll = { id: poll.id, question: poll.question, options: (poll.options as string[]) ?? [] };
+      for (const r of reacts ?? []) {
+        if (r.post_id !== p.id) continue;
+        p.reactions[r.reaction_type] = (p.reactions[r.reaction_type] ?? 0) + 1;
+        if (r.user_id === userId) p.myReaction = r.reaction_type;
+      }
+      p.saved = savedIds.has(p.id);
+    }
+  }
+}
+
+/** One post, for its own page. */
+export async function fetchPost(id: string, userId: string): Promise<Post | null> {
+  const { data: p, error } = await supabase
+    .from("posts")
+    .select("*, profiles:user_id (id, full_name, avatar_url, is_verified)")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!p) return null;
+  const prof = (
+    p as unknown as { profiles: { id: string; full_name: string | null; avatar_url: string | null; is_verified: boolean | null } | null }
+  ).profiles;
+  const { count } = await supabase.from("comments").select("id", { count: "exact", head: true }).eq("post_id", id);
+  const post: Post = {
+    id: p.id,
+    content: p.content ?? "",
+    image_url: p.image_url,
+    image_urls: p.image_urls?.length ? p.image_urls : p.image_url ? [p.image_url] : [],
+    image_previews: p.image_previews ?? [],
+    video_url: p.video_url,
+    location: p.location ?? null,
+    background: p.background ?? null,
+    created_at: p.created_at ?? new Date().toISOString(),
+    user_id: p.user_id,
+    author: {
+      id: prof?.id ?? p.user_id,
+      name: prof?.full_name || "Someone",
+      avatar: prof?.avatar_url ?? null,
+      verified: !!prof?.is_verified,
+    },
+    poll: null,
+    reactions: {},
+    myReaction: null,
+    comments: count ?? 0,
+    saved: false,
+    score: 0,
+  };
+  await enrich([post], userId);
+  return post;
+}
+
+export const feedKey = (userId: string | null, filter: FeedFilter) => ["feed", userId, filter] as const;
+
+export function useFeed(userId: string | null, filter: FeedFilter) {
+  return useInfiniteQuery({
+    queryKey: feedKey(userId, filter),
+    enabled: !!userId,
+    initialPageParam: null as FeedPage["next"],
+    queryFn: ({ pageParam }) => fetchPage(userId!, filter, pageParam),
+    getNextPageParam: (last) => last.next,
+    // A post never shows twice, even if a page boundary shifts while you scroll.
+    select: (data) => {
+      const seen = new Set<string>();
+      return data.pages.flatMap((p) => p.posts).filter((p) => !seen.has(p.id) && !!seen.add(p.id));
+    },
+  });
+}
+
+/** Change one post everywhere it's cached, at once (likes, saves, comment counts). */
+export function useUpdatePost() {
+  const qc = useQueryClient();
+  return (id: string, change: (p: Post) => Post) => {
+    qc.setQueriesData<InfiniteData<FeedPage>>({ queryKey: ["feed"] }, (data) =>
+      data ? { ...data, pages: data.pages.map((pg) => ({ ...pg, posts: pg.posts.map((p) => (p.id === id ? change(p) : p)) })) } : data
+    );
+  };
+}
+
+/** Tapping your reaction removes it; another one replaces it (the web's rule). */
+export function toggleReaction(p: Post, type: string): Post {
+  const counts = { ...p.reactions };
+  const prev = p.myReaction;
+  if (prev) counts[prev] = Math.max(0, (counts[prev] ?? 1) - 1);
+  if (prev !== type) counts[type] = (counts[type] ?? 0) + 1;
+  return { ...p, reactions: counts, myReaction: prev === type ? null : type };
+}
+
+export async function saveReaction(postId: string, userId: string, before: string | null, type: string) {
+  if (before === type) {
+    const { error } = await supabase.from("reactions").delete().eq("post_id", postId).eq("user_id", userId);
+    if (error) throw error;
+  } else if (before) {
+    const { error } = await supabase.from("reactions").update({ reaction_type: type }).eq("post_id", postId).eq("user_id", userId);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase.from("reactions").insert({ post_id: postId, user_id: userId, reaction_type: type });
+    if (error) throw error;
+  }
+}
+
+export async function setSaved(postId: string, userId: string, saved: boolean) {
+  const { error } = saved
+    ? await supabase.from("saved_posts").insert({ post_id: postId, user_id: userId })
+    : await supabase.from("saved_posts").delete().eq("post_id", postId).eq("user_id", userId);
+  if (error) throw error;
+}

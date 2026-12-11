@@ -63,7 +63,12 @@ function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
           style={[styles.toast, { backgroundColor: colors.foreground, shadowColor: colors.shadow }, anim]}
         >
           {item.tone !== "default" && (
-            <Icon name={item.tone === "success" ? "CheckCircle" : "AlertCircle"} size={18} color={item.tone === "error" ? colors.destructive : colors.background} solid />
+            <Icon
+              name={item.tone === "success" ? "CheckCircle" : "AlertCircle"}
+              size={18}
+              color={item.tone === "error" ? colors.destructive : colors.background}
+              solid
+            />
           )}
           <Text variant="body" color={colors.background} numberOfLines={1} style={styles.text}>
             {item.text}

@@ -33,7 +33,15 @@ export function EmptyState({ icon, title, body, action }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { alignItems: "center", paddingHorizontal: 32, paddingVertical: 40 },
-  tile: { width: 64, height: 64, borderRadius: radius.tile, borderWidth: 1, alignItems: "center", justifyContent: "center", marginBottom: 16 },
+  tile: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.tile,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
   center: { textAlign: "center" },
   body: { marginTop: 6, maxWidth: 300 },
   action: { marginTop: 18 },

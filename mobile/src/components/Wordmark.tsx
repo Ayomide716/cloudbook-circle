@@ -6,7 +6,11 @@ import { fonts } from "@/theme/tokens";
 export function Wordmark({ size = 26 }: { size?: number }) {
   const { colors } = useTheme();
   return (
-    <RNText accessibilityRole="header" accessibilityLabel="Ember" style={{ fontFamily: fonts.serif, fontSize: size, lineHeight: size * 1.1, letterSpacing: -0.02 * size, color: colors.foreground }}>
+    <RNText
+      accessibilityRole="header"
+      accessibilityLabel="Ember"
+      style={{ fontFamily: fonts.serif, fontSize: size, lineHeight: size * 1.1, letterSpacing: -0.02 * size, color: colors.foreground }}
+    >
       ember<RNText style={{ color: colors.primary }}>.</RNText>
     </RNText>
   );
