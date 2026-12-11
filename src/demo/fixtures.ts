@@ -257,20 +257,24 @@ const events: Row[] = [
   { id: id(881), group_id: groups[0].id, name: "Lagos City 10K", start_date: new Date(now + 16 * 864e5).toISOString(), location: "Lekki Phase 1", cover_image: null },
 ];
 
-const notifications: Row[] = [
-  ["reaction", 1, "liked your photo", 6],
-  ["comment", 2, "commented on your post", 45],
-  ["friend_request", 7, "sent you a friend request", 90],
-  ["mention", 3, "mentioned you in a comment", 300],
-].map(([type, who, content, min], i) => ({
+const notifications: Row[] = ([
+  ["reaction", 1, "liked your photo", 6, false],
+  ["comment", 2, "commented on your post: \"This light is unreal\"", 45, false],
+  ["friend_request", 7, "sent you a friend request", 90, true],
+  ["mention", 3, "mentioned you in a comment", 300, true],
+  ["like", 4, "liked your post", 60 * 26, true],
+  ["like", 5, "liked your post", 60 * 27, true],
+  ["group_added", 2, "added you to Lagos Runners", 60 * 50, true],
+  ["friend_accepted", 6, "accepted your friend request", 60 * 24 * 9, true],
+] as [string, number, string, number, boolean][]).map(([type, who, content, min, read], i) => ({
   id: id(900 + i),
   user_id: ME,
-  actor_id: P(who as number),
+  actor_id: P(who),
   type,
-  content,
-  related_id: posts[0].id,
-  read: i > 1,
-  created_at: ago(min as number),
+  content: `${people[who][0]} ${content}`,
+  related_id: type === "group_added" ? id(600) : type.startsWith("friend") ? null : type === "like" ? posts[1]?.id ?? posts[0].id : posts[0].id,
+  read,
+  created_at: ago(min),
 }));
 
 const comments: Row[] = posts.flatMap((p, pi) =>
