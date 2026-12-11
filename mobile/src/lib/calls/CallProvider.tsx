@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IncomingCall } from "@/components/call/IncomingCall";
 import { useToast } from "@/components/Toast";
+import { onCallFromPush } from "@/lib/push";
 import { supabase } from "@/lib/supabase";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { pushRing, ring, RING_EVENTS, userCallTopic, type RingEvent } from "./signal";
@@ -95,6 +96,31 @@ export function CallProvider({ children }: { children: ReactNode }) {
       supabase.removeChannel(channel);
     };
   }, [me, onRing]);
+
+  // A call that rang while Ember was closed: answered, declined or tapped on its notification.
+  useEffect(() => {
+    if (!me) return;
+    return onCallFromPush((c, action) => {
+      if (c.callerId === me || state.current.active) return;
+      const peer: Incoming = {
+        id: c.callerId,
+        name: c.callerName || "Someone",
+        avatar: c.callerAvatar || null,
+        isVoiceOnly: c.isVoiceOnly === "1",
+      };
+      if (action === "decline") {
+        ring(peer.id, "call-rejected", { from: me });
+        return;
+      }
+      if (action === "answer") {
+        setIncoming(null);
+        setActive({ peer, isIncoming: true, isVoiceOnly: peer.isVoiceOnly, key: ++seq.current });
+        openCallScreen();
+        return;
+      }
+      setIncoming(peer);
+    });
+  }, [me]);
 
   // Ring while a call is waiting, and give up after a while.
   useEffect(() => {

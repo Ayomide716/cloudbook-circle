@@ -95,6 +95,14 @@
           "organization": "ayomidedev",
           "project": "ember-mobile"
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#B5593A",
+          "defaultChannel": "ember_v2"
+        }
       ]
     ],
     "experiments": {

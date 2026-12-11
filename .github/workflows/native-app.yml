@@ -73,6 +73,21 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      # Push alerts need Firebase's file for this app (app.ember.social.next). It comes from the
+      # GOOGLE_SERVICES_JSON secret and is never committed; without it the APK has no push.
+      - name: Add Firebase for push alerts
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "No GOOGLE_SERVICES_JSON secret: building without push."; exit 0; fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+          if node -e "const j=require('./google-services.json');process.exit(j.client.some(c=>c.client_info.android_client_info.package_name==='app.ember.social.next')?0:1)"; then
+            echo "Firebase file found for app.ember.social.next."
+          else
+            echo "::warning::The Firebase file has no Android app app.ember.social.next, so this APK is built without push."
+            rm google-services.json
+          fi
+
       - name: Make the Android project
         run: npx expo prebuild --platform android --no-install
 

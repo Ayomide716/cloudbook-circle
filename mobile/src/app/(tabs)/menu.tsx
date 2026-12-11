@@ -12,6 +12,7 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { Icon, type SolarName } from "@/icons/Icon";
 import { useMyProfile } from "@/lib/session";
+import { signOut } from "@/lib/push";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, radius, space, stagger } from "@/theme/tokens";
@@ -95,7 +96,7 @@ export default function Menu() {
           />
         )}
         <Row icon="Flag" label="Report a problem" second="Or shake your phone, on any screen" onPress={reportProblem} />
-        <Row icon="LogOut" label="Log out" danger onPress={() => supabase.auth.signOut()} />
+        <Row icon="LogOut" label="Log out" danger onPress={() => signOut()} />
       </Group>
 
       <Group title="ABOUT" index={3}>

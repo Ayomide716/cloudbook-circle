@@ -1,5 +1,5 @@
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
@@ -12,6 +12,7 @@ import { CallProvider } from "@/lib/calls/CallProvider";
 import { queryClient } from "@/lib/query";
 import { SessionProvider, useSession } from "@/lib/session";
 import { initSentry, wrapRoot } from "@/lib/sentry";
+import { setPushPath, usePush } from "@/lib/push";
 import { preloadSounds } from "@/lib/sounds";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 
@@ -60,6 +61,9 @@ function Shell() {
   const { colors } = useTheme();
   const { session, ready } = useSession();
   const signedIn = !!session;
+  usePush(signedIn);
+  const path = usePathname();
+  useEffect(() => setPushPath(path), [path]);
   return (
     <>
       {ready && (

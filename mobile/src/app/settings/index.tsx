@@ -20,6 +20,7 @@ import { setPref, usePrefs } from "@/lib/prefs";
 import { reportProblem } from "@/lib/sentry";
 import { useMyProfile, useSession, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
+import { signOut } from "@/lib/push";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { useTheme, type ThemePref } from "@/theme/ThemeProvider";
@@ -71,7 +72,7 @@ export default function Settings() {
     setBusy(false);
     if (error) return toast.show(friendlyError(error), "error");
     setDeleting(false);
-    await supabase.auth.signOut();
+    await signOut();
   };
 
   return (
@@ -169,7 +170,7 @@ export default function Settings() {
         <Row icon="Flag" label="Report a problem" second="Or shake your phone, on any screen" onPress={reportProblem} />
         <Row icon="FileText" label="Terms of Service" onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/terms`)} />
         <Row icon="Shield" label="Privacy Policy" onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/privacy`)} />
-        <Row icon="LogOut" label="Log out" onPress={() => supabase.auth.signOut()} />
+        <Row icon="LogOut" label="Log out" onPress={() => signOut()} />
       </Group>
 
       <Group title="DANGER ZONE" index={5}>
