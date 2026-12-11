@@ -174,6 +174,29 @@ const PostCard = ({
   const likeAreaRef = useRef<HTMLDivElement>(null);
   const pressTimerRef = useRef<number>();
   const longPressedRef = useRef(false);
+  // Press and hold the post (its name or words) to open its options, as in iOS apps.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const holdRef = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null);
+  const holdHandlers = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse" || (e.target as HTMLElement).closest("button, input, textarea, [role=button]")) return;
+      const timer = window.setTimeout(() => {
+        if (holdRef.current) holdRef.current.fired = true;
+        haptic(15);
+        setMenuOpen(true);
+      }, 480);
+      holdRef.current = { timer, x: e.clientX, y: e.clientY, fired: false };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const h = holdRef.current;
+      if (h && !h.fired && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 8) { window.clearTimeout(h.timer); holdRef.current = null; }
+    },
+    onPointerUp: () => { if (holdRef.current && !holdRef.current.fired) { window.clearTimeout(holdRef.current.timer); holdRef.current = null; } },
+    onPointerCancel: () => { if (holdRef.current) window.clearTimeout(holdRef.current.timer); holdRef.current = null; },
+    // A hold isn't a tap: the link under the finger doesn't open afterwards.
+    onClickCapture: (e: React.MouseEvent) => { if (holdRef.current?.fired) { e.preventDefault(); e.stopPropagation(); holdRef.current = null; } },
+    onContextMenu: (e: React.MouseEvent) => { if (holdRef.current) e.preventDefault(); },
+  };
   const isTouchRef = useRef(false);
 
   // A picker opened by a long press closes when you tap anywhere else.
@@ -587,7 +610,7 @@ const PostCard = ({
   return (
     <Card className="feed-section overflow-hidden rounded-2xl">
       {/* Header */}
-      <div className={cn("px-4 pt-3.5 sm:px-5 sm:pt-4", post.image_url || post.video_url || photos.length > 0 || post.poll || postLink ? "pb-3" : "pb-0.5")}>
+      <div {...holdHandlers} className={cn("px-4 pt-3.5 sm:px-5 sm:pt-4 [-webkit-touch-callout:none]", post.image_url || post.video_url || photos.length > 0 || post.poll || postLink ? "pb-3" : "pb-0.5")}>
         <div className="flex items-center gap-3">
           <Link to={`/profile/${post.profiles.id}`} aria-label={post.profiles.full_name || "Profile"}>
             <Avatar className="h-10 w-10">
@@ -626,7 +649,7 @@ const PostCard = ({
             </p>
           </div>
 
-           <ActionMenu>
+           <ActionMenu open={menuOpen} onOpenChange={setMenuOpen}>
              <ActionMenuTrigger asChild>
                <Button variant="ghost" size="icon" className="press -mr-2 h-10 w-10 rounded-full text-muted-foreground hover:text-foreground" aria-label="Post options">
                  <MoreHorizontal className="h-[22px] w-[22px]" fill="currentColor" />

@@ -143,28 +143,13 @@ export default function MobileSearchOverlay({ open, onClose }: MobileSearchOverl
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] bg-background flex flex-col animate-in fade-in slide-in-from-bottom-4 duration-200">
-      {/* Header */}
-      {/* Below the phone's status bar (the app and installed apps draw under it). */}
-      <div className="flex items-center gap-2 border-b border-border px-3 pb-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
-        <button aria-label="Back" onClick={onClose} className="p-2 -ml-1 rounded-full hover:bg-secondary active:scale-95 transition-all">
+    <div className="fixed inset-x-0 top-0 bottom-[var(--keyboard-inset,0px)] z-[100] bg-background flex flex-col animate-in fade-in slide-in-from-bottom-4 duration-200">
+      {/* A small title row; the search box itself sits at the bottom, where the thumb is. */}
+      <div className="flex items-center gap-1 px-2 pb-1 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)]">
+        <button aria-label="Back" onClick={onClose} className="rounded-full p-2 transition-all hover:bg-secondary active:scale-95">
           <ArrowLeft className="h-5 w-5 text-foreground" />
         </button>
-        <div className="flex-1 flex items-center bg-secondary rounded-full px-4 py-2.5 gap-2">
-          <Search className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search people, posts, groups..."
-            className="bg-transparent text-sm outline-none w-full placeholder:text-muted-foreground"
-          />
-          {query && (
-            <button aria-label="Clear search" onClick={() => { setQuery(""); setResults([]); }} className="tap-target active:scale-90">
-              <X className="h-4 w-4 text-muted-foreground" />
-            </button>
-          )}
-        </div>
+        <h2 className="font-display text-[22px]">Search</h2>
       </div>
 
       {/* Content */}
@@ -285,6 +270,26 @@ export default function MobileSearchOverlay({ open, onClose }: MobileSearchOverl
             )}
           </div>
         )}
+      </div>
+
+      {/* The search box, in thumb reach above the keyboard. */}
+      <div className="border-t border-border/60 bg-background/95 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] backdrop-blur">
+        <div className="flex items-center gap-2 rounded-full bg-secondary px-4 py-3">
+          <Search className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search people, posts, groups"
+            enterKeyHint="search"
+            className="w-full bg-transparent text-[16px] outline-none placeholder:text-muted-foreground"
+          />
+          {query && (
+            <button aria-label="Clear search" onClick={() => { setQuery(""); setResults([]); }} className="tap-target active:scale-90">
+              <X className="h-4 w-4 text-muted-foreground" />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
