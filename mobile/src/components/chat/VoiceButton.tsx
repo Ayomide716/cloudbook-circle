@@ -1,4 +1,11 @@
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
+import {
+  getRecordingPermissionsAsync,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+  useAudioRecorderState,
+} from "expo-audio";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
@@ -22,10 +29,16 @@ export function VoiceButton({
   onSend,
   onHint,
   onRecording,
+  onDenied,
+  onFailed,
 }: {
   onSend: (uri: string, seconds: number) => void;
   onHint: () => void;
   onRecording?: (on: boolean) => void;
+  /** The microphone was refused. */
+  onDenied?: () => void;
+  /** Recording couldn't start. */
+  onFailed?: () => void;
 }) {
   const { colors } = useTheme();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -35,25 +48,74 @@ export function VoiceButton({
   const x = useSharedValue(0);
   const pulse = useSharedValue(0);
 
+  // Whether the finger is still down: the hold can end while we wait for the microphone.
+  const holding = useRef(false);
+  const busy = useRef(false);
+
+  /** Stops and releases a recording session left open (a hold that ended mid-start). */
+  const reset = async () => {
+    try {
+      if (recorder.isRecording || started.current) await recorder.stop();
+    } catch {
+      // Nothing was recording.
+    }
+    started.current = false;
+  };
+
   const start = async () => {
-    const perm = await requestRecordingPermissionsAsync();
-    if (!perm.granted) return onHint();
-    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-    await recorder.prepareToRecordAsync();
-    recorder.record();
-    started.current = true;
-    haptic.medium();
-    setRecording(true);
-    onRecording?.(true);
-    pulse.value = withRepeat(withTiming(1, { duration: 900 }), -1, true);
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      // The first time, ask for the microphone and stop there: the hold that asked has ended
+      // by the time you answer, so you hold again to record.
+      const current = await getRecordingPermissionsAsync();
+      if (!current.granted) {
+        const asked = await requestRecordingPermissionsAsync();
+        if (!asked.granted) onDenied?.();
+        else onHint();
+        return;
+      }
+      await reset();
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      if (!holding.current) {
+        // Let go before it was ready: nothing to keep.
+        await recorder.stop().catch(() => {});
+        return;
+      }
+      recorder.record();
+      started.current = true;
+      haptic.medium();
+      setRecording(true);
+      onRecording?.(true);
+      pulse.value = withRepeat(withTiming(1, { duration: 900 }), -1, true);
+    } catch {
+      await reset();
+      setRecording(false);
+      onRecording?.(false);
+      haptic.warning();
+      onFailed?.();
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const begin = () => {
+    holding.current = true;
+    start();
   };
 
   const finish = async (cancel: boolean) => {
+    holding.current = false;
     if (!started.current) return;
     started.current = false;
     const seconds = Math.round((recorder.currentTime || 0) as number);
-    await recorder.stop();
-    await setAudioModeAsync({ allowsRecording: false });
+    try {
+      await recorder.stop();
+    } catch {
+      // Already stopped.
+    }
+    await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
     setRecording(false);
     onRecording?.(false);
     pulse.value = 0;
@@ -70,7 +132,7 @@ export function VoiceButton({
     activateAfterLongPress: 220,
     onActivate: () => {
       x.value = 0;
-      scheduleOnRN(start);
+      scheduleOnRN(begin);
     },
     onUpdate: (e) => {
       x.value = Math.min(0, e.translationX);

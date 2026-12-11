@@ -94,6 +94,32 @@ export function useGroupPosts(id: string, enabled: boolean) {
   });
 }
 
+export type HubPost = GroupPost & { group_id: string };
+
+/** The latest posts from all your groups, and how many are new in each (the web's hub). */
+export function useGroupsHub(ids: string[]) {
+  return useQuery({
+    queryKey: ["groups-hub", ids.join(",")],
+    enabled: ids.length > 0,
+    queryFn: async () => {
+      const [{ data, error }, fresh] = await Promise.all([
+        supabase
+          .from("group_posts")
+          .select("id, content, image_url, created_at, user_id, group_id, profiles:user_id (full_name, avatar_url)")
+          .in("group_id", ids)
+          .order("created_at", { ascending: false })
+          .limit(30),
+        supabase.rpc("my_group_new_posts"),
+      ]);
+      if (error) throw error;
+      const counts = new Map<string, number>();
+      if (!fresh.error)
+        for (const r of (fresh.data ?? []) as { group_id: string; new_posts: number }[]) counts.set(r.group_id, Number(r.new_posts));
+      return { posts: (data ?? []) as unknown as HubPost[], newPosts: fresh.error ? null : counts };
+    },
+  });
+}
+
 // Events ---------------------------------------------------------------------------------------
 
 export type Rsvp = "going" | "interested";

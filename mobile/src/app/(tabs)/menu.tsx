@@ -94,12 +94,6 @@ export default function Menu() {
             onPress={() => router.push("/admin")}
           />
         )}
-        <Row
-          icon="Settings"
-          label="Settings"
-          second="Appearance, sounds, privacy and your account"
-          onPress={() => router.push("/settings")}
-        />
         <Row icon="Flag" label="Report a problem" second="Or shake your phone, on any screen" onPress={reportProblem} />
         <Row icon="LogOut" label="Log out" danger onPress={() => supabase.auth.signOut()} />
       </Group>

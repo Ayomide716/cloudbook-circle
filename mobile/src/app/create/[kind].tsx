@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
+import { GROUP_CATEGORIES } from "@shared/group-categories";
 import { PAGE_CATEGORIES } from "@shared/page-categories";
 import { Button } from "@/components/Button";
 import { Chips } from "@/components/Chips";
@@ -23,13 +24,13 @@ import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, radius } from "@/theme/tokens";
 
-type Kind = "event" | "listing" | "page";
+type Kind = "event" | "listing" | "page" | "group";
 type Photo = { uri: string; width: number; height: number };
 
 const LISTING_CATEGORIES = ["Electronics", "Vehicles", "Furniture", "Clothing", "Sports", "Books", "Home & Garden", "Toys", "Other"];
 const CONDITIONS = ["New", "Like New", "Good", "Fair", "Poor"];
 const MAX_PRICE = 1_000_000_000;
-const TITLES: Record<Kind, string> = { event: "New event", listing: "Sell something", page: "New page" };
+const TITLES: Record<Kind, string> = { event: "New event", listing: "Sell something", page: "New page", group: "Start a group" };
 
 /** Days from today for the date row, and half hours for the time row. */
 function nextDays(n: number) {
@@ -55,7 +56,7 @@ const LENGTHS = [
 /** Making an event, a listing or a page: the same fields and tables as the web. */
 export default function Create() {
   const { kind: raw } = useLocalSearchParams<{ kind: string }>();
-  const kind: Kind = raw === "listing" || raw === "page" ? raw : "event";
+  const kind: Kind = raw === "listing" || raw === "page" || raw === "group" ? raw : "event";
   const me = useUserId()!;
   const toast = useToast();
   const qc = useQueryClient();
@@ -81,6 +82,9 @@ export default function Create() {
   const [condition, setCondition] = useState("Good");
   // Page
   const [pageCategory, setPageCategory] = useState("business");
+  // Group
+  const [groupCategory, setGroupCategory] = useState<string>("other");
+  const [privacy, setPrivacy] = useState<"public" | "private">("public");
 
   const start = new Date(days[day].getTime() + time * 60_000);
   const startPassed = kind === "event" && start.getTime() < Date.now() - 5 * 60_000;
@@ -151,6 +155,25 @@ export default function Create() {
         qc.invalidateQueries({ queryKey: ["listings"] });
         toast.show(failed ? `Listed. ${failed} photo${failed === 1 ? "" : "s"} couldn't be uploaded.` : "Your listing is up", "success");
         router.replace({ pathname: "/listing/[id]", params: { id: data.id } });
+      } else if (kind === "group") {
+        const { data, error } = await supabase
+          .from("groups")
+          .insert({
+            name: name.trim(),
+            description: description.trim() || null,
+            created_by: me,
+            category: groupCategory,
+            is_private: privacy === "private",
+          })
+          .select("id")
+          .single();
+        if (error) throw error;
+        const { urls } = await upload("post-images");
+        if (urls[0]) await supabase.from("groups").update({ image_url: urls[0] }).eq("id", data.id);
+        const { error: memberError } = await supabase.from("group_members").insert({ group_id: data.id, user_id: me, role: "admin" });
+        if (memberError) toast.show("The group is up, but you couldn't be added to it. Open it and join.", "error");
+        qc.invalidateQueries({ queryKey: ["groups"] });
+        router.replace({ pathname: "/group/[id]", params: { id: data.id } });
       } else {
         const { data, error } = await supabase
           .from("pages")
@@ -177,7 +200,7 @@ export default function Create() {
         {kind !== "page" && (
           <View style={styles.photos}>
             {photos.map((p, i) => (
-              <View key={p.uri} style={[styles.photo, kind === "event" && styles.cover]}>
+              <View key={p.uri} style={[styles.photo, kind !== "listing" && styles.cover]}>
                 <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
                 <PressableScale
                   accessibilityLabel="Remove photo"
@@ -196,14 +219,20 @@ export default function Create() {
                 onPress={addPhotos}
                 style={[
                   styles.photo,
-                  kind === "event" && styles.cover,
+                  kind !== "listing" && styles.cover,
                   styles.addPhoto,
                   { borderColor: colors.border, backgroundColor: colors.secondary },
                 ]}
               >
                 <Icon name="ImagePlus" size={24} color={colors.mutedForeground} />
                 <Text variant="chip" tone="muted">
-                  {kind === "event" ? "Add a cover photo" : photos.length ? "Add more" : "Add photos"}
+                  {kind === "event"
+                    ? "Add a cover photo"
+                    : kind === "group"
+                      ? "Add a group photo"
+                      : photos.length
+                        ? "Add more"
+                        : "Add photos"}
                 </Text>
               </PressableScale>
             )}
@@ -211,7 +240,9 @@ export default function Create() {
         )}
 
         <Field
-          label={kind === "event" ? "Event name" : kind === "listing" ? "What are you selling?" : "Page name"}
+          label={
+            kind === "event" ? "Event name" : kind === "listing" ? "What are you selling?" : kind === "group" ? "Group name" : "Page name"
+          }
           value={name}
           onChangeText={setName}
           maxLength={120}
@@ -255,6 +286,34 @@ export default function Create() {
           </View>
         )}
 
+        {kind === "group" && (
+          <View style={{ gap: 8 }}>
+            <Text variant="second">What it's about</Text>
+            <Chips
+              options={GROUP_CATEGORIES.map((c) => ({ value: c.value as string, label: c.label }))}
+              value={groupCategory}
+              onChange={setGroupCategory}
+            />
+            <Text variant="second" style={{ marginTop: 6 }}>
+              Who can join
+            </Text>
+            <Chips
+              scroll={false}
+              options={[
+                { value: "public" as const, label: "Anyone" },
+                { value: "private" as const, label: "People you approve" },
+              ]}
+              value={privacy}
+              onChange={setPrivacy}
+            />
+            <Text variant="second" tone="muted">
+              {privacy === "public"
+                ? "Anyone can find it, join and see its posts."
+                : "Anyone can find it, but only members see its posts. You approve each request."}
+            </Text>
+          </View>
+        )}
+
         {kind === "page" && (
           <View style={{ gap: 8 }}>
             <Text variant="second">Category</Text>
@@ -262,10 +321,12 @@ export default function Create() {
           </View>
         )}
 
-        {kind !== "page" && <Field label="Where" icon="MapPin" value={place} onChangeText={setPlace} maxLength={120} />}
+        {(kind === "event" || kind === "listing") && (
+          <Field label="Where" icon="MapPin" value={place} onChangeText={setPlace} maxLength={120} />
+        )}
 
         <Field
-          label={kind === "page" ? "What's it about?" : "Details"}
+          label={kind === "page" || kind === "group" ? "What's it about?" : "Details"}
           value={description}
           onChangeText={setDescription}
           multiline
@@ -274,7 +335,17 @@ export default function Create() {
         />
 
         <Button
-          label={saving ? "Saving…" : kind === "event" ? "Create event" : kind === "listing" ? "Publish listing" : "Create page"}
+          label={
+            saving
+              ? "Saving…"
+              : kind === "event"
+                ? "Create event"
+                : kind === "listing"
+                  ? "Publish listing"
+                  : kind === "group"
+                    ? "Start group"
+                    : "Create page"
+          }
           full
           loading={saving}
           disabled={!canSave}

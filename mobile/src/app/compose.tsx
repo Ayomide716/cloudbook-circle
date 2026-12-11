@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, LinearTransition, ZoomIn, ZoomOut } from "react-native-reanimated";
@@ -118,9 +118,11 @@ export default function Compose() {
     });
   };
 
+  const { add } = useLocalSearchParams<{ add?: string }>();
   useEffect(() => {
     const pending = takePendingPhotos();
     if (pending.length) addPhotos(pending);
+    else if (add === "video") addVideo();
     else setTimeout(() => input.current?.focus(), 350);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

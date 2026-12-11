@@ -124,6 +124,15 @@ export default function Home() {
           </Text>
         </PressableScale>
         <IconButton icon="Images" label="Add photos" variant="plain" onPress={photoFirst} />
+        <IconButton
+          icon="Video"
+          label="Add a video"
+          variant="plain"
+          onPress={() => {
+            haptic.tick();
+            router.push({ pathname: "/compose", params: { add: "video" } });
+          }}
+        />
       </View>
     </View>
   );

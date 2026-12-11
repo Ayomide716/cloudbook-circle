@@ -255,7 +255,12 @@ export default function Chat() {
             <Icon name="Send" size={19} color={colors.background} />
           </PressableScale>
         ) : (
-          <VoiceButton onSend={sendVoice} onHint={() => toast.show("Hold the mic to record, let go to send")} />
+          <VoiceButton
+            onSend={sendVoice}
+            onHint={() => toast.show("Hold the mic to record, let go to send")}
+            onDenied={() => toast.show("Ember needs the microphone for voice messages. You can allow it in your phone's settings.")}
+            onFailed={() => toast.show("Couldn't start recording. Please try again.", "error")}
+          />
         )}
       </View>
 
