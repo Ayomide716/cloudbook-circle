@@ -769,7 +769,7 @@ const PostCard = ({
                   aria-label={userReaction ? "Remove your reaction" : "Like"}
                   className={cn("glass-chip press flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold tabular-nums", userReaction && "text-[#E7A086]")}
                 >
-                  <motion.span key={userReaction ?? "none"} initial={userReaction ? { scale: 0.55 } : false} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 520, damping: 17 }} className="flex">
+                  <motion.span key={userReaction ?? "none"} initial={userReaction ? { scale: 0.55, rotate: -12 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 600, damping: 11 }} className="flex">
                     <Heart className="h-5 w-5" fill={userReaction ? "currentColor" : undefined} />
                   </motion.span>
                   {totalReactions > 0 && <AnimatedCount value={totalReactions} format={compactCount} />}
@@ -882,9 +882,10 @@ const PostCard = ({
                   Which faces people picked shows beside the count, in one style for every post. */}
               <motion.span
                 key={userReaction ?? "none"}
-                initial={userReaction ? { scale: 0.55 } : false}
-                animate={{ scale: 1 }}
-                transition={{ type: "spring", stiffness: 520, damping: 17 }}
+                initial={userReaction ? { scale: 0.55, rotate: -12 } : false}
+                animate={{ scale: 1, rotate: 0 }}
+                // A livelier bounce: it overshoots a little and settles.
+                transition={{ type: "spring", stiffness: 600, damping: 11 }}
                 className="flex"
               >
                 <Heart className="h-[23px] w-[23px]" fill={userReaction ? "currentColor" : undefined} />
