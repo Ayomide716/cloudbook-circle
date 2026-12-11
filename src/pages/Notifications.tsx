@@ -47,19 +47,19 @@ const shortAgo = (when: Date) => {
   return days < 7 ? `${days}d` : `${Math.round(days / 7)}w`;
 };
 
-/** The badge on each photo: what happened, in one small round icon, in the app's earthy inks. */
+/** The badge on each photo: what happened, in one small round icon. One ink, with Clay for likes, so the list stays calm. */
 const BADGES: Record<string, { icon: typeof Bell; tone: string; fill?: boolean }> = {
-  like: { icon: Heart, tone: "bg-[#C96442]", fill: true },
-  comment: { icon: MessageCircle, tone: "bg-[#3F5F95]", fill: true },
-  tag: { icon: UserPlus, tone: "bg-[#2F7A72]" },
-  mention: { icon: AtSign, tone: "bg-primary" },
-  event_reminder: { icon: CalendarDays, tone: "bg-[#7D4A86]" },
-  usage_alert: { icon: AlertTriangle, tone: "bg-[#8A6A12]" },
-  friend_request: { icon: UserPlus, tone: "bg-[#5E7A2E]" },
-  friend_accepted: { icon: UserCheck, tone: "bg-[#5E7A2E]" },
-  group_added: { icon: Users, tone: "bg-[#2F7A72]" },
-  group_invite: { icon: Users, tone: "bg-[#2F7A72]" },
-  share: { icon: Share2, tone: "bg-[#8A6A12]" },
+  like: { icon: Heart, tone: "bg-primary text-primary-foreground", fill: true },
+  comment: { icon: MessageCircle, tone: "bg-foreground text-background", fill: true },
+  tag: { icon: UserPlus, tone: "bg-foreground text-background" },
+  mention: { icon: AtSign, tone: "bg-foreground text-background" },
+  event_reminder: { icon: CalendarDays, tone: "bg-foreground text-background" },
+  usage_alert: { icon: AlertTriangle, tone: "bg-foreground text-background" },
+  friend_request: { icon: UserPlus, tone: "bg-foreground text-background" },
+  friend_accepted: { icon: UserCheck, tone: "bg-foreground text-background" },
+  group_added: { icon: Users, tone: "bg-foreground text-background" },
+  group_invite: { icon: Users, tone: "bg-foreground text-background" },
+  share: { icon: Share2, tone: "bg-foreground text-background" },
 };
 
 const Notifications = () => {
@@ -232,10 +232,10 @@ const Notifications = () => {
     if (type === "reaction") {
       return <div className={cn(size, "rounded-full bg-card")}><ReactionEmoji type="like" className="h-full w-full" /></div>;
     }
-    const badge = BADGES[type] ?? { icon: Bell, tone: "bg-primary" };
+    const badge = BADGES[type] ?? { icon: Bell, tone: "bg-foreground text-background" };
     const Icon = badge.icon;
     return (
-      <div className={cn(size, badge.tone, "flex items-center justify-center rounded-full text-white")}>
+      <div className={cn(size, badge.tone, "flex items-center justify-center rounded-full")}>
         <Icon className={iconSize} {...(badge.fill ? { fill: "currentColor" } : {})} />
       </div>
     );
@@ -553,7 +553,7 @@ function NotificationItem({ n, index, badge, icon, onOpen, onRemove, onMute, abo
                 </motion.div>
               ) : (
                 <motion.p key="done" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground" role="status">
-                  {request.state === "accepted" && <UserCheck className="h-4 w-4 text-[#5E7A2E]" />}
+                  {request.state === "accepted" && <UserCheck className="h-4 w-4 text-primary" />}
                   {request.state === "accepted" ? "You're now friends" : "Request deleted"}
                 </motion.p>
               )}
