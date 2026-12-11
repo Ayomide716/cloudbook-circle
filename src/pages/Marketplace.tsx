@@ -331,7 +331,7 @@ const Marketplace = () => {
         </PageHeader>
 
         {/* Category pills */}
-        <div className="flex gap-2 overflow-x-auto py-3 sm:pt-0 sm:mb-2 scrollbar-hide px-3 sm:px-0" role="group" aria-label="Category">
+        <div className="chip-row flex gap-2 overflow-x-auto py-3 sm:pt-0 sm:mb-2 scrollbar-hide px-3 sm:px-0" role="group" aria-label="Category">
           {CATEGORIES.map((cat) => (
             <button
               key={cat}

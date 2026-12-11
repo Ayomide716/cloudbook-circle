@@ -296,7 +296,7 @@ const Explore = () => {
               <h2 id="explore-topics" className="mb-2.5 flex items-center gap-2 text-[15px] font-semibold">
                 <TrendingUp className="h-4 w-4 text-primary" /> Trending topics
               </h2>
-              <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5 scrollbar-hide sm:-mx-4 sm:px-4">
+              <div className="chip-row -mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5 scrollbar-hide sm:-mx-4 sm:px-4">
                 {trendingTopics.map((t) => (
                   <button
                     key={t.tag}
@@ -320,7 +320,7 @@ const Explore = () => {
                 <h2 id="explore-groups" className="text-[15px] font-semibold">Groups to explore</h2>
                 <Link to="/groups" className="text-sm font-medium text-primary">See all</Link>
               </div>
-              <div className="flex gap-3 overflow-x-auto px-3 pb-0.5 scrollbar-hide sm:px-4">
+              <div className="chip-row flex gap-3 overflow-x-auto px-3 pb-0.5 scrollbar-hide sm:px-4">
                 {groupsToJoin.map((g) => (
                   <Link key={g.id} to={`/groups/${g.id}`} className="w-40 shrink-0 overflow-hidden rounded-2xl border border-border bg-card transition-shadow hover:shadow-md">
                     <div className="flex h-20 items-center justify-center bg-secondary">
@@ -348,7 +348,7 @@ const Explore = () => {
                 <h2 id="explore-people" className="text-[15px] font-semibold">People you may know</h2>
                 <Link to="/friends" className="text-sm font-medium text-primary">See all</Link>
               </div>
-              <div className="flex gap-3 overflow-x-auto px-3 pb-0.5 scrollbar-hide sm:px-4">
+              <div className="chip-row flex gap-3 overflow-x-auto px-3 pb-0.5 scrollbar-hide sm:px-4">
                 {suggestedUsers.map((user) => (
                   <div key={user.id} className="w-36 shrink-0 rounded-2xl border border-border p-3 text-center">
                     <Link to={`/profile/${user.id}`}>

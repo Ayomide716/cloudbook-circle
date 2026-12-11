@@ -817,3 +817,6 @@ html[data-immersive] .app-dock {
 .page-stagger > *:nth-child(6) { animation-delay: 195ms; }
 .page-stagger > *:nth-child(n+7) { animation-delay: 220ms; }
 @media (prefers-reduced-motion: reduce) { .page-stagger > * { animation: none; } }
+@keyframes auth-glow { 0%,100% { opacity: .8; transform: translateX(-50%) scale(1); } 50% { opacity: 1; transform: translateX(-50%) scale(1.06); } }
+.auth-glow { animation: auth-glow 9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .auth-glow { animation: none; } }
