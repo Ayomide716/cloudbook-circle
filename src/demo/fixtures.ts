@@ -292,7 +292,7 @@ const reactions: Row[] = posts.flatMap((p, pi) =>
     id: id(1100 + pi * 10 + k),
     post_id: p.id,
     user_id: P(k),
-    reaction_type: k % 3 === 0 ? "love" : "like",
+    reaction_type: pi % 2 === 1 && k < 3 ? ["wow", "haha"][k - 1] : k % 3 === 0 ? "love" : "like",
     created_at: ago(20),
   })),
 );
