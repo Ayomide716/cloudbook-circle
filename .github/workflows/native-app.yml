@@ -95,6 +95,8 @@ jobs:
       # carries both. The x86_64 one is only for the emulator that takes the screenshots.
       - name: Split the APK by processor
         run: |
+          # build.gradle can end without a newline (Firebase's line comes last), so start a new one.
+          printf '\n' >> android/app/build.gradle
           cat >> android/app/build.gradle <<'GRADLE'
           android { splits { abi { enable true; reset(); include "arm64-v8a", "x86_64"; universalApk false } } }
           GRADLE
