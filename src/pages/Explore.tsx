@@ -13,7 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { PageHeader, PageSearch } from "@/components/layout/PageHeader";
 import { groupInitials } from "@/lib/group-tile";
-import { TrendingUp, Hash, Users, Compass, Flame, Check, Loader2 } from "@/components/icons";
+import { Hash, Users, Compass, Check, Loader2 } from "@/components/icons";
 import { Link } from "react-router-dom";
 import type { PostCardProps } from "@/components/PostCard";
 import type { Tables } from "@/integrations/supabase/types";
@@ -293,8 +293,8 @@ const Explore = () => {
         <div className="space-y-2 sm:space-y-4">
           {trendingTopics.length > 0 && (
             <section className="feed-section bg-card px-3 py-3 sm:rounded-2xl sm:border sm:px-4" aria-labelledby="explore-topics">
-              <h2 id="explore-topics" className="mb-2.5 flex items-center gap-2 text-[15px] font-semibold">
-                <TrendingUp className="h-4 w-4 text-primary" /> Trending topics
+              <h2 id="explore-topics" className="feed-row-title mb-2.5">
+                Trending topics
               </h2>
               <div className="chip-row -mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5 scrollbar-hide sm:-mx-4 sm:px-4">
                 {trendingTopics.map((t) => (
@@ -317,7 +317,7 @@ const Explore = () => {
           {groupsToJoin.length >= 2 && (
             <section className="feed-section bg-card py-3 sm:rounded-2xl sm:border" aria-labelledby="explore-groups">
               <div className="mb-2.5 flex items-center justify-between px-3 sm:px-4">
-                <h2 id="explore-groups" className="text-[15px] font-semibold">Groups to explore</h2>
+                <h2 id="explore-groups" className="feed-row-title">Groups to explore</h2>
                 <Link to="/groups" className="text-sm font-medium text-primary">See all</Link>
               </div>
               <div className="chip-row flex gap-3 overflow-x-auto px-3 pb-0.5 scrollbar-hide sm:px-4">
@@ -345,7 +345,7 @@ const Explore = () => {
           {suggestedUsers.length > 0 && (
             <section className="feed-section bg-card py-3 sm:rounded-2xl sm:border" aria-labelledby="explore-people">
               <div className="mb-2.5 flex items-center justify-between px-3 sm:px-4">
-                <h2 id="explore-people" className="text-[15px] font-semibold">People you may know</h2>
+                <h2 id="explore-people" className="feed-row-title">People you may know</h2>
                 <Link to="/friends" className="text-sm font-medium text-primary">See all</Link>
               </div>
               <div className="chip-row flex gap-3 overflow-x-auto px-3 pb-0.5 scrollbar-hide sm:px-4">
@@ -383,8 +383,8 @@ const Explore = () => {
             </section>
           )}
 
-          <h2 className="flex items-center gap-2 px-3 pt-2 text-[15px] font-semibold sm:px-0">
-            <Flame className="h-4 w-4 text-primary" /> Popular this week
+          <h2 className="feed-row-title px-3 pt-2 sm:px-0">
+            Popular this week
           </h2>
           {popularPosts.map((post) => (
             <PostCard

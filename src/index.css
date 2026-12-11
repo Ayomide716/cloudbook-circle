@@ -868,6 +868,17 @@ html[data-immersive] .app-dock {
 .page-stagger > *:nth-child(6) { animation-delay: 195ms; }
 .page-stagger > *:nth-child(n+7) { animation-delay: 220ms; }
 @media (prefers-reduced-motion: reduce) { .page-stagger > * { animation: none; } }
+
+/* Rows of a list ease in one after another the first time they appear (chats, groups). A row
+   that arrives later (a new chat) eases in on its own. */
+.list-rise > * { animation: page-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.list-rise > *:nth-child(2) { animation-delay: 30ms; }
+.list-rise > *:nth-child(3) { animation-delay: 60ms; }
+.list-rise > *:nth-child(4) { animation-delay: 85ms; }
+.list-rise > *:nth-child(5) { animation-delay: 110ms; }
+.list-rise > *:nth-child(6) { animation-delay: 130ms; }
+.list-rise > *:nth-child(n+7) { animation-delay: 150ms; }
+@media (prefers-reduced-motion: reduce) { .list-rise > * { animation: none; } }
 @keyframes auth-glow { 0%,100% { opacity: .8; transform: translateX(-50%) scale(1); } 50% { opacity: 1; transform: translateX(-50%) scale(1.06); } }
 .auth-glow { animation: auth-glow 9s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .auth-glow { animation: none; } }
