@@ -47,10 +47,11 @@ interface Shortcut {
 
 /** The four at the top of the menu: one tap to the things you open most. */
 const QUICK: { icon: LucideIcon; label: string; path: string; tint: string }[] = [
-  { icon: Users, label: "Friends", path: "/friends", tint: "bg-primary/10 text-primary" },
-  { icon: UsersRound, label: "Groups", path: "/groups", tint: "bg-sky-500/10 text-sky-700 dark:text-sky-400" },
-  { icon: Bookmark, label: "Saved", path: "/saved", tint: "bg-violet-500/10 text-violet-700 dark:text-violet-400" },
-  { icon: CalendarDays, label: "Events", path: "/events", tint: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  // Earthy inks, the same family as Settings' icon tiles.
+  { icon: Users, label: "Friends", path: "/friends", tint: "bg-[#C96442]/12 text-[#B4552D] dark:text-[#E3926B]" },
+  { icon: UsersRound, label: "Groups", path: "/groups", tint: "bg-[#2F7A72]/12 text-[#2F7A72] dark:text-[#79C2B8]" },
+  { icon: Bookmark, label: "Saved", path: "/saved", tint: "bg-[#3F5F95]/12 text-[#3F5F95] dark:text-[#93AEDD]" },
+  { icon: CalendarDays, label: "Events", path: "/events", tint: "bg-[#7D4A86]/12 text-[#7D4A86] dark:text-[#C99BD1]" },
 ];
 
 // The rest, in two short lists. (Home, Reels and Chats are tabs; notifications are the bell.)
@@ -168,7 +169,7 @@ const Menu = () => {
   const initial = profile?.full_name?.[0]?.toUpperCase() || "U";
 
   const card = "rounded-[20px] bg-card dark:border dark:border-border";
-  const sectionLabel = "px-1 pb-2 pt-3 text-[13px] font-bold uppercase tracking-wide text-muted-foreground";
+  const sectionLabel = "px-1 pb-2 pt-5 font-display text-[19px] font-medium text-foreground";
   const visible = (s: Shortcut) => (!s.adminOnly || isAdmin) && (!s.extra || features.extras);
 
   return (
@@ -176,9 +177,9 @@ const Menu = () => {
     <div className="min-h-screen bg-secondary dark:bg-background">
       <Navigation currentUserId={userId || undefined} />
 
-      <div className="mx-auto max-w-2xl px-4 pb-6 sm:py-4">
+      <div className="page-stagger mx-auto max-w-2xl px-4 pb-6 sm:py-4">
         <div className="flex h-12 items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">Menu</h1>
+          <h1 className="font-display text-[28px] font-medium tracking-tight">Menu</h1>
           <button type="button" onClick={() => navigate("/settings")} aria-label="Settings and privacy" className="-mr-2.5 flex h-11 w-11 items-center justify-center rounded-full text-foreground active:bg-card">
             <Settings className="h-6 w-6" />
           </button>
@@ -194,7 +195,7 @@ const Menu = () => {
               </Avatar>
               <span className="min-w-0 flex-1">
                 {profile || loadFailed ? (
-                  <span className="block truncate text-[18px] font-bold leading-6">{profile?.full_name || "Your profile"}</span>
+                  <span className="block truncate font-display text-[21px] font-medium leading-6">{profile?.full_name || "Your profile"}</span>
                 ) : (
                   <Skeleton className="mb-1 h-5 w-32" />
                 )}
