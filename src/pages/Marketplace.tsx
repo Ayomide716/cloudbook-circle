@@ -164,7 +164,7 @@ const Marketplace = () => {
       return;
     }
     toast({
-      title: "Listing created!",
+      title: "Listing created", variant: "success",
       description: failedUploads ? `${failedUploads} photo${failedUploads === 1 ? "" : "s"} couldn't be uploaded.` : undefined,
     });
     setCreateOpen(false);

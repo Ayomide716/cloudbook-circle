@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { RowSkeleton } from "@/components/skeletons/parts";
 
 export interface TaggedFriend {
   id: string;
@@ -69,7 +70,7 @@ const TagFriends = ({ userId, value, onChange }: TagFriendsProps) => {
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your friends" aria-label="Search your friends" className="rounded-full" />
           <ul className="-mx-2 max-h-[50vh] overflow-y-auto">
             {friends === null ? (
-              <li className="py-8 text-center text-sm text-muted-foreground">Loading…</li>
+              <li aria-label="Loading">{[0, 1, 2].map((i) => <RowSkeleton key={i} avatar="h-10 w-10" lines={[50]} />)}</li>
             ) : shown.length === 0 ? (
               <li className="py-8 text-center text-sm text-muted-foreground">{friends.length ? "No friends match that." : "Add friends to tag them in posts."}</li>
             ) : (

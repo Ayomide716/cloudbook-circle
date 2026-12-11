@@ -217,7 +217,7 @@ import { cn, friendlyError } from "@/lib/utils";
            <EmptyState
              emoji="bookmark"
              title="No saved posts yet"
-             text="Tap ··· on any post and choose Save to keep it here."
+             text="Tap the bookmark on any post to keep it here."
              action={<Button onClick={() => navigate("/")} className="rounded-full px-5">Browse your feed</Button>}
            />
          ) : (

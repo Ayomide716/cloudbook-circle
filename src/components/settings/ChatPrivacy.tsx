@@ -30,7 +30,7 @@ const ChatPrivacy = ({ userId }: { userId: string }) => {
 
   if (!state) return null;
   return (
-    <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl" style={{ "--tile": "#2F7A72" } as React.CSSProperties}>
+    <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl">
       <div className="flex items-center gap-3 p-4">
         <div className="settings-tile"><Clock className="h-4 w-4" /></div>
         <div className="min-w-0 flex-1">

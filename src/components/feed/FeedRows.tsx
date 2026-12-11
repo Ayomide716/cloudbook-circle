@@ -81,7 +81,8 @@ interface GroupSuggestion {
 }
 
 /** "Groups you might like": community groups you're not in, with Join. */
-export const GroupsRow = ({ currentUserId }: { currentUserId: string }) => {
+/** `prefer`: group categories to show first (the welcome's interests). */
+export const GroupsRow = ({ currentUserId, prefer = [] }: { currentUserId: string; prefer?: string[] }) => {
   const { toast } = useToast();
   const [groups, setGroups] = useState<GroupSuggestion[]>([]);
   const [joined, setJoined] = useState<Set<string>>(new Set());
@@ -94,7 +95,11 @@ export const GroupsRow = ({ currentUserId }: { currentUserId: string }) => {
         supabase.from("group_members").select("group_id").eq("user_id", currentUserId),
       ]);
       const mineIds = new Set((mine ?? []).map((m) => m.group_id));
-      const options = (all ?? []).filter((g) => !mineIds.has(g.id) && (g as { is_chat?: boolean }).is_chat !== true).slice(0, 10);
+      const rank = (g: { category?: string | null }) => (g.category && prefer.includes(g.category) ? 0 : 1);
+      const options = (all ?? [])
+        .filter((g) => !mineIds.has(g.id) && (g as { is_chat?: boolean }).is_chat !== true)
+        .sort((a, b) => rank(a) - rank(b))
+        .slice(0, 10);
       if (!options.length) { if (!cancelled) setGroups([]); return; }
       const { data: counts } = await supabase.rpc("group_member_counts", { _group_ids: options.map((g) => g.id) });
       if (cancelled) return;
@@ -106,7 +111,8 @@ export const GroupsRow = ({ currentUserId }: { currentUserId: string }) => {
       })));
     })();
     return () => { cancelled = true; };
-  }, [currentUserId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sort when the picks change, not on every new array
+  }, [currentUserId, prefer.join(",")]);
 
   // Shown as joined at once; put back if it fails.
   const join = async (g: GroupSuggestion) => {

@@ -938,7 +938,7 @@ const Profile = () => {
             {/* Right column — Posts feed */}
             <div className="lg:col-span-2 space-y-2 sm:space-y-5">
               {posts.length === 0 ?
-            <EmptyState className="bento-card" emoji="chat" title="No posts yet" text={isOwnProfile ? "Share your first thought with the world!" : "Nothing posted here yet."} /> :
+            <EmptyState className="bento-card" emoji="chat" title="No posts yet" text={isOwnProfile ? "Share a first thought, a photo or what you're up to." : "Nothing posted here yet."} action={isOwnProfile ? <Button variant="secondary" className="rounded-full px-5" onClick={() => navigate("/?compose=1")}>Write a post</Button> : undefined} /> :
 
             posts.map((post, i) =>
             <motion.div
@@ -995,7 +995,7 @@ const Profile = () => {
 
         {activeTab === "reels" && (
           reels.length === 0 ?
-          <EmptyState className="bento-card" emoji="camera" title="No reels yet" text={isOwnProfile ? "Reels you post will show up here." : undefined} /> :
+          <EmptyState className="bento-card" emoji="video" title="No reels yet" text={isOwnProfile ? "Reels you post will show up here." : undefined} action={isOwnProfile ? <Button variant="secondary" className="rounded-full px-5" onClick={() => navigate("/reels?create=1")}>Make a reel</Button> : undefined} /> :
           <ProfileReels reels={reels} isOwn={isOwnProfile} onDelete={deleteReel} />)
         }
 

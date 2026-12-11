@@ -325,7 +325,7 @@ export default function ReelCard({
     const url = publicUrl(`/reels/${reel.id}`);
     try {
       await navigator.clipboard.writeText(url);
-      toast({ title: "Link copied!" });
+      toast({ title: "Link copied", variant: "success" });
     } catch {
       toast({ title: "Couldn't copy the link", description: url });
     }

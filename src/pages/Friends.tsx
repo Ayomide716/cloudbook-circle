@@ -369,7 +369,7 @@ const Friends = () => {
     }
 
     toast({
-      title: "Friend request sent!",
+      title: "Friend request sent", variant: "success",
       description: "Tap Undo to cancel.",
       action: (
         <ToastAction
@@ -617,7 +617,7 @@ const Friends = () => {
           <TabsContent value="requests" className="space-y-2 sm:space-y-4">
             {shownRequests.length === 0 ? (
               <Card className="feed-section flat-list">
-                <EmptyState emoji="mailbox" title="No friend requests" text="When someone sends you a friend request, it'll show up here." />
+                <EmptyState emoji="mailbox" title="No friend requests" text="When someone sends you a friend request, it'll show up here." action={<Button variant="secondary" className="rounded-full px-5" onClick={() => setActiveTab("suggestions")}>See people you may know</Button>} />
               </Card>
             ) : (
               <Section title="Friend requests" count={shownRequests.length}>
@@ -777,7 +777,7 @@ const Friends = () => {
           <TabsContent value="suggestions">
             <Card className="feed-section flat-list">
               {visibleSuggestions.length === 0 ? (
-                <EmptyState emoji="search" title="No one to suggest right now" text="Try searching for people you know by name, above." />
+                <EmptyState emoji="search" title="No one to suggest right now" text="Search for people you know by name." action={<Button variant="secondary" className="rounded-full px-5" onClick={() => navigate("/explore")}>Search for people</Button>} />
               ) : (
                 <div className="divide-y">
                   {visibleSuggestions.map(suggestionRow)}

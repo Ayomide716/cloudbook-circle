@@ -4,6 +4,7 @@ import { Eye, X } from "@/components/icons";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { supabase } from "@/integrations/supabase/client";
+import { RowSkeleton } from "@/components/skeletons/parts";
 
 interface Viewer {
   id: string;
@@ -102,10 +103,10 @@ const StoryViewers = ({ storyId, ownerId, onOpenChange }: StoryViewersProps) => 
                   </li>
                 ))}
               </ul>
+            ) : viewers === null ? (
+              <div aria-label="Loading">{[0, 1, 2].map((i) => <RowSkeleton key={i} avatar="h-10 w-10" lines={[45, 25]} />)}</div>
             ) : (
-              <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-                {viewers === null ? "Loading…" : "Nobody has seen this story yet."}
-              </p>
+              <p className="px-4 py-10 text-center text-sm text-muted-foreground">Nobody has seen this story yet.</p>
             )}
           </div>
         </div>

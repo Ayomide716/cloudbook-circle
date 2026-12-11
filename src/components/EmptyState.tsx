@@ -38,12 +38,12 @@ const EmptyState = ({ emoji, title, text, action, className }: EmptyStateProps) 
         initial={{ scale: 0.8, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ type: "spring", stiffness: 320, damping: 22 }}
-        className="mb-4 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-secondary"
+        className="mb-5 flex h-[68px] w-[68px] items-center justify-center rounded-[22px] bg-foreground/[0.05] dark:bg-foreground/10"
       >
-        <Icon className="h-8 w-8 text-foreground" />
+        <Icon className="h-7 w-7 text-foreground/80" />
       </motion.div>
-      <p className="text-[17px] font-bold">{title}</p>
-      {text && <p className="mt-1 max-w-[290px] text-[14px] leading-relaxed text-muted-foreground">{text}</p>}
+      <p className="font-display text-[22px] leading-tight">{title}</p>
+      {text && <p className="mt-1.5 max-w-[290px] text-[14.5px] leading-relaxed text-muted-foreground">{text}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   );
