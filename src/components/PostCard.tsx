@@ -749,7 +749,7 @@ const PostCard = ({
               <p className="whitespace-pre-wrap break-words text-2xl font-bold leading-snug text-white drop-shadow-sm">{plainMentions(post.content)}</p>
             </div>
           ) : (
-            <PostContent content={post.content} />
+            <PostContent content={post.content} standalone={!post.image_url && !post.video_url && photos.length === 0 && !post.poll} />
           )
         )}
       </div>

@@ -29,7 +29,7 @@ const MessagesSkeleton = () => (
             <div className="px-3 pt-3 pb-2.5 sm:p-4 md:border-b flex-shrink-0">
               {/* The real title shows straight away, exactly as on the loaded screen, so nothing jumps. */}
               <div className="flex items-center gap-1.5" aria-hidden="true">
-                <span className="flex-1 pl-1 font-display text-2xl sm:text-xl font-medium tracking-tight md:pl-0">Chats</span>
+                <span className="flex-1 pl-1 font-display text-[28px] leading-tight sm:text-xl font-medium tracking-tight md:pl-0">Chats</span>
                 <span className="flex h-9 w-9 items-center justify-center"><MoreHorizontal className="h-5 w-5" /></span>
               </div>
               <div className="mt-2.5 flex h-10 items-center gap-2 rounded-full bg-secondary px-3.5 text-muted-foreground" aria-hidden="true">

@@ -34,7 +34,7 @@ const PageBack = () => {
 export const PageHeader = ({ title, subtitle, actions, children, back, className }: PageHeaderProps) => (
   <section
     className={cn(
-      "px-4 pt-2 pb-3 space-y-3",
+      "px-4 pt-3 pb-3 space-y-3",
       "sm:px-0 sm:pt-0 sm:pb-0 sm:mb-6 sm:space-y-4",
       className
     )}
@@ -46,7 +46,7 @@ export const PageHeader = ({ title, subtitle, actions, children, back, className
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-          className="font-display text-[26px] font-medium leading-tight tracking-tight truncate"
+          className="font-display text-[28px] font-medium leading-tight tracking-tight truncate"
         >
           {title}
         </motion.h1>

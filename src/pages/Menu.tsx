@@ -191,9 +191,9 @@ const Menu = () => {
     <div className="min-h-screen bg-secondary dark:bg-background max-md:-mb-[calc(6.75rem+env(safe-area-inset-bottom,0px))] max-md:pb-[calc(6.75rem+env(safe-area-inset-bottom,0px))]">
       <Navigation currentUserId={userId || undefined} />
 
-      <div className="page-stagger mx-auto max-w-2xl px-4 pb-6 sm:py-4">
-        <div className="flex h-12 items-center justify-between">
-          <h1 className="font-display text-[28px] font-medium tracking-tight">Menu</h1>
+      <div className="page-stagger mx-auto max-w-2xl px-4 pb-6 pt-3 sm:py-4">
+        <div className="mb-2 flex h-11 items-center justify-between">
+          <h1 className="font-display text-[28px] font-medium leading-tight tracking-tight">Menu</h1>
           <button type="button" onClick={() => navigate("/settings")} aria-label="Settings and privacy" className="-mr-2.5 flex h-11 w-11 items-center justify-center rounded-full text-foreground active:bg-card">
             <Settings className="h-[22px] w-[22px]" />
           </button>

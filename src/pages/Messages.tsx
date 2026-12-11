@@ -1180,7 +1180,7 @@ const Messages = () => {
               <div className="px-3 pt-3 pb-2.5 sm:p-4 md:border-b flex-shrink-0">
                 <div className="flex items-center gap-1.5">
                   {/* Chats is a tab in the bottom bar now, so there's nowhere to go "back" to. */}
-                  <h2 className="flex-1 pl-1 font-display text-2xl sm:text-xl font-medium tracking-tight md:pl-0 md:font-medium">Chats</h2>
+                  <h2 className="flex-1 pl-1 font-display text-[28px] leading-tight sm:text-xl font-medium tracking-tight md:pl-0 md:font-medium">Chats</h2>
                   {/* Less-used places live in ⋯, as on WhatsApp, so the header stays clear. */}
                   <ActionMenu>
                     <ActionMenuTrigger asChild>
