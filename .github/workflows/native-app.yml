@@ -1,0 +1,127 @@
+name: Native app
+
+# Checks the React Native app in mobile/ on every pull request (types only: quick and cheap).
+#
+# The installable Android APK (no Expo account needed: Expo's prebuild makes the Android
+# project and Gradle builds it, signed with a test key) and the emulator screenshots are built
+# only when asked for, to save Actions minutes and storage: run this workflow by hand
+# (Actions > Native app > Run workflow), or push a tag that starts with "native-v".
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/native-app.yml"
+  push:
+    tags: ["native-v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: native-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  types:
+    name: Native app types
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+
+  apk:
+    name: Build the APK
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      # Shows the "Shared parts" review page in this build's Menu.
+      EXPO_PUBLIC_REVIEW: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Make the Android project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build the APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64,arm64-v8a
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/Ember-native-${{ github.run_number }}.apk
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ember-native-apk
+          path: mobile/out/*.apk
+          retention-days: 3
+
+  screenshots:
+    name: Screenshots on an emulator
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ember-native-apk
+          path: apk
+
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Photograph each screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash mobile/scripts/ci-screenshots.sh "$(ls apk/*.apk)" screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ember-native-screenshots
+          path: screenshots
+          retention-days: 3

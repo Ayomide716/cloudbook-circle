@@ -1,0 +1,42 @@
+/** Small settings kept on the phone, with a hook to read and change them. */
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSyncExternalStore } from "react";
+
+type Prefs = {
+  /** Soft sounds on taps (likes, refresh, messages arriving). Off for new people. */
+  tapSounds: boolean;
+  /** The send swoosh and the posted chime. On for new people. */
+  keySounds: boolean;
+};
+
+const DEFAULTS: Prefs = { tapSounds: false, keySounds: true };
+const KEY = "ember.prefs";
+let state: Prefs = DEFAULTS;
+const listeners = new Set<() => void>();
+
+AsyncStorage.getItem(KEY)
+  .then((raw) => {
+    if (raw) state = { ...DEFAULTS, ...JSON.parse(raw) };
+    listeners.forEach((l) => l());
+  })
+  .catch(() => {});
+
+export function getPrefs() {
+  return state;
+}
+
+export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
+  state = { ...state, [key]: value };
+  listeners.forEach((l) => l());
+  AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
+}
+
+export function usePrefs() {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => state
+  );
+}
