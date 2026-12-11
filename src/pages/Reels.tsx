@@ -34,12 +34,6 @@ const postedReelBefore = (userId: string) => {
   try { return localStorage.getItem(postedKey(userId)) === "1"; } catch { return false; }
 };
 
-/** Remembered after a first reel, so the composer can skip its intro screen. */
-const postedKey = (userId: string) => `ember:reel-posted:${userId}`;
-const postedReelBefore = (userId: string) => {
-  try { return localStorage.getItem(postedKey(userId)) === "1"; } catch { return false; }
-};
-
 interface Reel {
   id: string;
   video_url: string;
