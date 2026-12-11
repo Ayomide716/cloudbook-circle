@@ -7,6 +7,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, w
 import { compactCount, shortTime } from "@shared/time";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
+import { unhidePost, useHiddenPosts } from "@/lib/hidden";
 import { saveReaction, setSaved, toggleReaction, useUpdatePost, type Post } from "@/lib/feed";
 import { WEB_URL } from "@/lib/links";
 import { playSound } from "@/lib/sounds";
@@ -18,6 +19,7 @@ import { PressableScale } from "../PressableScale";
 import { Text } from "../Text";
 import { useToast } from "../Toast";
 import { HeartBurst } from "./HeartBurst";
+import { PostOptions } from "./PostOptions";
 import { PhotoGrid } from "./PhotoGrid";
 import { PollView } from "./PollView";
 import { PostText } from "./PostText";
@@ -43,6 +45,8 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
   const update = useUpdatePost();
   const qc = useQueryClient();
   const [burst, setBurst] = useState(0);
+  const [options, setOptions] = useState(false);
+  const hiddenPosts = useHiddenPosts();
   const pop = useSharedValue(1);
 
   const photos = post.image_urls;
@@ -110,6 +114,22 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
   const heart = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   const liked = !!post.myReaction;
 
+  if (hiddenPosts.has(post.id)) {
+    return (
+      <View style={[styles.hidden, { borderColor: colors.border, backgroundColor: colors.secondary }]}>
+        <Icon name="EyeOff" size={18} color={colors.mutedForeground} />
+        <Text variant="second" tone="muted" style={{ flex: 1 }}>
+          Post hidden. You'll see fewer like it.
+        </Text>
+        <PressableScale accessibilityRole="button" hitSlop={8} onPress={() => unhidePost(post.id)}>
+          <Text variant="chip" tone="primary">
+            Undo
+          </Text>
+        </PressableScale>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.card, { borderColor: colors.border }]}>
       <View style={styles.head}>
@@ -144,7 +164,10 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
           hitSlop={10}
           scaleTo={0.9}
           accessibilityLabel="More"
-          onPress={() => toast.show("Post options come in a later stage")}
+          onPress={() => {
+            haptic.tick();
+            setOptions(true);
+          }}
         >
           <Icon name="MoreHorizontal" size={22} color={colors.mutedForeground} />
         </PressableScale>
@@ -220,6 +243,14 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
         />
         <Action icon="Bookmark" label={post.saved ? "Saved" : "Save"} solid={post.saved} onPress={save} />
       </View>
+      <PostOptions
+        open={options}
+        post={post}
+        userId={userId}
+        onClose={() => setOptions(false)}
+        onSave={save}
+        onEdited={(content) => update(post.id, (p) => ({ ...p, content }))}
+      />
     </View>
   );
 });
@@ -254,6 +285,16 @@ function Action({
 }
 
 const styles = StyleSheet.create({
+  hidden: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginHorizontal: space.page,
+    marginVertical: 8,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   card: { paddingHorizontal: space.page, paddingTop: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   head: { flexDirection: "row", alignItems: "center", gap: 10 },
   who: { flex: 1, minWidth: 0 },

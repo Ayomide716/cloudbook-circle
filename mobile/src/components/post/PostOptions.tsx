@@ -1,0 +1,300 @@
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import * as Clipboard from "expo-clipboard";
+import { useEffect, useState } from "react";
+import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Button } from "@/components/Button";
+import { PressableScale } from "@/components/PressableScale";
+import { Sheet } from "@/components/Sheet";
+import { Text } from "@/components/Text";
+import { useToast } from "@/components/Toast";
+import { friendlyError } from "@/lib/errors";
+import { haptic } from "@/lib/haptics";
+import { hidePost } from "@/lib/hidden";
+import { WEB_URL } from "@/lib/links";
+import type { FeedPage, Post } from "@/lib/feed";
+import { supabase } from "@/lib/supabase";
+import { Icon, type IconName } from "@/icons/Icon";
+import { useTheme } from "@/theme/ThemeProvider";
+import { fonts, radius, space } from "@/theme/tokens";
+
+const REASONS = [
+  "Spam or misleading",
+  "Harassment or bullying",
+  "Hate speech",
+  "Violence or dangerous content",
+  "Nudity or sexual content",
+  "False information",
+  "Other",
+];
+
+/** Takes a post out of every list on this phone at once (after deleting or blocking). */
+export function useDropPost() {
+  const qc = useQueryClient();
+  return (id: string) => {
+    qc.setQueriesData<InfiniteData<FeedPage>>({ queryKey: ["feed"] }, (data) =>
+      data ? { ...data, pages: data.pages.map((pg) => ({ ...pg, posts: pg.posts.filter((p) => p.id !== id) })) } : data
+    );
+    qc.setQueriesData<Post[]>({ queryKey: ["post-list"] }, (list) => list?.filter((p) => p.id !== id));
+  };
+}
+
+/**
+ * The ⋯ on a post, as on the web: Save, Copy text and Copy link for everyone; Edit and Delete on
+ * your own; Hide, Report and Block on other people's.
+ */
+export function PostOptions({
+  open,
+  post,
+  userId,
+  onClose,
+  onSave,
+  onEdited,
+}: {
+  open: boolean;
+  post: Post;
+  userId: string;
+  onClose: () => void;
+  onSave: () => void;
+  onEdited: (content: string) => void;
+}) {
+  const toast = useToast();
+  const drop = useDropPost();
+  const [mode, setMode] = useState<"menu" | "edit" | "report">("menu");
+  useEffect(() => {
+    if (open) setMode("menu");
+  }, [open]);
+  const mine = post.user_id === userId;
+  const close = () => {
+    onClose();
+  };
+
+  const remove = () =>
+    Alert.alert("Delete this post?", "It's removed for everyone. This can't be undone.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          close();
+          const { error } = await supabase.from("posts").delete().eq("id", post.id).eq("user_id", userId);
+          if (error) return toast.show(friendlyError(error), "error");
+          haptic.success();
+          drop(post.id);
+          toast.show("Post deleted");
+        },
+      },
+    ]);
+
+  const block = () =>
+    Alert.alert(`Block ${post.author.name}?`, "You won't see each other's posts or messages, and they won't be told.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Block",
+        style: "destructive",
+        onPress: async () => {
+          close();
+          const { error } = await supabase.rpc("block_user", { _target: post.user_id });
+          if (error) return toast.show(friendlyError(error), "error");
+          drop(post.id);
+          toast.show(`${post.author.name} is blocked`);
+        },
+      },
+    ]);
+
+  return (
+    <Sheet open={open} onClose={close} height={mode === "menu" ? (mine ? 0.42 : 0.5) : 0.62} expandTo={mode === "menu" ? undefined : 0.92}>
+      {mode === "menu" ? (
+        <View style={{ paddingHorizontal: 8 }}>
+          <Row
+            icon={post.saved ? "BookmarkCheck" : "Bookmark"}
+            label={post.saved ? "Remove from saved" : "Save post"}
+            onPress={() => {
+              close();
+              onSave();
+            }}
+          />
+          {!!post.content?.trim() && (
+            <Row
+              icon="Copy"
+              label="Copy text"
+              onPress={() => {
+                close();
+                Clipboard.setStringAsync(post.content).then(() => toast.show("Copied"));
+              }}
+            />
+          )}
+          <Row
+            icon="Link"
+            label="Copy link"
+            onPress={() => {
+              close();
+              Clipboard.setStringAsync(`${WEB_URL}/post/${post.id}`).then(() => toast.show("Link copied"));
+            }}
+          />
+          {mine ? (
+            <>
+              <Row icon="Pencil" label="Edit post" onPress={() => setMode("edit")} />
+              <Row icon="Trash2" label="Delete post" danger onPress={remove} />
+            </>
+          ) : (
+            <>
+              <Row
+                icon="EyeOff"
+                label="Hide post"
+                onPress={() => {
+                  close();
+                  hidePost(post.id);
+                  haptic.light();
+                }}
+              />
+              <Row icon="Flag" label="Report post" onPress={() => setMode("report")} />
+              <Row icon="Ban" label={`Block ${post.author.name}`} danger onPress={block} />
+            </>
+          )}
+        </View>
+      ) : mode === "edit" ? (
+        <EditPost
+          post={post}
+          onDone={(content) => {
+            close();
+            onEdited(content);
+          }}
+        />
+      ) : (
+        <ReportPost postId={post.id} userId={userId} onDone={close} />
+      )}
+    </Sheet>
+  );
+}
+
+function EditPost({ post, onDone }: { post: Post; onDone: (content: string) => void }) {
+  const { colors } = useTheme();
+  const toast = useToast();
+  const [text, setText] = useState(post.content ?? "");
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    const content = text.trim();
+    const { error } = await supabase.from("posts").update({ content }).eq("id", post.id);
+    setSaving(false);
+    if (error) return toast.show(friendlyError(error), "error");
+    haptic.success();
+    toast.show("Post updated", "success");
+    onDone(content);
+  };
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.page, gap: 12, paddingBottom: 24 }}>
+      <Text variant="sectionTitle">Edit post</Text>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        multiline
+        autoFocus
+        selectionColor={colors.primary}
+        style={[styles.edit, { backgroundColor: colors.secondary, color: colors.foreground }]}
+      />
+      <Button
+        label={saving ? "Saving…" : "Save"}
+        full
+        loading={saving}
+        disabled={!text.trim() && !post.image_urls.length && !post.video_url}
+        onPress={save}
+      />
+    </ScrollView>
+  );
+}
+
+function ReportPost({ postId, userId, onDone }: { postId: string; userId: string; onDone: () => void }) {
+  const { colors } = useTheme();
+  const toast = useToast();
+  const [reason, setReason] = useState("");
+  const [details, setDetails] = useState("");
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    if (!reason || sending) return;
+    setSending(true);
+    const { error } = await supabase.from("reports").insert({
+      reporter_id: userId,
+      reported_type: "post",
+      reported_id: postId,
+      reason,
+      description: details.trim() || null,
+    });
+    setSending(false);
+    if (error) return toast.show(friendlyError(error), "error");
+    haptic.success();
+    toast.show("Thanks. We'll look at this post.");
+    onDone();
+  };
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.page, gap: 8, paddingBottom: 24 }}>
+      <Text variant="sectionTitle">Why are you reporting this?</Text>
+      {REASONS.map((r) => {
+        const on = r === reason;
+        return (
+          <PressableScale
+            key={r}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            scaleTo={0.98}
+            onPress={() => {
+              haptic.tick();
+              setReason(r);
+            }}
+            style={[styles.reason, { borderColor: on ? colors.foreground : colors.border }]}
+          >
+            <Text variant="body" style={{ flex: 1 }}>
+              {r}
+            </Text>
+            {on && <Icon name="Check" size={18} color={colors.foreground} />}
+          </PressableScale>
+        );
+      })}
+      <TextInput
+        value={details}
+        onChangeText={setDetails}
+        placeholder="Anything else we should know? (optional)"
+        placeholderTextColor={colors.mutedForeground}
+        multiline
+        style={[styles.edit, { minHeight: 70, backgroundColor: colors.secondary, color: colors.foreground }]}
+      />
+      <Button label={sending ? "Sending…" : "Send report"} full loading={sending} disabled={!reason} onPress={send} />
+    </ScrollView>
+  );
+}
+
+function Row({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) {
+  const { colors } = useTheme();
+  const tint = danger ? colors.destructive : colors.foreground;
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      scaleTo={0.98}
+      onPress={() => {
+        haptic.tick();
+        onPress();
+      }}
+      style={styles.row}
+    >
+      <Icon name={icon} size={20} color={tint} />
+      <Text variant="body" color={tint}>
+        {label}
+      </Text>
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 12, paddingVertical: 14 },
+  edit: {
+    minHeight: 120,
+    borderRadius: radius.field,
+    padding: 12,
+    fontFamily: fonts.sans,
+    fontSize: 16,
+    lineHeight: 22,
+    textAlignVertical: "top",
+  },
+  reason: { flexDirection: "row", alignItems: "center", height: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1 },
+});
