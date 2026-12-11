@@ -209,7 +209,12 @@ export default function NewStory() {
   return (
     <View style={styles.root}>
       <View style={{ paddingTop: insets.top, alignItems: "center" }}>
-        <View ref={canvas} collapsable={false} style={[styles.canvas, { width: canvasW, height: canvasH }]}>
+        <View
+          ref={canvas}
+          collapsable={false}
+          // Square corners while the picture is taken, so the saved story has no black corners.
+          style={[styles.canvas, { width: canvasW, height: canvasH }, capturing && { borderRadius: 0 }]}
+        >
           {media?.type === "image" ? (
             <>
               <Image source={{ uri: media.uri }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} />

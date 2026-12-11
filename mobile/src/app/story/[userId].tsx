@@ -1,3 +1,4 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { useEvent } from "expo";
 import { Image } from "expo-image";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -145,6 +146,9 @@ function StoryPage({
   const [reply, setReply] = useState("");
   const [voting, setVoting] = useState(false);
   const [loaded, setLoaded] = useState(story.type === "image" ? false : true);
+  // A 9:16 story (what Ember makes) fills the screen, edge to edge, as on Instagram; any other
+  // shape shows whole on its blurred self.
+  const [fill, setFill] = useState(story.type === "image");
   // Opening a profile from here leaves the story waiting underneath until you come back.
   const [focused, setFocused] = useState(true);
   useFocusEffect(
@@ -252,9 +256,13 @@ function StoryPage({
               <Image
                 source={{ uri: story.url }}
                 style={StyleSheet.absoluteFill}
-                contentFit="contain"
+                contentFit={fill ? "cover" : "contain"}
                 transition={120}
-                onLoad={() => setLoaded(true)}
+                onLoad={(e) => {
+                  const r = e.source.width / e.source.height;
+                  setFill(r > 0.5 && r < 0.62);
+                  setLoaded(true);
+                }}
                 onError={() => setLoaded(true)}
               />
             </>
@@ -299,9 +307,17 @@ function StoryPage({
               me={me}
               onPause={setVoting}
               bottomInset={insets.bottom}
+              fill={story.type === "image" && fill}
             />
           )}
 
+          {!held && (
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0.38)", "transparent"]}
+              style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top + 110 }}
+            />
+          )}
           {!held && (
             <Animated.View entering={FadeIn.duration(150)} style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
               <View style={styles.bars} pointerEvents="none">

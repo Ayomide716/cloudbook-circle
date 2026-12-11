@@ -10,10 +10,13 @@ import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { fonts } from "@/theme/tokens";
 
-/** The 9:16 frame a story is drawn in, centred on the screen (as `contain` draws it). */
-export function useStoryFrame() {
+/**
+ * The 9:16 frame a story is drawn in, centred on the screen: filling it (`cover`, cropped a
+ * little at the sides on a tall phone) or whole within it (`contain`).
+ */
+export function useStoryFrame(fill = false) {
   const { width, height } = useWindowDimensions();
-  const w = Math.min(width, (height * 9) / 16);
+  const w = fill ? Math.max(width, (height * 9) / 16) : Math.min(width, (height * 9) / 16);
   const h = (w * 16) / 9;
   return { left: (width - w) / 2, top: (height - h) / 2, width: w, height: h };
 }
@@ -31,6 +34,7 @@ export function StoryOverlayLayer({
   me,
   onPause,
   bottomInset,
+  fill = false,
 }: {
   storyId: string;
   overlay: StoryOverlay | null;
@@ -39,8 +43,10 @@ export function StoryOverlayLayer({
   me: string;
   onPause: (paused: boolean) => void;
   bottomInset: number;
+  /** The story fills the screen (see useStoryFrame). */
+  fill?: boolean;
 }) {
-  const frame = useStoryFrame();
+  const frame = useStoryFrame(fill);
   if (!overlay && !caption) return null;
   const at = (x: number, y: number) => ({ left: frame.left + x * frame.width, top: frame.top + y * frame.height });
   const open = (path: Parameters<typeof router.push>[0]) => {
