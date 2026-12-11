@@ -156,38 +156,56 @@ export default function ReelCard({
     else { video.pause(); setIsPaused(true); }
   }, []);
 
-  // A single tap pauses. A double tap on the left or right side goes back or forward 10 seconds
-  // (as on Facebook); in the middle it likes. Wait briefly before pausing so a double tap
-  // doesn't also pause the video.
+  // As on Instagram: a single tap turns the sound on or off, with a speaker that flashes in the
+  // middle. A double tap on the left or right side goes back or forward 10 seconds (as on
+  // Facebook); in the middle it likes. Wait briefly before acting on one tap so a double tap
+  // doesn't also flip the sound.
   const [seekFlash, setSeekFlash] = useState<{ side: -1 | 1; n: number } | null>(null);
   const singleTapTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(singleTapTimer.current), []);
-  // Hold a playing reel to watch at double speed (as on Instagram and Facebook); let go for normal.
+  const [muteFlash, setMuteFlash] = useState(0);
+  const flipSound = useCallback(() => {
+    onToggleMute();
+    setMuteFlash((n) => n + 1);
+    haptic(6);
+  }, [onToggleMute]);
+
+  // Press and hold: in the middle it pauses and clears the screen so you can see the whole
+  // picture (as on Instagram); near the left or right edge it plays at double speed (as on
+  // TikTok). Let go and it carries on.
   const [fast, setFast] = useState(false);
-  const fastTimer = useRef<ReturnType<typeof setTimeout>>();
-  const wasFast = useRef(false);
-  useEffect(() => () => clearTimeout(fastTimer.current), []);
-  const startHold = () => {
-    wasFast.current = false;
-    clearTimeout(fastTimer.current);
-    fastTimer.current = setTimeout(() => {
+  const [held, setHeld] = useState(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout>>();
+  const wasHeld = useRef(false);
+  useEffect(() => () => clearTimeout(holdTimer.current), []);
+  const startHold = (e: React.PointerEvent<HTMLElement>) => {
+    wasHeld.current = false;
+    clearTimeout(holdTimer.current);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const edge = e.clientX < rect.left + rect.width * 0.22 || e.clientX > rect.right - rect.width * 0.22;
+    holdTimer.current = setTimeout(() => {
       const v = videoRef.current;
       if (!v || v.paused) return;
-      v.playbackRate = 2;
-      wasFast.current = true;
-      setFast(true);
+      wasHeld.current = true;
+      if (edge) { v.playbackRate = 2; setFast(true); }
+      else { v.pause(); setHeld(true); }
       haptic(10);
-    }, 400);
+    }, edge ? 400 : 260);
   };
   const endHold = () => {
-    clearTimeout(fastTimer.current);
-    if (videoRef.current) videoRef.current.playbackRate = 1;
+    clearTimeout(holdTimer.current);
+    const v = videoRef.current;
+    if (v) {
+      v.playbackRate = 1;
+      if (held && isActiveRef.current) void v.play().catch(() => {});
+    }
     setFast(false);
+    setHeld(false);
   };
 
   const handleTap = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    // Letting go after a hold at 2× isn't a tap.
-    if (wasFast.current) { wasFast.current = false; return; }
+    // Letting go after a hold isn't a tap.
+    if (wasHeld.current) { wasHeld.current = false; return; }
     const now = Date.now();
     if (now - lastTapRef.current < 300) {
       clearTimeout(singleTapTimer.current);
@@ -205,8 +223,8 @@ export default function ReelCard({
       return;
     }
     lastTapRef.current = now;
-    singleTapTimer.current = setTimeout(togglePlayPause, 260);
-  }, [isLiked, reel.id, onLike, togglePlayPause]);
+    singleTapTimer.current = setTimeout(flipSound, 260);
+  }, [isLiked, reel.id, onLike, flipSound]);
 
   // Going back (or forward) in a reel: drag along the timeline, or double-tap a side.
   const [scrub, setScrub] = useState<number | null>(null);
@@ -263,10 +281,12 @@ export default function ReelCard({
       if ((e.target as HTMLElement).closest("input, textarea, [contenteditable=true]")) return;
       if (e.key === "ArrowLeft") { e.preventDefault(); skip(-SEEK_SECONDS); }
       if (e.key === "ArrowRight") { e.preventDefault(); skip(SEEK_SECONDS); }
+      if (e.key === " " || e.key === "k") { e.preventDefault(); togglePlayPause(); }
+      if (e.key === "m") flipSound();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isActive]);
+  }, [isActive, togglePlayPause, flipSound]);
 
   // Saved for offline: plays from the phone (instant, and without a connection).
   const offline = useOfflineVideos();
@@ -332,6 +352,7 @@ export default function ReelCard({
           "reel-stage relative h-full w-full origin-top overflow-hidden bg-black md:w-[420px] md:max-h-[calc(100dvh-80px)] md:rounded-[28px] md:mx-auto md:ring-1 md:ring-white/10",
           "transition-[transform,border-radius] duration-[440ms] ease-[cubic-bezier(0.32,0.72,0,1)]",
           shrunk && "reel-shrunk max-md:rounded-[18px]",
+          held && "reel-held",
           dragging && "duration-0"
         )}
         style={shrunk ? { transform: `translateY(calc(env(safe-area-inset-top, 0px) + ${10 * (1 - grow)}px)) scale(${SHRUNK + (1 - SHRUNK) * grow})` } : undefined}
@@ -427,13 +448,30 @@ export default function ReelCard({
               )}
             </AnimatePresence>
 
-            <button
-              onClick={onToggleMute}
-              aria-label={isMuted ? "Turn sound on" : "Mute"}
-              className="reel-chrome absolute right-4 top-[calc(env(safe-area-inset-top)+4rem)] z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/30 backdrop-blur-md md:top-4"
-            >
-              {isMuted ? <VolumeX className="h-4 w-4 text-white" /> : <Volume2 className="h-4 w-4 text-white" />}
-            </button>
+            {/* Tapping flips the sound: the speaker pops up in the middle, then fades. */}
+            <AnimatePresence>
+              {muteFlash > 0 && isActive && (
+                <motion.div
+                  key={muteFlash}
+                  className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: [0, 1, 1, 0] }}
+                  transition={{ duration: 0.9, times: [0, 0.12, 0.65, 1], ease: "easeOut" }}
+                  onAnimationComplete={() => setMuteFlash(0)}
+                  aria-hidden="true"
+                >
+                  <motion.div
+                    initial={{ scale: 0.6 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: "spring", stiffness: 520, damping: 24 }}
+                    className="flex h-[68px] w-[68px] items-center justify-center rounded-full bg-black/40 backdrop-blur-md"
+                  >
+                    {isMuted ? <VolumeX className="h-7 w-7 text-white" /> : <Volume2 className="h-7 w-7 text-white" />}
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <span className="sr-only" aria-live="polite">{muteFlash > 0 ? (isMuted ? "Sound off" : "Sound on") : ""}</span>
 
             {/* The time while you drag, big in the middle of the screen. */}
             {scrub !== null && duration > 0 && (
@@ -538,8 +576,25 @@ export default function ReelCard({
             </button>
           )}
           {/* The sound, scrolling past in a little pill. */}
-          <div className="mt-3 flex max-w-[220px] items-center gap-2 overflow-hidden rounded-full bg-white/10 py-1 pl-2.5 pr-3 backdrop-blur-md">
-            <MusicNotesSimple className="h-3.5 w-3.5 shrink-0 text-white" weight="bold" />
+          {/* It doubles as the sound switch, and shows a crossed-out speaker while muted. */}
+          <button
+            type="button"
+            onClick={flipSound}
+            aria-label={isMuted ? "Turn sound on" : "Mute"}
+            className="mt-3 flex max-w-[220px] items-center gap-2 overflow-hidden rounded-full bg-white/10 py-1 pl-2.5 pr-3 backdrop-blur-md"
+          >
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span
+                key={isMuted ? "off" : "on"}
+                initial={{ scale: 0.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.4, opacity: 0 }}
+                transition={{ type: "spring", stiffness: 600, damping: 30 }}
+                className="flex shrink-0"
+              >
+                {isMuted ? <VolumeX className="h-3.5 w-3.5 text-white" /> : <MusicNotesSimple className="h-3.5 w-3.5 text-white" weight="bold" />}
+              </motion.span>
+            </AnimatePresence>
             <div className="relative min-w-0 flex-1 overflow-hidden">
               {/* Still: the start of the name. Playing: two copies drifting, for a seamless loop. */}
               <p className={cn("flex w-max whitespace-nowrap text-xs text-white/85", isActive && !isPaused && "animate-marquee")}>
@@ -547,7 +602,7 @@ export default function ReelCard({
                 <span className="pr-8" aria-hidden="true">{name} · Original audio</span>
               </p>
             </div>
-          </div>
+          </button>
         </motion.div>
 
         {/* Side actions */}
