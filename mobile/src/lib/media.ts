@@ -6,7 +6,7 @@
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { supabase } from "./supabase";
 
-export type MediaFolder = "post-images" | "post-videos" | "avatars" | "chat-images" | "voice-messages";
+export type MediaFolder = "post-images" | "post-videos" | "avatars" | "chat-images" | "voice-messages" | "marketplace" | "page-images";
 
 type Ticket = { uploadUrl: string; headers: Record<string, string>; publicUrl: string };
 

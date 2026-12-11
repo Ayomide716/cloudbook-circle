@@ -5,6 +5,7 @@ import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadError } from "@/components/LoadError";
 import { PersonRow } from "@/components/PersonRow";
+import { IconButton } from "@/components/IconButton";
 import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { useFollow } from "@/lib/follow";
@@ -18,7 +19,14 @@ export default function Pages() {
   const q = usePages(me);
   const follow = useFollow();
   return (
-    <Screen title="Pages" back padded>
+    <Screen
+      title="Pages"
+      back
+      padded
+      actions={
+        <IconButton icon="Plus" label="Create page" onPress={() => router.push({ pathname: "/create/[kind]", params: { kind: "page" } })} />
+      }
+    >
       {q.isLoading ? (
         <View style={{ gap: 16 }}>
           {[0, 1, 2, 3].map((i) => (

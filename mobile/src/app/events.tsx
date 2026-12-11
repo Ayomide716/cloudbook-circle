@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -7,6 +8,7 @@ import { Card } from "@/components/Card";
 import { Chips } from "@/components/Chips";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadError } from "@/components/LoadError";
+import { IconButton } from "@/components/IconButton";
 import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
@@ -58,7 +60,17 @@ export default function Events() {
   };
 
   return (
-    <Screen title="Events" back>
+    <Screen
+      title="Events"
+      back
+      actions={
+        <IconButton
+          icon="Plus"
+          label="Create event"
+          onPress={() => router.push({ pathname: "/create/[kind]", params: { kind: "event" } })}
+        />
+      }
+    >
       <View style={{ marginHorizontal: -space.page + 14, marginBottom: 10 }}>
         <Chips
           value={tab}

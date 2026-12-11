@@ -7,6 +7,7 @@ import { Chips } from "@/components/Chips";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadError } from "@/components/LoadError";
 import { PressableScale } from "@/components/PressableScale";
+import { IconButton } from "@/components/IconButton";
 import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
@@ -24,7 +25,17 @@ export default function Marketplace() {
   const list = (q.data ?? []).filter((l) => cat === "All" || l.category === cat);
   const w = (width - space.page * 2 - 10) / 2;
   return (
-    <Screen title="Marketplace" back>
+    <Screen
+      title="Marketplace"
+      back
+      actions={
+        <IconButton
+          icon="Plus"
+          label="Sell something"
+          onPress={() => router.push({ pathname: "/create/[kind]", params: { kind: "listing" } })}
+        />
+      }
+    >
       <View style={{ marginHorizontal: -space.page + 14, marginBottom: 10 }}>
         <Chips value={cat} onChange={setCat} options={MARKET_CATEGORIES.map((c) => ({ value: c, label: c }))} />
       </View>
