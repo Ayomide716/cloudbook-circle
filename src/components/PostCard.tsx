@@ -634,7 +634,8 @@ const PostCard = ({
              </ActionMenuTrigger>
              <ActionMenuContent align="end" title="Post options">
                {/* One menu for everything else; Save lives on the action row. */}
-               {currentUserId !== post.user_id && (
+               {/* Hiding makes sense in a feed, not on the post's own page. */}
+               {currentUserId !== post.user_id && !inlineComments && (
                  <ActionMenuItem onSelect={() => { hidePost(post.id); setHidden(true); setHideReason(null); }}>
                    <EyeOff className="h-4 w-4 mr-2" />
                    Hide post

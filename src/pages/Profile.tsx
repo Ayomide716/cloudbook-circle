@@ -316,7 +316,8 @@ const Profile = () => {
       const { data: faces } = ids.length ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids) : { data: [] };
       setFriendFaces(faces ?? []);
     }
-    const mutualIds = stats.mutual_ids ?? [];
+    // Never the person themselves (or you) in "Friends with…".
+    const mutualIds = (stats.mutual_ids ?? []).filter((id: string) => id !== userId && id !== currentUserId);
     if (!mutualIds.length) { setMutualFriends([]); return; }
     const { data: profiles } = await supabase.from("profiles").select("id, full_name, avatar_url").in("id", mutualIds.slice(0, 20));
     setMutualFriends(profiles || []);
@@ -842,13 +843,13 @@ const Profile = () => {
             rounded bottom), not a separate box after a gap. */}
         <nav aria-label="Profile sections" className="sticky top-0 md:top-[var(--nav-height)] z-30 sm:mb-5 border-b border-border bg-background/90 backdrop-blur-xl backdrop-saturate-150">
           <div className="flex gap-6 overflow-x-auto scrollbar-hide px-4 sm:px-0">
-            {/* Only sections with something in them (yours keeps Albums, to make one). */}
+            {/* The same tabs on every profile (yours and other people's): Posts, Photos and About
+                always; Videos, Reels and Albums once there are some. You make an album from Photos. */}
             {(["posts", "photos", "videos", "reels", "albums", "about", "qa"] as const).filter((tab) =>
-              tab === "posts" || tab === "about" ||
-              (tab === "photos" && photoPosts.length > 0) ||
+              tab === "posts" || tab === "about" || tab === "photos" ||
               (tab === "videos" && videoPosts.length > 0) ||
               (tab === "reels" && reels.length > 0) ||
-              (tab === "albums" && (albums.length > 0 || isOwnProfile)) ||
+              (tab === "albums" && albums.length > 0) ||
               (tab === "qa" && features.extras)
             ).map((tab) => {
               const count = tab === "photos" ? photoPosts.length : tab === "videos" ? videoPosts.length : tab === "reels" ? reels.length : null;
@@ -858,11 +859,15 @@ const Profile = () => {
                   onClick={() => setActiveTab(tab)}
                   aria-current={activeTab === tab ? "page" : undefined}
                   className={cn(
-                    "h-11 shrink-0 whitespace-nowrap text-[15px] transition-colors",
-                    activeTab === tab ? "font-semibold text-foreground shadow-[inset_0_-2px_0_hsl(var(--foreground))]" : "font-medium text-muted-foreground hover:text-foreground"
+                    "relative h-11 shrink-0 whitespace-nowrap text-[15px] transition-colors",
+                    activeTab === tab ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground"
                   )}>
                   {{ posts: "Posts", photos: "Photos", videos: "Videos", reels: "Reels", albums: "Albums", about: "About", qa: "Q&A" }[tab]}
                   {count !== null && count > 0 && <span className="ml-1 font-normal opacity-60">{count}</span>}
+                  {/* The line under the open tab slides across to the one you tap. */}
+                  {activeTab === tab && (
+                    <motion.span layoutId="profile-tab-underline" className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-foreground" transition={{ type: "spring", stiffness: 500, damping: 40 }} />
+                  )}
                 </button>
               );
             })}
@@ -1001,7 +1006,8 @@ const Profile = () => {
           transition={spring}>
           
             {photoPosts.length === 0 ?
-          <EmptyState className="bento-card" emoji="camera" title="No photos yet" text="Photos from posts will show up here." /> :
+          <EmptyState className="bento-card" emoji="camera" title="No photos yet" text="Photos from posts will show up here."
+            action={isOwnProfile ? <Button variant="secondary" className="rounded-full" onClick={() => setActiveTab("albums")}>Make an album</Button> : undefined} /> :
 
           // Instagram-style grid: square tiles edge to edge; a stack icon marks posts with several photos.
           <div className="grid grid-cols-3 gap-0.5 sm:gap-1 sm:rounded-xl overflow-hidden">
