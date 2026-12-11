@@ -329,28 +329,28 @@ const Index = () => {
                               <SponsoredPost campaign={ad} currentUserId={currentUser.id} />
                             </div>
                           )}
-                          {/* Rows between posts, as on Facebook */}
+                          {/* Rows between posts, spaced out so friends' posts come first and the feed reads calmly. */}
                           {/* Short feeds still get them (above the last post at worst). (empty:hidden: a
                               card that has nothing to show leaves no gap.) */}
-                          {index === Math.min(1, allPosts.length - 1) && (
+                          {index === Math.min(2, allPosts.length - 1) && (
                             <div className="mb-2 empty:hidden sm:mb-4"><ProfileCompletionPrompt userId={currentUser.id} /></div>
                           )}
-                          {index === Math.min(5, allPosts.length - 1) && (
+                          {index === Math.min(8, allPosts.length - 1) && (
                             <div className="mb-2 empty:hidden sm:mb-4">
                               <OnThisDay currentUserId={currentUser.id} name={currentUser.full_name} avatarUrl={currentUser.avatar_url} />
                             </div>
                           )}
-                          {index === 3 && (
+                          {index === 5 && (
                             <div className="mb-2 sm:mb-4">
                               <PeopleYouMayKnow currentUserId={currentUser.id} />
                             </div>
                           )}
-                          {index === 7 && (
+                          {index === 11 && (
                             <div className="mb-2 sm:mb-4">
                               <ReelsRow />
                             </div>
                           )}
-                          {index === 12 && (
+                          {index === 16 && (
                             <div className="mb-2 sm:mb-4">
                               <GroupsRow currentUserId={currentUser.id} />
                             </div>
@@ -373,10 +373,10 @@ const Index = () => {
                   </motion.div>
 
                   {/* A short feed never reaches the rows that sit between posts: show them after it. */}
-                  {!hasNextPage && allPosts.length <= 12 && (
+                  {!hasNextPage && allPosts.length <= 16 && (
                     <div className="mt-2 space-y-2 sm:mt-4 sm:space-y-4">
-                      {allPosts.length <= 3 && <PeopleYouMayKnow currentUserId={currentUser.id} />}
-                      {allPosts.length <= 7 && <ReelsRow />}
+                      {allPosts.length <= 5 && <PeopleYouMayKnow currentUserId={currentUser.id} />}
+                      {allPosts.length <= 11 && <ReelsRow />}
                       <GroupsRow currentUserId={currentUser.id} />
                     </div>
                   )}
