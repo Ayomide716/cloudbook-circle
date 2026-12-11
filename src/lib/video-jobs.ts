@@ -78,6 +78,8 @@ function run(j: Internal): Promise<string> {
     update(j, { phase: "preparing", progress: 0, error: undefined });
     const file = await shrinkVideo(j.file, (f) => update(j, { progress: Math.round(f * 100) }), signal, j.options.trim);
     if (signal.aborted) throw new Error("cancelled");
+    // The phone couldn't cut the video: never post the whole thing in place of the part picked.
+    if (j.options.trim && file === j.file) throw new Error("This phone couldn't trim the video. Trim it in your gallery, then try again.");
     if (file.size > 100 * 1024 * 1024) throw new Error("This video is over 100 MB even after shrinking. Try a shorter one.");
     update(j, { phase: "uploading", progress: 0 });
     const ext = file.name.split(".").pop() || "mp4";

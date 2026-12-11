@@ -32,6 +32,19 @@ describe("video jobs", () => {
     window.removeEventListener(jobs.POSTED_EVENT, posted);
   });
 
+  it("a trim the phone couldn't apply fails instead of posting the whole video", async () => {
+    upload.mockResolvedValue("https://media.example/v.mp4");
+    // The mocked shrinkVideo hands back the original file, as a phone that can't re-encode does.
+    const ref = jobs.startVideoJob(file(), "post-videos", "u1", { trim: { start: 5, end: 20 } });
+    const save = vi.fn().mockResolvedValue(undefined);
+    jobs.postWhenReady(ref, "reel", save);
+    await flush(); await flush();
+    expect(save).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+    const id = ref.slice("videojob:".length);
+    jobs.dismissPosting(id);
+  });
+
   it("a failed upload can be tried again", async () => {
     upload.mockRejectedValueOnce(new Error("Network error while uploading.")).mockResolvedValueOnce("https://media.example/v.mp4");
     const ref = jobs.startVideoJob(file(), "post-videos", "u1");
