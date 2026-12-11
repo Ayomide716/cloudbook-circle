@@ -37,13 +37,20 @@ const VoiceMessageRecorder = ({ onVoiceMessageSent, onRecorded, disabled, onActi
   const [paused, setPaused] = useState(false);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [hint, setHint] = useState(false);
+  // Loudness, newest last, for the live waveform while recording (as on WhatsApp).
+  const [levels, setLevels] = useState<number[]>([]);
+  // A moment of the bin after a slide to cancel, so it's clear the note was thrown away.
+  const [binned, setBinned] = useState(false);
   const active = phase === "holding" || phase === "locked";
-  useEffect(() => { notifyActive(active); }, [active, notifyActive]);
+  // The composer gives the row to the recorder while recording, and for the bin's moment after.
+  useEffect(() => { notifyActive(active || binned); }, [active, binned, notifyActive]);
+
 
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const stream = useRef<MediaStream | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const meter = useRef<{ ctx: AudioContext; analyser: AnalyserNode; tick: ReturnType<typeof setInterval> } | null>(null);
   const start = useRef<{ x: number; y: number; at: number } | null>(null);
   // What to do once the recorder has stopped: send it, or throw it away.
   const onStop = useRef<"send" | "discard">("discard");
@@ -54,6 +61,12 @@ const VoiceMessageRecorder = ({ onVoiceMessageSent, onRecorded, disabled, onActi
   const cleanup = () => {
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
+    if (meter.current) {
+      clearInterval(meter.current.tick);
+      void meter.current.ctx.close().catch(() => {});
+      meter.current = null;
+    }
+    setLevels([]);
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
     recorder.current = null;
@@ -94,6 +107,26 @@ const VoiceMessageRecorder = ({ onVoiceMessageSent, onRecorded, disabled, onActi
         else setPhase("idle");
       };
       rec.start(250);
+      // The live waveform: how loud the last tenth of a second was, ten times a second.
+      try {
+        const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AC) {
+          const ctx = new AC();
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 512;
+          ctx.createMediaStreamSource(media).connect(analyser);
+          const buf = new Uint8Array(analyser.fftSize);
+          const tick = setInterval(() => {
+            if (recorder.current?.state === "paused") return;
+            analyser.getByteTimeDomainData(buf);
+            let sum = 0;
+            for (const v of buf) sum += (v - 128) * (v - 128);
+            const level = Math.min(1, Math.sqrt(sum / buf.length) / 40);
+            setLevels((l) => [...l.slice(-47), level]);
+          }, 100);
+          meter.current = { ctx, analyser, tick };
+        }
+      } catch { /* no live waveform on this phone */ }
       setSeconds(0);
       setPaused(false);
       timer.current = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -112,7 +145,12 @@ const VoiceMessageRecorder = ({ onVoiceMessageSent, onRecorded, disabled, onActi
     const rec = recorder.current;
     if (rec && rec.state !== "inactive") rec.stop();
     else { cleanup(); setPhase("idle"); }
-    if (how === "discard") { haptic(10); setPhase("idle"); }
+    if (how === "discard") {
+      haptic(10);
+      setPhase("idle");
+      setBinned(true);
+      window.setTimeout(() => setBinned(false), 700);
+    }
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -165,29 +203,47 @@ const VoiceMessageRecorder = ({ onVoiceMessageSent, onRecorded, disabled, onActi
   };
 
   const cancelProgress = Math.min(1, -drag.x / CANCEL_AT);
+  const lockProgress = Math.min(1, -drag.y / LOCK_AT);
+  // The live waveform: newest on the right, quiet moments as short dashes.
+  const wave = (
+    <span className="flex h-7 min-w-0 flex-1 items-center justify-end gap-[2px] overflow-hidden" aria-hidden="true">
+      {levels.map((l, i) => (
+        <span key={i} className="w-[3px] shrink-0 rounded-full bg-foreground/60" style={{ height: `${Math.max(3, Math.round(l * 28))}px` }} />
+      ))}
+    </span>
+  );
   return (
     <>
+      {binned && !active && (
+        <div key="bin" className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-3xl bg-chat-surface px-4 shadow-sm" role="status">
+          <Trash2 className="h-[22px] w-[22px] text-destructive animate-in zoom-in-50 spin-in-12 duration-300" />
+          <span className="text-sm text-muted-foreground animate-in fade-in-0">Voice message deleted</span>
+        </div>
+      )}
       {active && (
-        <div key="row" className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-3xl bg-chat-surface px-3 shadow-sm" aria-live="polite">
+        <div key="row" className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-3xl bg-chat-surface px-3 shadow-sm animate-in fade-in-0 slide-in-from-right-4 duration-200" aria-live="polite">
           {phase === "locked" ? (
             <button type="button" onClick={() => finish("discard")} aria-label="Delete recording"
-              className="-ml-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent">
+              className="press -ml-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent">
               <Trash2 className="h-[22px] w-[22px]" />
             </button>
-          ) : null}
-          <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full bg-destructive", !paused && "animate-pulse")} aria-hidden="true" />
+          ) : (
+            <Mic className={cn("h-5 w-5 shrink-0 text-destructive", !paused && "animate-pulse")} aria-hidden="true" />
+          )}
           <span className="shrink-0 text-[15px] tabular-nums">{formatDuration(seconds)}</span>
           {phase === "holding" ? (
             <span className="flex flex-1 items-center justify-center gap-1 overflow-hidden text-sm text-muted-foreground"
               style={{ transform: `translateX(${drag.x * 0.6}px)`, opacity: 1 - cancelProgress * 0.8 }}>
               <ChevronLeft className="h-4 w-4 animate-pulse" /> Slide to cancel
             </span>
+          ) : levels.length ? (
+            wave
           ) : (
             <span className="flex-1 text-sm text-muted-foreground">{paused ? "Paused" : "Recording…"}</span>
           )}
           {phase === "locked" && (
             <button type="button" onClick={togglePause} aria-label={paused ? "Carry on recording" : "Pause recording"}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-destructive hover:bg-accent">
+              className="press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-destructive hover:bg-accent">
               {paused ? <Mic className="h-[22px] w-[22px]" /> : <Pause className="h-[22px] w-[22px]" />}
             </button>
           )}
@@ -196,10 +252,10 @@ const VoiceMessageRecorder = ({ onVoiceMessageSent, onRecorded, disabled, onActi
       <div key="mic" className="relative shrink-0">
         {/* Slide up to lock: shown above the mic while holding. */}
         {phase === "holding" && (
-          <div aria-hidden="true" className="absolute bottom-full left-1/2 mb-3 flex -translate-x-1/2 flex-col items-center gap-1 rounded-full bg-chat-surface px-2 py-3 text-muted-foreground shadow-md animate-in fade-in-0 slide-in-from-bottom-2"
+          <div aria-hidden="true" className="absolute bottom-full left-1/2 mb-5 flex -translate-x-1/2 flex-col items-center gap-1 rounded-full border border-border/60 bg-chat-surface px-2.5 py-3 shadow-lg animate-in fade-in-0 slide-in-from-bottom-3 duration-300"
             style={{ transform: `translate(-50%, ${Math.max(drag.y, -LOCK_AT) * 0.5}px)` }}>
-            <Lock className="h-5 w-5" />
-            <ChevronUp className="h-4 w-4 animate-bounce" />
+            <Lock className={cn("h-5 w-5 transition-colors", lockProgress > 0.6 ? "text-primary" : "text-muted-foreground")} style={{ transform: `translateY(${lockProgress * 2}px)` }} />
+            <ChevronUp className="h-4 w-4 text-muted-foreground animate-bounce" style={{ opacity: 1 - lockProgress }} />
           </div>
         )}
         {hint && (
@@ -220,11 +276,13 @@ const VoiceMessageRecorder = ({ onVoiceMessageSent, onRecorded, disabled, onActi
           onContextMenu={(e) => e.preventDefault()}
           // Keyboard: Enter / Space start a hands-free recording.
           onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && phase === "idle") { e.preventDefault(); start.current = { x: 0, y: 0, at: Date.now() }; setPhase("locked"); void begin(); } }}
-          style={phase === "holding" ? { transform: `translate(${drag.x}px, ${drag.y}px) scale(1.45)` } : undefined}
+          // Held: the mic grows into a big clay circle under your finger and follows it, as on WhatsApp.
+          style={phase === "holding" ? { transform: `translate(${drag.x}px, ${drag.y}px) scale(1.6)` } : undefined}
           className={cn(
             buttonClassName ?? "h-10 w-10 rounded-full text-muted-foreground hover:bg-primary/10 hover:text-primary",
-            "flex touch-none select-none items-center justify-center transition-transform duration-150 [-webkit-touch-callout:none]",
-            phase === "holding" && "duration-0 shadow-lg",
+            "flex touch-none select-none items-center justify-center transition-[transform,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] [-webkit-touch-callout:none]",
+            phase === "holding" && "!bg-primary !text-primary-foreground shadow-[0_8px_24px_-6px_hsl(var(--primary)/0.6)] duration-0",
+            phase === "locked" && "!bg-primary !text-primary-foreground",
           )}
         >
           {phase === "sending" ? <Loader2 className="animate-spin" /> : phase === "locked" ? <Send className="translate-x-px" /> : <Mic />}
