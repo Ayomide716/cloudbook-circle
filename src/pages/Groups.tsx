@@ -404,7 +404,7 @@ const Groups = () => {
           <button type="button" onClick={startCreate} className="font-medium text-foreground underline underline-offset-2">Start one</button>
         </p>
       ) : (
-        <div className="feed-row-track">
+        <div className="feed-row-track scrollbar-hide">
           {discoverList.slice(0, 12).map((g) => (
             <div key={g.id} className="feed-tile w-[160px] flex-shrink-0 snap-start">
               <button type="button" onClick={() => navigate(`/groups/${g.id}`)} className="block w-full" aria-label={g.name}>
