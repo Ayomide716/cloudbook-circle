@@ -797,3 +797,23 @@ html[data-immersive] .app-dock {
 .settings-stagger > *:nth-child(8) { animation-delay: 225ms; }
 .settings-stagger > *:nth-child(n+9) { animation-delay: 250ms; }
 @media (prefers-reduced-motion: reduce) { .settings-stagger > * { animation: none; } }
+
+/* Rows that scroll sideways fade at the edge, so you can tell there's more. */
+.chip-row {
+  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+}
+@media (min-width: 640px) { .chip-row { mask-image: none; } }
+
+/* A page's cards settle in one after another as it opens. */
+@keyframes page-rise {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.page-stagger > * { animation: page-rise 440ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.page-stagger > *:nth-child(2) { animation-delay: 45ms; }
+.page-stagger > *:nth-child(3) { animation-delay: 90ms; }
+.page-stagger > *:nth-child(4) { animation-delay: 130ms; }
+.page-stagger > *:nth-child(5) { animation-delay: 165ms; }
+.page-stagger > *:nth-child(6) { animation-delay: 195ms; }
+.page-stagger > *:nth-child(n+7) { animation-delay: 220ms; }
+@media (prefers-reduced-motion: reduce) { .page-stagger > * { animation: none; } }
