@@ -1,9 +1,17 @@
 import { BlurView } from "expo-blur";
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, StyleSheet, useWindowDimensions, View, type ListViewToken } from "react-native";
 import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { CommentsSheet } from "@/components/post/CommentsSheet";
 import { PressableScale } from "@/components/PressableScale";
+import { ReelItem } from "@/components/reels/ReelItem";
+import { useBottomSpace } from "@/components/TabBarContext";
+import { useToast } from "@/components/Toast";
+import { friendlyError } from "@/lib/errors";
+import { setReelLike, useReels, useUpdateReel, type Reel } from "@/lib/reels";
+import { useUserId } from "@/lib/session";
 import { Text } from "@/components/Text";
 import { haptic } from "@/lib/haptics";
 import { useSystemBars } from "@/lib/system-bars";
@@ -13,23 +21,104 @@ import { fonts, spring } from "@/theme/tokens";
 type Feed = "foryou" | "friends";
 
 /**
- * Reels draws under the status bar on black and hides it, so the video owns the whole screen.
- * The videos themselves come in stage 4; the frosted For you / Friends pill is here already.
+ * Reels: full-screen videos you swipe through one at a time, drawn under the hidden status bar
+ * on black. Only the reel on screen plays; the ones either side load so the next starts at once.
  */
 export default function Reels() {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const bottom = useBottomSpace();
+  const me = useUserId();
+  const toast = useToast();
+  const update = useUpdateReel();
   const [feed, setFeed] = useState<Feed>("foryou");
+  const [index, setIndex] = useState(0);
+  const [focused, setFocused] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const [commentsFor, setCommentsFor] = useState<Reel | null>(null);
   useSystemBars({ icons: "light", hideStatusBar: true });
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, [])
+  );
+  const q = useReels(me, feed);
+  const reels = useMemo(() => q.data?.pages.flat() ?? [], [q.data]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: withSpring(feed === "foryou" ? 0 : 84, spring.snappy) }] }), [feed]);
+
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    const first = viewableItems.find((v) => v.isViewable);
+    if (first?.index != null) setIndex(first.index);
+  }).current;
+
+  const like = useCallback(
+    (reel: Reel, on: boolean) => {
+      if (!me) return;
+      update(reel.id, (r) => ({ ...r, liked: on, likes: Math.max(0, r.likes + (on ? 1 : -1)) }));
+      setReelLike(me, reel.id, on).catch((e) => {
+        update(reel.id, (r) => ({ ...r, liked: !on, likes: Math.max(0, r.likes + (on ? -1 : 1)) }));
+        toast.show(friendlyError(e), "error");
+      });
+    },
+    [me, update, toast]
+  );
+  const toggleMute = useCallback(() => {
+    haptic.tick();
+    setMuted((m) => !m);
+  }, []);
+
   return (
     <View style={styles.root}>
-      <View style={styles.center}>
-        <Icon name="Film" size={30} color="rgba(255,255,255,0.55)" />
-        <Text variant="second" color="rgba(255,255,255,0.6)" style={{ marginTop: 10 }}>
-          Reels play here from stage 4
-        </Text>
-      </View>
-      <View style={[styles.switchWrap, { top: insets.top + 10 }]}>
+      {q.isLoading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color="rgba(255,255,255,0.7)" />
+        </View>
+      ) : reels.length === 0 ? (
+        <View style={styles.center}>
+          <Icon name="Film" size={30} color="rgba(255,255,255,0.55)" />
+          <Text variant="second" color="rgba(255,255,255,0.7)" style={{ marginTop: 10, textAlign: "center", paddingHorizontal: 40 }}>
+            {q.isError
+              ? "Couldn't load reels. Check your connection."
+              : feed === "friends"
+                ? "Your friends haven't posted reels yet."
+                : "No reels yet."}
+          </Text>
+        </View>
+      ) : (
+        <FlatList
+          key={feed}
+          data={reels}
+          keyExtractor={(r) => r.id}
+          pagingEnabled
+          snapToInterval={height}
+          decelerationRate="fast"
+          showsVerticalScrollIndicator={false}
+          getItemLayout={(_, i) => ({ length: height, offset: height * i, index: i })}
+          windowSize={3}
+          initialNumToRender={2}
+          maxToRenderPerBatch={2}
+          removeClippedSubviews
+          onViewableItemsChanged={onViewable}
+          viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+          onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && q.fetchNextPage()}
+          onEndReachedThreshold={2}
+          renderItem={({ item, index: i }) => (
+            <ReelItem
+              reel={item}
+              height={height}
+              active={focused && i === index}
+              near={Math.abs(i - index) <= 1}
+              muted={muted}
+              bottom={bottom}
+              onToggleMute={toggleMute}
+              onLike={like}
+              onComments={setCommentsFor}
+            />
+          )}
+        />
+      )}
+      <View style={[styles.switchWrap, { top: insets.top + 10 }]} pointerEvents="box-none">
         <View style={styles.switch}>
           <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(20,18,15,0.35)" }]} />
@@ -44,6 +133,7 @@ export default function Reels() {
               onPress={() => {
                 if (feed === f) return;
                 haptic.tick();
+                setIndex(0);
                 setFeed(f);
               }}
             >
@@ -57,6 +147,14 @@ export default function Reels() {
           ))}
         </View>
       </View>
+      {me && (
+        <CommentsSheet
+          reelId={commentsFor?.id ?? null}
+          userId={me}
+          onClose={() => setCommentsFor(null)}
+          onAdded={() => commentsFor && update(commentsFor.id, (r) => ({ ...r, comments: r.comments + 1 }))}
+        />
+      )}
     </View>
   );
 }

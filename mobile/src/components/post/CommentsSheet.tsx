@@ -29,8 +29,18 @@ type Comment = {
   profiles: { full_name: string | null; avatar_url: string | null } | null;
 };
 
-/** A post's comments in a sheet, with a field at the bottom to add yours. */
-export function CommentsSheet({ post, userId, onClose }: { post: Post | null; userId: string; onClose: () => void }) {
+type Props = {
+  /** A post's comments… */
+  post?: Post | null;
+  /** …or a reel's (reel_comments). */
+  reelId?: string | null;
+  userId: string;
+  onClose: () => void;
+  onAdded?: () => void;
+};
+
+/** A post's or a reel's comments in a sheet, with a field at the bottom to add yours. */
+export function CommentsSheet({ post = null, reelId = null, userId, onClose, onAdded }: Props) {
   const { colors } = useTheme();
   const toast = useToast();
   const qc = useQueryClient();
@@ -38,16 +48,17 @@ export function CommentsSheet({ post, userId, onClose }: { post: Post | null; us
   const me = useMyProfile().data;
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const key = ["comments", post?.id];
+  const targetId = reelId ?? post?.id ?? null;
+  const key = [reelId ? "reel-comments" : "comments", targetId];
   const { data, isLoading } = useQuery({
     queryKey: key,
-    enabled: !!post,
+    enabled: !!targetId,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("comments")
-        .select("id, content, created_at, user_id, profiles:user_id (full_name, avatar_url)")
-        .eq("post_id", post!.id)
-        .order("created_at", { ascending: true });
+      const select = "id, content, created_at, user_id, profiles:user_id (full_name, avatar_url)";
+      const q = reelId
+        ? supabase.from("reel_comments").select(select).eq("reel_id", reelId)
+        : supabase.from("comments").select(select).eq("post_id", post!.id);
+      const { data, error } = await q.order("created_at", { ascending: true });
       if (error) throw error;
       return data as unknown as Comment[];
     },
@@ -55,7 +66,7 @@ export function CommentsSheet({ post, userId, onClose }: { post: Post | null; us
 
   const send = async () => {
     const body = text.trim();
-    if (!body || !post || sending) return;
+    if (!body || !targetId || sending) return;
     setSending(true);
     haptic.light();
     const temp: Comment = {
@@ -67,7 +78,9 @@ export function CommentsSheet({ post, userId, onClose }: { post: Post | null; us
     };
     qc.setQueryData<Comment[]>(key, (c) => [...(c ?? []), temp]);
     setText("");
-    const { error } = await supabase.from("comments").insert({ post_id: post.id, user_id: userId, content: body });
+    const { error } = reelId
+      ? await supabase.from("reel_comments").insert({ reel_id: reelId, user_id: userId, content: body })
+      : await supabase.from("comments").insert({ post_id: post!.id, user_id: userId, content: body });
     setSending(false);
     if (error) {
       qc.setQueryData<Comment[]>(key, (c) => (c ?? []).filter((x) => x.id !== temp.id));
@@ -75,12 +88,13 @@ export function CommentsSheet({ post, userId, onClose }: { post: Post | null; us
       return toast.show(friendlyError(error), "error");
     }
     playSound("send");
-    update(post.id, (p) => ({ ...p, comments: p.comments + 1 }));
+    if (post) update(post.id, (p) => ({ ...p, comments: p.comments + 1 }));
+    onAdded?.();
     qc.invalidateQueries({ queryKey: key });
   };
 
   return (
-    <Sheet open={!!post} onClose={onClose} height={0.78}>
+    <Sheet open={!!targetId} onClose={onClose} height={0.78}>
       <View style={[styles.title, { borderColor: colors.border }]}>
         <Text variant="sectionTitle">Comments</Text>
       </View>

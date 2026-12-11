@@ -80,6 +80,13 @@
           "cameraPermission": "Ember uses the camera for video calls.",
           "microphonePermission": "Ember uses the microphone for calls."
         }
+      ],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": false,
+          "supportsPictureInPicture": false
+        }
       ]
     ],
     "experiments": {
