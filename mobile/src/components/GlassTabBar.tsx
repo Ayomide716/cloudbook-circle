@@ -1,8 +1,9 @@
 import { BlurView } from "expo-blur";
-import { useRef, useState, type ComponentRef, type RefObject } from "react";
+import { useEffect, useState, type ComponentRef, type RefObject } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
+  cancelAnimation,
   interpolate,
   useAnimatedStyle,
   useDerivedValue,
@@ -11,6 +12,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { haptic } from "@/lib/haptics";
 import { emitTabReselect } from "@/lib/tab-events";
 import { Icon, type SolarName } from "@/icons/Icon";
@@ -51,11 +53,13 @@ const landing = (at: number) => {
 
 /**
  * The tab bar: a frosted glass pill floating 12 px above the gesture bar, with a softer pill
- * that slides to the open tab (spring.snappy). Drag along the bar to move the highlight, with
+ * that glides to the open tab. Drag along the bar to move the highlight, with
  * a tick at each tab passed; tapping the open tab scrolls its page to the top. Scrolling down
  * slims it (labels tuck away). Over Reels it turns dark glass.
  */
 const ROW_PAD = 6;
+// A soft, settled glide: no wobble, and slow enough to see it travel.
+const GLIDE = { stiffness: 260, damping: 30, mass: 1 };
 
 export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, me }: Props) {
   const theme = useTheme();
@@ -72,34 +76,48 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
   // tab is an equal fifth of it, so the highlight is worked out from the same animated width the
   // bar uses, and stays centred on its tab while the bar slims or the screen changes size.
   const inner = useDerivedValue(() => interpolate(slim.value, [0, 1], [fullW, slimW]) - 2 - ROW_PAD * 2, [fullW, slimW]);
+  // Where the highlight is, in columns (0 to 4). It lives on the UI thread: a tap starts the glide
+  // at once, before the new screen renders, and a drag moves it with the finger frame by frame.
+  const x = useSharedValue(activeCol);
   const dragging = useSharedValue(0);
-  const dragAt = useSharedValue(activeCol);
-  const pos = useDerivedValue(() => (dragging.value ? dragAt.value : withSpring(activeCol, spring.snappy)), [activeCol]);
-  const lastOver = useRef(activeCol);
+  const startX = useSharedValue(0);
+  const over = useSharedValue(activeCol);
 
-  const columnAt = (x: number) => Math.min(4, Math.max(0, (x - ROW_PAD) / (inner.value / 5) - 0.5));
+  // The tab can also change from elsewhere (a link, the back button): glide there too.
+  useEffect(() => {
+    if (!dragging.value) x.value = withSpring(activeCol, GLIDE);
+    over.value = activeCol;
+  }, [activeCol, dragging, x, over]);
+
+  const switchTo = (col: number) => {
+    const target = COLUMNS[col] as TabName;
+    if (target !== active) onSwitch(target);
+  };
+
   const pan = usePanGesture({
-    runOnJS: true,
     activeOffsetX: [-8, 8],
     failOffsetY: [-14, 14],
-    onActivate: (e) => {
-      dragAt.value = columnAt(e.x);
+    onActivate: () => {
+      cancelAnimation(x);
+      startX.value = x.value;
       dragging.value = 1;
-      lastOver.current = activeCol;
     },
     onUpdate: (e) => {
-      const at = columnAt(e.x);
-      dragAt.value = at;
-      const over = landing(at);
-      if (over !== lastOver.current) {
-        lastOver.current = over;
-        haptic.tick();
+      const cell = inner.value / 5;
+      x.value = Math.min(4, Math.max(0, startX.value + e.translationX / cell));
+      const land = landing(x.value);
+      if (land !== over.value) {
+        over.value = land;
+        scheduleOnRN(haptic.tick);
       }
     },
     onDeactivate: (e) => {
-      const target = COLUMNS[landing(columnAt(e.x))] as TabName;
+      const cell = inner.value / 5;
+      // A flick carries it a little further, as a thrown thing would.
+      const land = landing(Math.min(4, Math.max(0, x.value + (e.velocityX / cell) * 0.12)));
       dragging.value = 0;
-      if (target !== active) onSwitch(target);
+      x.value = withSpring(land, { ...GLIDE, velocity: e.velocityX / cell });
+      scheduleOnRN(switchTo, land);
     },
   });
 
@@ -110,7 +128,7 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
   const pill = useAnimatedStyle(() => {
     const cell = inner.value / 5;
     // Clamped, so a spring's overshoot never carries it past the first or last tab.
-    const at = Math.min(4, Math.max(0, pos.value));
+    const at = Math.min(4, Math.max(0, x.value));
     return {
       width: cell,
       transform: [{ translateX: ROW_PAD + at * cell }, { scale: withSpring(dragging.value ? 1.06 : 1, spring.snappy) }],
@@ -128,8 +146,11 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
 
   const press = (tab: TabName) => {
     haptic.tick();
-    if (tab === active) emitTabReselect(tab);
-    else onSwitch(tab);
+    if (tab === active) return emitTabReselect(tab);
+    const col = COLUMNS.indexOf(tab);
+    over.value = col;
+    x.value = withSpring(col, GLIDE);
+    onSwitch(tab);
   };
 
   return (
