@@ -26,6 +26,7 @@ import { m as motion } from "framer-motion";
 import { POSTED_EVENT, postWhenReady } from "@/lib/video-jobs";
 import { deleteWithUndo } from "@/lib/undo-delete";
 import { useDarkStatusBar } from "@/lib/status-bar";
+import BackButton from "@/components/ui/back-button";
 
 /** Remembered after a first reel, so the composer can skip its intro screen. */
 const postedKey = (userId: string) => `ember:reel-posted:${userId}`;
@@ -425,9 +426,7 @@ export default function Reels() {
       {/* Desktop top bar for Reels (no floating dock on this page) */}
       <div className="hidden md:flex items-center justify-between px-6 py-3 bg-black/80 backdrop-blur-md border-b border-white/10 z-30">
         <div className="flex items-center gap-3">
-          <button aria-label="Back" onClick={() => navigate("/")} className="text-white/70 hover:text-white transition-colors">
-            <ArrowLeft className="h-5 w-5" />
-          </button>
+          <BackButton onClick={() => navigate("/")} tone="glass" />
           <h1 className="text-white font-display font-medium text-xl">Reels</h1>
         </div>
         {tabSwitch("desktop")}

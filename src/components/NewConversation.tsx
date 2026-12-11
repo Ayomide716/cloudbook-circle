@@ -129,7 +129,8 @@ const NewConversation = ({ currentUserId, onSelectUser, onNewGroup, onMessageYou
             </button>
           )}
           <Input
-            placeholder="Search friends..."
+            data-autofocus
+            placeholder="Search friends"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />

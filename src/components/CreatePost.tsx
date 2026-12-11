@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import VideoUpload from "./VideoUpload";
 import VideoJobStatus from "./VideoJobStatus";
-import { POSTED_EVENT, cancelVideoJob, isVideoJobRef, postWhenReady, useVideoJob } from "@/lib/video-jobs";
+import { POSTED_EVENT, cancelVideoJob, isVideoJobRef, postWhenReady, startVideoJob, useVideoJob } from "@/lib/video-jobs";
 import PollCreator from "./PollCreator";
 import MultiImageUpload from "./MultiImageUpload";
 import { uploadPhoto } from "@/lib/upload-photo";
@@ -48,6 +48,12 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   // The picked photos, to edit (crop, filters…) after they're attached.
   const originals = useRef<Record<string, File>>({});
+  // The feed's photo and video buttons open the phone's picker straight away, then the composer
+  // with what you picked already in it (as Instagram and Facebook do), with no extra step.
+  const photoPick = useRef<HTMLInputElement>(null);
+  const videoPick = useRef<HTMLInputElement>(null);
+  // Photos still uploading: shown at once from the phone, dimmed until they're up.
+  const [uploadingPhotos, setUploadingPhotos] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState<string | null>(null);
   const applyEdit = async (oldUrl: string, edited: File) => {
@@ -161,6 +167,40 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
     setShowDialog(true);
   };
 
+  const pickedPhotos = async (picked: File[]) => {
+    const files = picked.filter((f) => f.type.startsWith("image/")).slice(0, 10 - imageUrls.length);
+    if (files.length === 0) return;
+    if (files.some((f) => f.size > 25 * 1024 * 1024)) {
+      toast({ title: "Each photo must be under 25MB", variant: "destructive" });
+      return;
+    }
+    removeVideo();
+    setShowDialog(true);
+    const previews = files.map((f) => URL.createObjectURL(f));
+    setUploadingPhotos(previews);
+    try {
+      const urls = await Promise.all(files.map(async (f) => {
+        const url = await uploadPhoto("post-images", currentUser.id, f);
+        originals.current[url] = f;
+        return url;
+      }));
+      setImageUrls((prev) => [...prev, ...urls].slice(0, 10));
+    } catch (error) {
+      toast({ title: "Upload failed", description: friendlyError(error), variant: "destructive" });
+    } finally {
+      previews.forEach((u) => URL.revokeObjectURL(u));
+      setUploadingPhotos([]);
+    }
+  };
+  const pickedVideo = (file: File | undefined) => {
+    if (!file?.type.startsWith("video/")) return;
+    setImageUrls([]);
+    if (isVideoJobRef(videoUrl)) cancelVideoJob(videoUrl);
+    // Made smaller and uploaded in the background while you write.
+    setVideoUrl(startVideoJob(file, "post-videos", currentUser.id));
+    setShowDialog(true);
+  };
+
   // Coloured backgrounds are for short text on its own (no photo, video or poll).
   const canUseBackground = imageUrls.length === 0 && !videoUrl && !pollData && content.length <= BACKGROUND_MAX_LENGTH;
   const bgCss = canUseBackground ? backgroundCss(background) : null;
@@ -172,7 +212,7 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
     e.preventDefault();
     if (submittingRef.current) return;
     
-     if (!content.trim() && !pollData) {
+     if (!content.trim() && !pollData && imageUrls.length === 0 && !videoUrl) {
       toast({
         title: "Content required",
         description: "Please write something to post",
@@ -323,7 +363,7 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
             variant="ghost"
             size="icon"
             className="h-10 w-10 flex-shrink-0 rounded-full text-foreground [&_svg]:size-6"
-            onClick={() => setShowDialog(true)}
+            onClick={() => photoPick.current?.click()}
             aria-label="Add photos"
           >
             <ImageIcon />
@@ -332,11 +372,15 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
             variant="ghost"
             size="icon"
             className="-ml-2 -mr-2 h-10 w-10 flex-shrink-0 rounded-full text-foreground [&_svg]:size-6"
-            onClick={() => setShowDialog(true)}
+            onClick={() => videoPick.current?.click()}
             aria-label="Add a video"
           >
             <VideoIcon />
           </Button>
+          <input ref={photoPick} type="file" accept="image/*" multiple className="hidden" tabIndex={-1} aria-hidden="true"
+            onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; void pickedPhotos(f); }} />
+          <input ref={videoPick} type="file" accept="video/*" className="hidden" tabIndex={-1} aria-hidden="true"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; pickedVideo(f); }} />
         </div>
       </Card>
 
@@ -396,7 +440,7 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
               form="create-post"
               size="sm"
               className="sm:hidden h-9 rounded-full px-4 font-semibold disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
-              disabled={isLoading || (!content.trim() && !pollData)}
+              disabled={isLoading || uploadingPhotos.length > 0 || (!content.trim() && !pollData && imageUrls.length === 0 && !videoUrl)}
             >
               {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Post"}
             </Button>
@@ -562,6 +606,16 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
                 </button>
               </div>
             )}
+            {uploadingPhotos.length > 0 && (
+              <div className={cn("grid gap-2", uploadingPhotos.length + imageUrls.length > 1 ? "grid-cols-3" : "grid-cols-1")} aria-label="Uploading photos" role="status">
+                {uploadingPhotos.map((src) => (
+                  <div key={src} className={cn("relative overflow-hidden rounded-xl bg-muted", uploadingPhotos.length + imageUrls.length > 1 ? "aspect-square" : "")}>
+                    <img src={src} alt="" className={cn("w-full opacity-60", uploadingPhotos.length + imageUrls.length > 1 ? "h-full object-cover" : "max-h-80 object-contain")} />
+                    <span className="absolute inset-0 flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-white drop-shadow" /></span>
+                  </div>
+                ))}
+              </div>
+            )}
             {imageUrls.length === 1 && (
               <div className="relative rounded-xl overflow-hidden bg-muted">
                 <img src={imageUrls[0]} alt="Attached photo" className="w-full max-h-80 object-contain" />
@@ -643,7 +697,7 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
               <Button
                 type="submit"
                 className="h-11 w-full rounded-full text-[15px] font-semibold disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
-                disabled={isLoading || (!content.trim() && !pollData)}
+                disabled={isLoading || uploadingPhotos.length > 0 || (!content.trim() && !pollData && imageUrls.length === 0 && !videoUrl)}
               >
                 {isLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Post

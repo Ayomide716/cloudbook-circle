@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { m as motion } from "framer-motion";
 import type { LucideIcon } from "@/components/icons";
-import { ArrowLeft, Search } from "@/components/icons";
+import { Search } from "@/components/icons";
+import BackButton from "@/components/ui/back-button";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,19 +21,10 @@ interface PageHeaderProps {
 }
 
 /** Back where you came from, or to the menu when the page was opened directly. */
-const BackButton = () => {
+const PageBack = () => {
   const navigate = useNavigate();
   const canGoBack = (window.history.state?.idx ?? 0) > 0;
-  return (
-    <button
-      type="button"
-      onClick={() => (canGoBack ? navigate(-1) : navigate("/menu"))}
-      aria-label="Back"
-      className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-secondary sm:h-10 sm:w-10"
-    >
-      <ArrowLeft className="h-5 w-5" />
-    </button>
-  );
+  return <BackButton onClick={() => (canGoBack ? navigate(-1) : navigate("/menu"))} className="mr-1" />;
 };
 
 /**
@@ -42,19 +34,19 @@ const BackButton = () => {
 export const PageHeader = ({ title, subtitle, actions, children, back, className }: PageHeaderProps) => (
   <section
     className={cn(
-      "px-4 pt-2 pb-3 space-y-3",
+      "px-4 pt-3 pb-3 space-y-3",
       "sm:px-0 sm:pt-0 sm:pb-0 sm:mb-6 sm:space-y-4",
       className
     )}
   >
     <div className={cn("flex gap-2", subtitle ? "items-start" : "items-center")}>
-      {back && <BackButton />}
+      {back && <PageBack />}
       <div className="min-w-0 flex-1">
         <motion.h1
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-          className="font-display text-[26px] font-medium leading-tight tracking-tight truncate"
+          className="font-display text-[28px] font-medium leading-tight tracking-tight truncate"
         >
           {title}
         </motion.h1>

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { STICKER_PREFIX } from "@/lib/stickers";
 import { cn } from "@/lib/utils";
+import BackButton from "@/components/ui/back-button";
 
 /**
  * The pieces of a chat's info page (a person's or a group's), so both read as one design:
@@ -50,9 +51,7 @@ export function InfoShell({ title, onClose, headerRight, children, label }: {
       transition={SPRING}
     >
       <div className="sticky top-0 z-10 flex items-center gap-1 bg-background/85 px-1.5 pb-1 pt-[max(0.375rem,env(safe-area-inset-top))] backdrop-blur-xl">
-        <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full [&_svg]:size-6" aria-label="Back to the chat" onClick={onClose}>
-          <ArrowLeft />
-        </Button>
+        <BackButton onClick={onClose} label="Back to the chat" className="mx-0.5" />
         <motion.p style={{ opacity: titleOpacity, y: titleY }} className="min-w-0 flex-1 truncate text-center font-semibold" aria-hidden="true">
           {title}
         </motion.p>

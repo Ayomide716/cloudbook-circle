@@ -64,7 +64,8 @@
          <div className="space-y-4">
            <div>
              <Input
-               placeholder="Ask a question..."
+               data-autofocus
+               placeholder="Ask a question"
                value={question}
                onChange={(e) => setQuestion(e.target.value)}
                className="text-lg"

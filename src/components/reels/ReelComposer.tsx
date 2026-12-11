@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { REEL_MAX_SECONDS, type TrimRange } from "@/lib/video-compress";
 import { cancelVideoJob, startVideoJob } from "@/lib/video-jobs";
 import { REEL_PICK_MAX_SECONDS, formatSeconds, initialTrim, moveEnd, moveStart, shiftTrim } from "@/lib/reel-trim";
+import BackButton from "@/components/ui/back-button";
 
 type Step = "pick" | "edit" | "details";
 type Tool = "trim" | "cover";
@@ -277,7 +278,7 @@ const ReelComposer = ({ userId, onClose, onPost, skipIntro = false }: ReelCompos
         {step === "pick" ? (
           <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full active:bg-white/10"><X className="h-6 w-6" /></button>
         ) : (
-          <button type="button" onClick={step === "edit" ? () => setStep("pick") : backToEdit} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full active:bg-foreground/10"><ChevronLeft className="h-7 w-7" /></button>
+          <BackButton onClick={step === "edit" ? () => setStep("pick") : backToEdit} className="ml-1.5" />
         )}
         <p className="text-[15px] font-semibold">{step === "details" ? "New reel" : step === "edit" ? (tool === "trim" ? "Trim" : "Cover") : ""}</p>
         {step === "edit" ? (

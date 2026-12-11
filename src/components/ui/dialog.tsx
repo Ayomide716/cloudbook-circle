@@ -105,8 +105,23 @@ const DialogContent = React.forwardRef<
     /** Hide the phone drag handle (full-screen composers have their own top bar). */
     hideHandle?: boolean;
   }
->(({ className, children, hideHandle, ...props }, ref) => {
+>(({ className, children, hideHandle, onOpenAutoFocus, ...props }, ref) => {
   const closeRef = React.useRef<HTMLButtonElement>(null);
+  // What gets the focus when a sheet opens. On phones, focusing the first field would throw the
+  // keyboard up over a form you haven't read yet, so (as in the big apps) only a sheet built
+  // around one field, marked data-autofocus (search, rename, a poll's question), or a field that
+  // focused itself, opens with the keyboard. Everything else opens calm, focused on the sheet.
+  const openFocus = React.useCallback((e: Event) => {
+    onOpenAutoFocus?.(e);
+    if (e.defaultPrevented || !window.matchMedia("(max-width: 639px)").matches) return;
+    const sheet = e.currentTarget as HTMLElement | null;
+    if (!sheet) return;
+    e.preventDefault();
+    const active = document.activeElement;
+    if (active && active !== sheet && sheet.contains(active) && active.matches("input, textarea, [contenteditable=true]")) return;
+    const wanted = sheet.querySelector<HTMLElement>("[data-autofocus]");
+    (wanted ?? sheet).focus({ preventScroll: true });
+  }, [onOpenAutoFocus]);
   const attachSwipe = useSwipeToClose(closeRef);
   const setContent = React.useCallback((node: HTMLDivElement | null) => {
     attachSwipe(node);
@@ -119,9 +134,10 @@ const DialogContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={setContent}
         className={cn(
-          "fixed left-0 right-0 bottom-[var(--keyboard-inset,0px)] z-50 grid w-full max-h-[calc(90dvh-var(--keyboard-inset,0px))] overflow-y-auto overscroll-contain gap-4 border bg-background p-4 sm:p-6 shadow-lg duration-200 data-[state=open]:duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] rounded-t-[28px] max-sm:pt-7 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:left-[50%] sm:top-[50%] sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] sm:max-w-lg sm:rounded-2xl sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95 sm:data-[state=closed]:slide-out-to-left-1/2 sm:data-[state=closed]:slide-out-to-top-[48%] sm:data-[state=open]:slide-in-from-left-1/2 sm:data-[state=open]:slide-in-from-top-[48%]",
+          "fixed left-0 right-0 bottom-[var(--keyboard-inset,0px)] z-50 grid outline-none w-full max-h-[calc(90dvh-var(--keyboard-inset,0px))] overflow-y-auto overscroll-contain gap-4 border bg-background p-4 sm:p-6 shadow-lg duration-200 data-[state=open]:duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] rounded-t-[28px] max-sm:pt-7 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:left-[50%] sm:top-[50%] sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] sm:max-w-lg sm:rounded-2xl sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95 sm:data-[state=closed]:slide-out-to-left-1/2 sm:data-[state=closed]:slide-out-to-top-[48%] sm:data-[state=open]:slide-in-from-left-1/2 sm:data-[state=open]:slide-in-from-top-[48%]",
           className,
         )}
+        onOpenAutoFocus={openFocus}
         {...props}
       >
         {!hideHandle && (

@@ -3,9 +3,23 @@ import { Link } from "react-router-dom";
 
 interface PostContentProps {
   content: string;
+  /** The post is only words (no photo, video or poll): they get the room, as a larger serif. */
+  standalone?: boolean;
 }
 
-const PostContent = ({ content }: PostContentProps) => {
+/**
+ * The size of a words-only post: a short thought reads like a pull quote, a longer one steps
+ * down so it stays easy to read, and a long one is plain body text.
+ */
+const standaloneSize = (text: string) => {
+  const n = text.trim().length;
+  const lines = text.split("\n").length;
+  if (n <= 90 && lines <= 3) return "text-[23px] leading-[1.3] tracking-[-0.01em]";
+  if (n <= 220 && lines <= 5) return "text-[19px] leading-[1.42]";
+  return "text-[17px] leading-[1.5]";
+};
+
+const PostContent = ({ content, standalone = false }: PostContentProps) => {
   const textRef = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
@@ -107,10 +121,10 @@ const PostContent = ({ content }: PostContentProps) => {
   };
 
   return (
-    <div className="mt-2.5">
+    <div className={standalone ? "mt-3 mb-1.5" : "mt-2.5"}>
       <p
         ref={textRef}
-        className="font-serif text-[17px] leading-[1.5] whitespace-pre-wrap break-words"
+        className={`font-serif whitespace-pre-wrap break-words text-pretty ${standalone ? standaloneSize(content) : "text-[17px] leading-[1.5]"}`}
         // Long posts start folded at 6 lines, as on Facebook.
         style={expanded ? undefined : { display: "-webkit-box", WebkitLineClamp: 6, WebkitBoxOrient: "vertical", overflow: "hidden" }}
       >
