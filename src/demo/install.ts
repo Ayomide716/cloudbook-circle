@@ -204,6 +204,18 @@ export function installDemo() {
     if ((globalThis as any).__demoLog) (globalThis as any).__demoLog.push(Math.round(performance.now()) + " " + `${init.method ?? "GET"} ${url.pathname}${url.search}`.slice(0, 200));
     if (input instanceof Request && !init.method) init = { method: input.method, headers: input.headers, body: await input.text().catch(() => undefined) };
     await new Promise((r) => setTimeout(r, 120));
+    if (url.pathname.startsWith("/functions/v1/ai-chat")) {
+      // A canned answer, streamed word by word like the real one.
+      const words = "Here are three ideas for Saturday in Lagos:\n\n1. **Morning:** a run along the Lekki-Ikoyi bridge with Lagos Runners.\n2. **Afternoon:** small chops and a book at a cafe in Ikoyi.\n3. **Evening:** live music at Terra Kulture.\n\nWant me to turn one into a post?".split(/(?<= )/);
+      const enc = new TextEncoder();
+      const body = new ReadableStream({
+        async start(c) {
+          for (const w of words) { c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`)); await new Promise((r) => setTimeout(r, 35)); }
+          c.enqueue(enc.encode("data: [DONE]\n\n")); c.close();
+        },
+      });
+      return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    }
     if (url.pathname.startsWith("/rest/v1/")) return rest(url, init);
     if (url.pathname.startsWith("/auth/v1/user")) return respond(user);
     if (url.pathname.startsWith("/auth/v1/token")) return respond({ access_token: jwt, refresh_token: "demo", expires_in: 2592000, expires_at: exp, token_type: "bearer", user });
