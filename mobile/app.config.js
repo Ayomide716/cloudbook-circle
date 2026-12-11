@@ -8,6 +8,22 @@
 // Neither file nor id is committed.
 const fs = require("fs");
 const path = require("path");
+const { withAndroidManifest } = require("expo/config-plugins");
+
+// Picture in picture resizes the screen; these keep Ember from restarting the screen (and the
+// call) when that happens.
+const PIP_CHANGES = ["screenSize", "smallestScreenSize", "screenLayout", "orientation"];
+const withPipConfigChanges = (config) =>
+  withAndroidManifest(config, (c) => {
+    const app = c.modResults.manifest.application?.[0];
+    const main = app?.activity?.find((a) => a.$["android:name"] === ".MainActivity");
+    if (main) {
+      const now = (main.$["android:configChanges"] || "").split("|").filter(Boolean);
+      main.$["android:configChanges"] = [...new Set([...now, ...PIP_CHANGES])].join("|");
+      main.$["android:supportsPictureInPicture"] = "true";
+    }
+    return c;
+  });
 
 module.exports = ({ config }) => {
   const out = { ...config, android: { ...config.android } };
@@ -24,5 +40,5 @@ module.exports = ({ config }) => {
   } else {
     out.updates = { ...config.updates, enabled: false };
   }
-  return out;
+  return withPipConfigChanges(out);
 };

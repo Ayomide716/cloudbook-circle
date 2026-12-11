@@ -18,6 +18,7 @@ import { Avatar } from "@/components/Avatar";
 import { Video } from "@/components/call/Video";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
+import { nativeCalls } from "../../modules/ember-calls";
 import { useCalls, type ActiveCall } from "@/lib/calls/CallProvider";
 import { formatDuration } from "@/lib/calls/ice";
 import { useCallSession } from "@/lib/calls/session";
@@ -57,10 +58,22 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
   const s = useCallSession(call, me, onEnd);
   const insets = useSafeAreaInsets();
   const [controls, setControls] = useState(true);
+  // Leaving Ember during a video call shrinks it into a small floating window, like WhatsApp.
+  const [pip, setPip] = useState(false);
+  useEffect(() => {
+    if (call.isVoiceOnly) return;
+    nativeCalls.autoPip(true, 9, 16);
+    const sub = nativeCalls.onPip(setPip);
+    return () => {
+      sub.remove();
+      nativeCalls.autoPip(false);
+    };
+  }, [call.isVoiceOnly]);
   const remoteVideo = !call.isVoiceOnly && !!s.remote && (s.remoteMedia.video || s.remoteMedia.screen);
   const localVideo = !call.isVoiceOnly && !!s.local && s.camera;
-  const statusText =
-    s.status === "connected"
+  const statusText = s.onHold
+    ? "On hold"
+    : s.status === "connected"
       ? formatDuration(s.seconds)
       : s.status === "reconnecting"
         ? "Reconnecting…"
@@ -68,12 +81,35 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
           ? "Ringing…"
           : "Connecting…";
 
+  // Android's "ongoing call" notification keeps the call alive in the background.
+  const connected = s.status === "connected";
+  useEffect(() => {
+    if (!connected) return;
+    nativeCalls.startOngoing(call.peer.name, !call.isVoiceOnly);
+  }, [connected, call.peer.name, call.isVoiceOnly]);
+  useEffect(() => () => nativeCalls.stopOngoing(), []);
+
   // Controls fade away during a video call and come back with a tap.
   useEffect(() => {
     if (!remoteVideo || !controls) return;
     const t = setTimeout(() => setControls(false), 4000);
     return () => clearTimeout(t);
   }, [remoteVideo, controls]);
+
+  // In the floating window: just the other person (or their photo), nothing to press.
+  if (pip) {
+    return (
+      <View style={styles.root}>
+        {remoteVideo ? (
+          <Video stream={s.remote!} style={StyleSheet.absoluteFill} />
+        ) : (
+          <View style={styles.center}>
+            <Avatar uri={call.peer.avatar} name={call.peer.name} size={64} />
+          </View>
+        )}
+      </View>
+    );
+  }
 
   return (
     <Pressable style={styles.root} onPress={() => remoteVideo && setControls((c) => !c)} accessible={false}>
@@ -131,7 +167,15 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
                   onPress={s.toggleCamera}
                 />
               )}
-              {!call.isVoiceOnly && s.camera && <Control icon="SwitchCamera" label="Switch camera" onPress={s.flip} />}
+              {!call.isVoiceOnly && s.camera && !s.sharing && <Control icon="SwitchCamera" label="Switch camera" onPress={s.flip} />}
+              {!call.isVoiceOnly && (
+                <Control
+                  icon={s.sharing ? "MonitorOff" : "Monitor"}
+                  label={s.sharing ? "Stop sharing your screen" : "Share your screen"}
+                  on={!s.sharing}
+                  onPress={s.toggleScreen}
+                />
+              )}
               <Control icon={s.mic ? "Mic" : "MicOff"} label={s.mic ? "Mute" : "Unmute"} on={s.mic} onPress={s.toggleMic} />
             </View>
             <PressableScale
@@ -150,7 +194,16 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
         </Animated.View>
       )}
 
-      {localVideo && <SelfView stream={s.local!} mirror={s.front} />}
+      {s.sharing && (
+        <View style={[styles.sharing, { top: insets.top + 96 }]} pointerEvents="none">
+          <Icon name="Monitor" size={15} color={INK} />
+          <Text variant="second" color={INK}>
+            You're sharing your screen
+          </Text>
+        </View>
+      )}
+
+      {localVideo && !s.sharing && <SelfView stream={s.local!} mirror={s.front} />}
     </Pressable>
   );
 }
@@ -242,6 +295,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "hsla(40, 20%, 92%, 0.12)",
+  },
+  sharing: {
+    position: "absolute",
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "hsla(40, 20%, 92%, 0.14)",
   },
   hangUp: { width: 68, height: 68, borderRadius: 34, alignItems: "center", justifyContent: "center", backgroundColor: HANG_UP },
   breath: { alignItems: "center", justifyContent: "center" },

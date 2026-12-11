@@ -4,6 +4,7 @@
  * send-push and call-push deliver to it. Without a google-services.json in the build there is
  * no Firebase, and everything here quietly does nothing.
  */
+import { nativeCalls } from "../../modules/ember-calls";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { router, type Href } from "expo-router";
@@ -135,6 +136,22 @@ export function onCallFromPush(fn: CallHandler) {
   };
 }
 
+/** A call answered, declined or tapped on Android's own call notification. */
+function handleNativeCall(action: string, payload: string) {
+  if (action !== "answer" && action !== "decline" && action !== "open") return;
+  let c: CallPush;
+  try {
+    c = JSON.parse(payload) as CallPush;
+  } catch {
+    return;
+  }
+  if (!c?.callerId) return;
+  nativeCalls.cancelIncoming(c.callerId);
+  if (Date.now() - Number(c.sentAt || 0) > RING_FRESH_MS) return;
+  if (callHandler) callHandler(c, action);
+  else pendingCall = { c, action };
+}
+
 function handleResponse(r: Notifications.NotificationResponse) {
   const data = (r.notification.request.content.data ?? {}) as Record<string, string>;
   const trigger = r.notification.request.trigger as { remoteMessage?: unknown } | null;
@@ -160,6 +177,9 @@ export function usePush(signedIn: boolean) {
       saveToken(String(t.data)).catch(() => {});
     });
     const tapSub = Notifications.addNotificationResponseReceivedListener(handleResponse);
+    const callSub = nativeCalls.onAction((a) => handleNativeCall(a.action, a.payload));
+    const waiting = nativeCalls.takePendingAction();
+    if (waiting) handleNativeCall(waiting.action, waiting.payload);
     // The tap that opened a closed app.
     const last = Notifications.getLastNotificationResponse();
     if (last) {
@@ -169,6 +189,7 @@ export function usePush(signedIn: boolean) {
     return () => {
       tokenSub.remove();
       tapSub.remove();
+      callSub.remove();
     };
   }, [signedIn]);
 }

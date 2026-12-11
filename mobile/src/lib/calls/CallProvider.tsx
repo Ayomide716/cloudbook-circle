@@ -4,7 +4,10 @@
  */
 import { router } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { nativeCalls } from "../../../modules/ember-calls";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { IncomingCall } from "@/components/call/IncomingCall";
+import { useConfirm } from "@/components/Confirm";
 import { useToast } from "@/components/Toast";
 import { onCallFromPush } from "@/lib/push";
 import { supabase } from "@/lib/supabase";
@@ -40,6 +43,29 @@ export function CallProvider({ children }: { children: ReactNode }) {
   state.current = { incoming, active };
 
   const openCallScreen = () => setTimeout(() => router.push("/call"), 0);
+
+  // Android 14 asks once whether an app may ring over the lock screen; ask, kindly, if it's off.
+  const confirm = useConfirm();
+  useEffect(() => {
+    if (!me || nativeCalls.canRingFullScreen()) return;
+    AsyncStorage.getItem("ember.asked-full-screen").then(async (asked) => {
+      if (asked) return;
+      await AsyncStorage.setItem("ember.asked-full-screen", "1");
+      const yes = await confirm({
+        title: "Let calls ring on your lock screen?",
+        body: "Android needs your OK for Ember to show incoming calls full screen, like a phone call. Turn on Ember in the next screen.",
+        confirm: "Open settings",
+        cancel: "Not now",
+      });
+      if (yes) nativeCalls.openFullScreenSettings();
+    });
+  }, [me, confirm]);
+
+  // While a call rings or is on, it shows over the lock screen; Hang up on Android's
+  // ongoing-call notification ends it.
+  useEffect(() => {
+    nativeCalls.showOverLockScreen(!!(active || incoming));
+  }, [active, incoming]);
 
   const onRing = useCallback(
     (event: RingEvent, p: Record<string, unknown>) => {
@@ -158,12 +184,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const accept = () => {
     if (!incoming) return;
+    nativeCalls.cancelIncoming(incoming.id);
     setActive({ peer: incoming, isIncoming: true, isVoiceOnly: incoming.isVoiceOnly, key: ++seq.current });
     setIncoming(null);
     openCallScreen();
   };
 
   const decline = () => {
+    if (incoming) nativeCalls.cancelIncoming(incoming.id);
     if (incoming && me) ring(incoming.id, "call-rejected", { from: me });
     setIncoming(null);
   };
@@ -182,6 +210,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
     },
     [me, toast]
   );
+
+  useEffect(() => {
+    const sub = nativeCalls.onAction(({ action }) => {
+      if (action === "hangup" && state.current.active) endCall("hangup");
+    });
+    return () => sub.remove();
+  }, [endCall]);
 
   const api = useMemo(() => ({ startCall, active, endCall }), [startCall, active, endCall]);
 

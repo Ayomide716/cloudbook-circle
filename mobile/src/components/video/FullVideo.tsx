@@ -1,5 +1,6 @@
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
+import { nativeCalls } from "../../../modules/ember-calls";
 import { playable } from "@/lib/offline";
 import { memo, useEffect, useRef, useState } from "react";
 import { Pressable, Share, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -203,6 +204,34 @@ export const FullVideo = memo(function FullVideo({
   const progress = scrub ?? (duration ? Math.min(1, currentTime / duration) : 0);
   const total = Object.values(post.reactions).reduce((a, b) => a + b, 0);
   const liked = !!post.myReaction;
+
+  // Leaving Ember while this plays shrinks it into a small floating window (its own shape).
+  const [pipMode, setPipMode] = useState(false);
+  const [shape, setShape] = useState<{ w: number; h: number }>({ w: 16, h: 9 });
+  useEffect(() => {
+    const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
+      const size = availableVideoTracks?.[0]?.size;
+      if (size?.width && size?.height) setShape({ w: size.width, h: size.height });
+    });
+    return () => sub.remove();
+  }, [player]);
+  useEffect(() => {
+    if (!active) return;
+    nativeCalls.autoPip(!paused, shape.w, shape.h);
+    const sub = nativeCalls.onPip(setPipMode);
+    return () => {
+      sub.remove();
+      nativeCalls.autoPip(false);
+    };
+  }, [active, paused, shape]);
+
+  if (pipMode && active) {
+    return (
+      <View style={{ height, backgroundColor: "#000" }}>
+        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} surfaceType="textureView" />
+      </View>
+    );
+  }
 
   return (
     <View style={{ height, backgroundColor: "#000" }}>

@@ -7,6 +7,7 @@
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { AppState, Platform } from "react-native";
+import { nativeCalls } from "../../modules/ember-calls";
 
 export const PUSH_TASK = "ember-push";
 export const CHANNEL = "ember_v2";
@@ -44,6 +45,8 @@ export function readData(payload: unknown): Record<string, string> {
 
 export async function showCall(c: CallPush) {
   if (Date.now() - Number(c.sentAt || 0) > RING_FRESH_MS) return;
+  // Android's own call notification: rings over the lock screen with Answer and Decline.
+  if (nativeCalls.showIncoming(c.callerId, c.callerName || "Someone", c.isVoiceOnly !== "1", c)) return;
   await Notifications.scheduleNotificationAsync({
     identifier: callNotificationId(c.callerId),
     content: {
@@ -64,7 +67,10 @@ TaskManager.defineTask<Notifications.NotificationTaskPayload>(PUSH_TASK, async (
   const d = readData(data) as Partial<CallPush>;
   // With Ember open, the call rings in the app itself.
   if (d.type === "call" && d.callerId && AppState.currentState !== "active") await showCall(d as CallPush).catch(() => {});
-  if (d.type === "call-cancel" && d.callerId) await Notifications.dismissNotificationAsync(callNotificationId(d.callerId)).catch(() => {});
+  if (d.type === "call-cancel" && d.callerId) {
+    nativeCalls.cancelIncoming(d.callerId);
+    await Notifications.dismissNotificationAsync(callNotificationId(d.callerId)).catch(() => {});
+  }
   return Notifications.BackgroundNotificationTaskResult.NewData;
 });
 
