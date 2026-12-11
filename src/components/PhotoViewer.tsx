@@ -3,6 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ChevronLeft, ChevronRight, X } from "@/components/icons";
 import DarkStatusBar from "@/components/DarkStatusBar";
 import { takeTapOrigin } from "@/lib/tap-origin";
+import { cn } from "@/lib/utils";
 
 interface PhotoViewerProps {
   images: string[];
@@ -11,6 +12,8 @@ interface PhotoViewerProps {
   onIndexChange: (index: number | null) => void;
   /** Shown under the photo, e.g. the author's name. */
   caption?: React.ReactNode;
+  /** Buttons for the post (like, comment, share), in a glass bar under the caption. */
+  actions?: React.ReactNode;
 }
 
 type Point = { x: number; y: number };
@@ -22,7 +25,7 @@ const distance = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX,
  * Full-screen, dark photo viewer: arrows, swipe and arrow keys move between photos. Pinch or
  * double-tap to zoom (drag to look around), and pull the photo down to close, as on Facebook.
  */
-const PhotoViewer = ({ images, index, onIndexChange, caption }: PhotoViewerProps) => {
+const PhotoViewer = ({ images, index, onIndexChange, caption, actions }: PhotoViewerProps) => {
   const open = index !== null && images.length > 0;
   const current = Math.min(index ?? 0, images.length - 1);
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
@@ -36,9 +39,47 @@ const PhotoViewer = ({ images, index, onIndexChange, caption }: PhotoViewerProps
 
   // Opening: the photo grows out of the thumbnail you tapped, then the viewer is as before.
   const origin = useRef<ReturnType<typeof takeTapOrigin>>(null);
+  // Where it came from stays known while the viewer is open, so closing can shrink it back.
+  const home = useRef<{ rect: DOMRect; radius: string; index: number } | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const closing = useRef(false);
+  // Which way the last swipe went, so the next photo slides in from that side.
+  const [dir, setDir] = useState<1 | -1 | 0>(0);
   useEffect(() => {
     origin.current = open ? takeTapOrigin() : null;
+    home.current = open && origin.current ? { rect: origin.current.rect, radius: origin.current.radius, index: index ?? 0 } : null;
+    closing.current = false;
+    if (!open) setDir(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Close: the photo shrinks back into its place in the post (when it's still the one you
+  // opened and nothing is zoomed), then the viewer goes.
+  const close = () => {
+    if (closing.current) return;
+    const img = imgRef.current;
+    const from = home.current;
+    if (!img || !from || from.index !== current || zoom > 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onIndexChange(null);
+      return;
+    }
+    closing.current = true;
+    const to = img.getBoundingClientRect();
+    const scale = Math.max(from.rect.width / to.width, from.rect.height / to.height);
+    const dx = from.rect.left + from.rect.width / 2 - (to.left + to.width / 2);
+    const dy = from.rect.top + from.rect.height / 2 - (to.top + to.height / 2);
+    setFading(true);
+    const anim = img.animate(
+      [
+        { transform: getComputedStyle(img).transform === "none" ? "none" : getComputedStyle(img).transform, borderRadius: "0px" },
+        { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, borderRadius: from.radius },
+      ],
+      { duration: 260, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" },
+    );
+    anim.onfinish = () => onIndexChange(null);
+  };
+  const [fading, setFading] = useState(false);
+  useEffect(() => { if (!open) setFading(false); }, [open]);
   const growFromOrigin = (img: HTMLImageElement) => {
     const from = origin.current;
     origin.current = null;
@@ -110,7 +151,7 @@ const PhotoViewer = ({ images, index, onIndexChange, caption }: PhotoViewerProps
     const dx = end.clientX - g.start.x;
     const dy = end.clientY - g.start.y;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
-    else if (dy > 120 && Math.abs(dy) > Math.abs(dx)) onIndexChange(null);
+    else if (dy > 120 && Math.abs(dy) > Math.abs(dx)) { close(); return; }
     else if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
       // A double tap zooms in on that spot, or back out.
       const now = Date.now();
@@ -131,7 +172,10 @@ const PhotoViewer = ({ images, index, onIndexChange, caption }: PhotoViewerProps
 
   const go = (delta: number) => {
     const next = current + delta;
-    if (next >= 0 && next < images.length) onIndexChange(next);
+    if (next >= 0 && next < images.length) {
+      setDir(delta > 0 ? 1 : -1);
+      onIndexChange(next);
+    }
   };
 
   useEffect(() => {
@@ -153,10 +197,10 @@ const PhotoViewer = ({ images, index, onIndexChange, caption }: PhotoViewerProps
   }, [open, current, images]);
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(o) => !o && onIndexChange(null)}>
+    <DialogPrimitive.Root open={open} onOpenChange={(o) => !o && close()}>
       <DialogPrimitive.Portal>
         {/* The black fades as you pull the photo down, showing the page behind. */}
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black animate-in fade-in-0 duration-200" style={{ opacity: 1 - Math.min(pull / 400, 0.7) }} />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black animate-in fade-in-0 duration-200" style={{ opacity: fading ? 0 : 1 - Math.min(pull / 400, 0.7), transition: fading ? "opacity 260ms ease-out" : undefined }} />
         <DialogPrimitive.Content className="fixed inset-0 z-50 flex flex-col text-white outline-none">
           <DarkStatusBar />
           <DialogPrimitive.Title className="sr-only">Photo viewer</DialogPrimitive.Title>
@@ -164,12 +208,12 @@ const PhotoViewer = ({ images, index, onIndexChange, caption }: PhotoViewerProps
             Photo {current + 1} of {images.length}. Use the arrow keys or swipe to see the others.
           </DialogPrimitive.Description>
 
-          <div className="flex h-14 shrink-0 transition-opacity items-center justify-between px-2 pt-[env(safe-area-inset-top)]" style={{ opacity: pull ? 0 : 1 }}>
-            <DialogPrimitive.Close className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10" aria-label="Close">
-              <X className="h-6 w-6" />
-            </DialogPrimitive.Close>
+          <div className="flex h-16 shrink-0 items-center justify-between px-3 pt-[env(safe-area-inset-top)] transition-opacity duration-200" style={{ opacity: pull || fading ? 0 : 1 }}>
+            <button type="button" onClick={close} className="glass-chip press flex h-10 w-10 items-center justify-center rounded-full" aria-label="Close">
+              <X className="h-5 w-5" />
+            </button>
             {images.length > 1 && (
-              <span className="text-sm font-semibold" aria-live="polite">
+              <span className="glass-chip rounded-full px-3 py-1 text-[13px] font-semibold tabular-nums" aria-live="polite">
                 {current + 1} of {images.length}
               </span>
             )}
@@ -188,13 +232,14 @@ const PhotoViewer = ({ images, index, onIndexChange, caption }: PhotoViewerProps
             )}
             <img
               key={images[current]}
+              ref={imgRef}
               src={images[current]}
               alt={`Photo ${current + 1} of ${images.length}`}
               onLoad={(e) => {
                 setLoaded((prev) => ({ ...prev, [images[current]]: true }));
                 growFromOrigin(e.currentTarget);
               }}
-              className="max-h-full max-w-full select-none object-contain"
+              className={cn("max-h-full max-w-full select-none object-contain", dir === 1 && "motion-safe:animate-in motion-safe:slide-in-from-right-12 fade-in-0 duration-300", dir === -1 && "motion-safe:animate-in motion-safe:slide-in-from-left-12 fade-in-0 duration-300")}
               style={{
                 transform: `translate(${pan.x}px, ${pan.y + pull}px) scale(${zoom * (1 - Math.min(pull / 1500, 0.2))})`,
                 transition: touching ? "none" : "transform 0.25s ease-out",
@@ -205,7 +250,7 @@ const PhotoViewer = ({ images, index, onIndexChange, caption }: PhotoViewerProps
               <button
                 type="button"
                 onClick={() => go(-1)}
-                className="absolute left-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 hover:bg-black/75 sm:left-4"
+                className="glass-chip press absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full max-sm:hidden sm:left-4"
                 aria-label="Previous photo"
               >
                 <ChevronLeft className="h-6 w-6" />
@@ -215,7 +260,7 @@ const PhotoViewer = ({ images, index, onIndexChange, caption }: PhotoViewerProps
               <button
                 type="button"
                 onClick={() => go(1)}
-                className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 hover:bg-black/75 sm:right-4"
+                className="glass-chip press absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full max-sm:hidden sm:right-4"
                 aria-label="Next photo"
               >
                 <ChevronRight className="h-6 w-6" />
@@ -223,8 +268,9 @@ const PhotoViewer = ({ images, index, onIndexChange, caption }: PhotoViewerProps
             )}
           </div>
 
-          <div style={{ opacity: pull ? 0 : 1 }} className="shrink-0 transition-opacity px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+          <div style={{ opacity: pull || fading ? 0 : 1 }} className="shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 transition-opacity duration-200 motion-safe:animate-in motion-safe:slide-in-from-bottom-3 fade-in-0 duration-300">
             {caption && <div className="mx-auto mb-3 max-w-2xl text-sm text-white/85">{caption}</div>}
+            {actions && <div className="mx-auto mb-3 flex max-w-2xl items-center gap-2">{actions}</div>}
             {images.length > 1 && (
               <div className="flex justify-center gap-1.5">
                 {images.map((_, i) => (

@@ -518,6 +518,14 @@
     .skeleton-shimmer::after { animation: none; display: none; }
   }
 
+  /* The pull-to-refresh ring: one easy turn a second, never a frantic spin. */
+  .animate-spin-calm {
+    animation: spin 1.1s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-spin-calm { animation-duration: 2.4s; }
+  }
+
   .animate-spin-slow {
     animation: spin 3s linear infinite;
   }

@@ -758,6 +758,40 @@ const PostCard = ({
             images={photos}
             index={viewerIndex}
             onIndexChange={setViewerIndex}
+            // Like, comment and share without leaving the photo, in glass to match the tab bar.
+            actions={
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleReaction(userReaction ?? "like")}
+                  aria-pressed={!!userReaction}
+                  aria-label={userReaction ? "Remove your reaction" : "Like"}
+                  className={cn("glass-chip press flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold tabular-nums", userReaction && "text-[#E7A086]")}
+                >
+                  <motion.span key={userReaction ?? "none"} initial={userReaction ? { scale: 0.55 } : false} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 520, damping: 17 }} className="flex">
+                    <Heart className="h-5 w-5" fill={userReaction ? "currentColor" : undefined} />
+                  </motion.span>
+                  {totalReactions > 0 && <AnimatedCount value={totalReactions} format={compactCount} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setViewerIndex(null); setTimeout(toggleComments, 280); }}
+                  aria-label="Comment"
+                  className="glass-chip press flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold tabular-nums"
+                >
+                  <MessageCircle className="h-5 w-5" />
+                  {shownComments.length > 0 && compactCount(shownComments.length)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setViewerIndex(null); setTimeout(() => setShowShareDialog(true), 280); }}
+                  aria-label="Share"
+                  className="glass-chip press flex h-10 w-10 items-center justify-center rounded-full"
+                >
+                  <Share2 className="h-5 w-5" />
+                </button>
+              </>
+            }
             caption={
               <>
                 <span className="font-semibold text-white">{post.profiles.full_name || "Anonymous"}</span>
