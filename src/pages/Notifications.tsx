@@ -479,7 +479,7 @@ function NotificationItem({ n, index, badge, icon, onOpen, onRemove, onMute, abo
         dragElastic={{ left: 0.6, right: 0 }}
         onDragStart={() => { dragged.current = true; }}
         onDragEnd={onDragEnd}
-        className={cn("relative flex items-start rounded-2xl bg-card", unread && "bg-[color-mix(in_srgb,hsl(var(--primary))_7%,hsl(var(--card)))]")}
+        className={cn("relative flex flex-wrap items-start rounded-2xl bg-card", unread && "bg-[color-mix(in_srgb,hsl(var(--primary))_7%,hsl(var(--card)))]")}
       >
         <button
           type="button"
@@ -516,26 +516,6 @@ function NotificationItem({ n, index, badge, icon, onOpen, onRemove, onMute, abo
                 {shortAgo(toDate(n.created_at))}
               </span>
             </p>
-            {request && (
-              <AnimatePresence mode="wait" initial={false}>
-                {request.state === "pending" ? (
-                  <motion.span key="ask" exit={{ opacity: 0, y: -4 }} className="mt-2.5 flex gap-2">
-                    <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); request.onAnswer(true); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); request.onAnswer(true); } }}
-                      className="press inline-flex h-9 flex-1 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground sm:flex-none sm:px-6">
-                      Confirm
-                    </span>
-                    <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); request.onAnswer(false); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); request.onAnswer(false); } }}
-                      className="press inline-flex h-9 flex-1 items-center justify-center rounded-full bg-secondary text-sm font-semibold sm:flex-none sm:px-6">
-                      Delete
-                    </span>
-                  </motion.span>
-                ) : (
-                  <motion.span key="done" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="mt-1.5 block text-[13px] font-medium text-muted-foreground">
-                    {request.state === "accepted" ? "You're now friends" : "Request deleted"}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            )}
           </div>
 
           {unread && <span className="mt-4 h-2.5 w-2.5 flex-shrink-0 rounded-full bg-primary" aria-label="Unread" />}
@@ -557,6 +537,29 @@ function NotificationItem({ n, index, badge, icon, onOpen, onRemove, onMute, abo
             )}
           </ActionMenuContent>
         </ActionMenu>
+        {request && (
+          <div className="basis-full pb-3 pl-[72px] pr-3">
+            <AnimatePresence mode="wait" initial={false}>
+              {request.state === "pending" ? (
+                <motion.div key="ask" exit={{ opacity: 0, y: -4, transition: { duration: 0.15 } }} className="flex gap-2">
+                  <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={() => request.onAnswer(true)}
+                    className="inline-flex h-9 flex-1 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground sm:flex-none sm:px-6">
+                    Confirm
+                  </motion.button>
+                  <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={() => request.onAnswer(false)}
+                    className="inline-flex h-9 flex-1 items-center justify-center rounded-full bg-secondary text-sm font-semibold sm:flex-none sm:px-6">
+                    Delete
+                  </motion.button>
+                </motion.div>
+              ) : (
+                <motion.p key="done" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground" role="status">
+                  {request.state === "accepted" && <UserCheck className="h-4 w-4 text-[#5E7A2E]" />}
+                  {request.state === "accepted" ? "You're now friends" : "Request deleted"}
+                </motion.p>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
       </motion.div>
     </motion.div>
   );
