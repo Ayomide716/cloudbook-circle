@@ -264,7 +264,7 @@
     @apply text-[14px] font-medium text-muted-foreground hover:text-foreground;
   }
   .feed-row-track {
-    @apply flex snap-x gap-2.5 overflow-x-auto px-4 pb-0.5;
+    @apply flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-0.5;
   }
   .feed-tile {
     @apply overflow-hidden rounded-[14px] border border-border/80 bg-secondary/40;
