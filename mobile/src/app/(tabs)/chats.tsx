@@ -14,19 +14,40 @@ export default function Chats() {
   const { colors } = useTheme();
   const toast = useToast();
   return (
-    <Screen title="Chats" tab="chats" actions={<IconButton icon="PenLine" label="New chat" onPress={() => toast.show("New chats come in stage 3")} />}>
-      <PressableScale scaleTo={0.99} style={[styles.search, { backgroundColor: colors.secondary }]} onPress={() => toast.show("Search comes in stage 3")}>
+    <Screen
+      title="Chats"
+      tab="chats"
+      actions={<IconButton icon="PenLine" label="New chat" onPress={() => toast.show("New chats come in stage 3")} />}
+    >
+      <PressableScale
+        scaleTo={0.99}
+        style={[styles.search, { backgroundColor: colors.secondary }]}
+        onPress={() => toast.show("Search comes in stage 3")}
+      >
         <Icon name="Search" size={17} color={colors.mutedForeground} />
         <Text variant="body" tone="muted">
           Search chats
         </Text>
       </PressableScale>
       <View style={{ height: 24 }} />
-      <EmptyState icon="MessageCircle" title="No chats yet" body="When you message someone, the conversation shows up here." action={{ label: "Start a chat", onPress: () => toast.show("New chats come in stage 3") }} />
+      <EmptyState
+        icon="MessageCircle"
+        title="No chats yet"
+        body="When you message someone, the conversation shows up here."
+        action={{ label: "Start a chat", onPress: () => toast.show("New chats come in stage 3") }}
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  search: { marginHorizontal: space.page, height: 44, borderRadius: radius.field, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14 },
+  search: {
+    marginHorizontal: space.page,
+    height: 44,
+    borderRadius: radius.field,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+  },
 });

@@ -95,7 +95,12 @@ export default function Parts() {
       </Section>
 
       <Section title="Empty" flush>
-        <EmptyState icon="Users" title="Your feed is quiet" body="Add a few friends and their posts will show up here." action={{ label: "Find friends", onPress: () => {} }} />
+        <EmptyState
+          icon="Users"
+          title="Your feed is quiet"
+          body="Add a few friends and their posts will show up here."
+          action={{ label: "Find friends", onPress: () => {} }}
+        />
       </Section>
     </Screen>
   );

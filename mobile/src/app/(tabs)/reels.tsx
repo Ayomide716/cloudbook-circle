@@ -47,7 +47,10 @@ export default function Reels() {
                 setFeed(f);
               }}
             >
-              <Text style={{ fontFamily: feed === f ? fonts.sansSemiBold : fonts.sansMedium, fontSize: 14 }} color={feed === f ? "#fff" : "rgba(255,255,255,0.7)"}>
+              <Text
+                style={{ fontFamily: feed === f ? fonts.sansSemiBold : fonts.sansMedium, fontSize: 14 }}
+                color={feed === f ? "#fff" : "rgba(255,255,255,0.7)"}
+              >
                 {f === "foryou" ? "For you" : "Friends"}
               </Text>
             </PressableScale>
@@ -62,7 +65,14 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   switchWrap: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-  switch: { flexDirection: "row", padding: 4, borderRadius: 999, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255,255,255,0.18)" },
+  switch: {
+    flexDirection: "row",
+    padding: 4,
+    borderRadius: 999,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.18)",
+  },
   pill: { position: "absolute", top: 4, left: 4, width: 84, bottom: 4, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.18)" },
   seg: { width: 84, height: 32, alignItems: "center", justifyContent: "center" },
 });

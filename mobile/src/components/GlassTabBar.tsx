@@ -2,13 +2,21 @@ import { BlurView } from "expo-blur";
 import { useRef, useState, type ComponentRef, type RefObject } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
+import Animated, {
+  interpolate,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withSpring,
+  type SharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptic } from "@/lib/haptics";
 import { emitTabReselect } from "@/lib/tab-events";
 import { Icon, type SolarName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, palette, spring } from "@/theme/tokens";
+import { Avatar } from "./Avatar";
 import { PressableScale } from "./PressableScale";
 import { TAB_BAR_GAP, TAB_BAR_HEIGHT, TAB_BAR_SLIM_HEIGHT } from "./TabBarContext";
 import { Text } from "./Text";
@@ -31,6 +39,8 @@ type Props = {
   slim: SharedValue<number>;
   blurTarget: RefObject<ComponentRef<typeof View> | null>;
   badges?: Partial<Record<TabName, number>>;
+  /** Your photo, for the Menu tab (as Facebook shows it). */
+  me?: { avatar: string | null; name: string | null };
 };
 
 const landing = (at: number) => {
@@ -45,7 +55,7 @@ const landing = (at: number) => {
  * a tick at each tab passed; tapping the open tab scrolls its page to the top. Scrolling down
  * slims it (labels tuck away). Over Reels it turns dark glass.
  */
-export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }: Props) {
+export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, me }: Props) {
   const theme = useTheme();
   const dark = active === "reels" || theme.scheme === "dark";
   const colors = dark ? palette.dark : palette.light;
@@ -176,7 +186,11 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }:
                     style={styles.cell}
                   >
                     <View>
-                      <Icon name={t.icon} size={22} color={tint} solid={on} />
+                      {col === "menu" && me ? (
+                        <Avatar uri={me.avatar} name={me.name} size={22} ring={on ? "ink" : "hairline"} />
+                      ) : (
+                        <Icon name={t.icon} size={22} color={tint} solid={on} />
+                      )}
                       {badge > 0 && (
                         <View style={[styles.badge, { backgroundColor: colors.badge, borderColor: colors.glass }]}>
                           <Text style={styles.badgeText} color="#fff">
@@ -225,6 +239,17 @@ const styles = StyleSheet.create({
   },
   labelBox: { overflow: "hidden", justifyContent: "flex-start" },
   label: { fontSize: 10, lineHeight: 12, letterSpacing: 0.1 },
-  badge: { position: "absolute", top: -6, left: 13, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  badge: {
+    position: "absolute",
+    top: -6,
+    left: 13,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   badgeText: { fontFamily: "Figtree-SemiBold", fontSize: 10, lineHeight: 12 },
 });

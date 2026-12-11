@@ -66,7 +66,12 @@ const dark: Colors = {
 export const palette: Record<Scheme, Colors> = { light, dark };
 
 /** The launch screen's colours (also in app.json's splash config). */
-export const launch = { light: "#F6F3ED", dark: "#1B1A17", ink: { light: "#22201C", dark: "#EDE8DF" }, dot: { light: "#B5593A", dark: "#D4866A" } };
+export const launch = {
+  light: "#F6F3ED",
+  dark: "#1B1A17",
+  ink: { light: "#22201C", dark: "#EDE8DF" },
+  dot: { light: "#B5593A", dark: "#D4866A" },
+};
 
 /** Figtree for the interface, Newsreader for titles, quotes and big numbers. One file per weight. */
 export const fonts = {

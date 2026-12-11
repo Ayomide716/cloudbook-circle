@@ -88,7 +88,12 @@ export function Screen({ title, back, actions, tab, children }: Props) {
         contentContainerStyle={{ paddingTop: insets.top + HEADER_HEIGHT, paddingBottom: bottom }}
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View entering={FadeInUp.duration(420).easing(ease.out).withInitialValues({ transform: [{ translateY: 6 }] })} style={[styles.bigTitle, bigTitle]}>
+        <Animated.View
+          entering={FadeInUp.duration(420)
+            .easing(ease.out)
+            .withInitialValues({ transform: [{ translateY: 6 }] })}
+          style={[styles.bigTitle, bigTitle]}
+        >
           <Text variant="pageTitle" accessibilityRole="header">
             {title}
           </Text>
@@ -99,7 +104,11 @@ export function Screen({ title, back, actions, tab, children }: Props) {
       <View pointerEvents="box-none" style={[styles.bar, { paddingTop: insets.top, height: insets.top + HEADER_HEIGHT }]}>
         <Animated.View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border }, barFill]}
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+            barFill,
+          ]}
         />
         <View style={styles.side}>{back ? <BackButton /> : null}</View>
         <Animated.View pointerEvents="none" style={[styles.center, smallTitle]}>

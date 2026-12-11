@@ -48,7 +48,13 @@ export function Chips<T extends string>({ options, value, onChange, scroll = tru
               haptic.tick();
               onChange(o.value);
             }}
-            style={[styles.chip, { borderColor: on ? "transparent" : colors.border, backgroundColor: at ? "transparent" : on ? colors.foreground : "transparent" }]}
+            style={[
+              styles.chip,
+              {
+                borderColor: on ? "transparent" : colors.border,
+                backgroundColor: at ? "transparent" : on ? colors.foreground : "transparent",
+              },
+            ]}
           >
             <Text variant="chip" color={on ? colors.background : colors.foreground}>
               {o.label}

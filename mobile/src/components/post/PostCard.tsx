@@ -1,0 +1,244 @@
+import { router } from "expo-router";
+import { Image } from "expo-image";
+import { memo, useState } from "react";
+import { Share, StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
+import { compactCount, shortTime } from "@shared/time";
+import { friendlyError } from "@/lib/errors";
+import { haptic } from "@/lib/haptics";
+import { saveReaction, setSaved, toggleReaction, useUpdatePost, type Post } from "@/lib/feed";
+import { WEB_URL } from "@/lib/links";
+import { playSound } from "@/lib/sounds";
+import { Icon } from "@/icons/Icon";
+import { useTheme } from "@/theme/ThemeProvider";
+import { space, spring } from "@/theme/tokens";
+import { Avatar } from "../Avatar";
+import { PressableScale } from "../PressableScale";
+import { Text } from "../Text";
+import { useToast } from "../Toast";
+import { HeartBurst } from "./HeartBurst";
+import { PhotoGrid } from "./PhotoGrid";
+import { PollView } from "./PollView";
+import { PostText } from "./PostText";
+import { GestureDetector, ReactionRow, useReactionPicker } from "./ReactionBar";
+import { reactionImage } from "./reactions";
+
+type Props = { post: Post; userId: string; onComments: (post: Post) => void };
+
+/**
+ * A post: name, place and time; the words (a larger serif when they stand alone, a quote card
+ * on a colour); photos; a poll. Under it the reaction and comment counts, then Like, Comment,
+ * Share and Save. Like is a tap with a heart pop; hold it for the reaction faces.
+ */
+export const PostCard = memo(function PostCard({ post, userId, onComments }: Props) {
+  const { colors } = useTheme();
+  const toast = useToast();
+  const update = useUpdatePost();
+  const [burst, setBurst] = useState(0);
+  const pop = useSharedValue(1);
+
+  const photos = post.image_urls;
+  const standalone = !post.video_url && photos.length === 0 && !post.poll;
+  const total = Object.values(post.reactions).reduce((a, b) => a + b, 0);
+  const faces = Object.entries(post.reactions)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([t]) => t);
+
+  const react = async (type: string) => {
+    const before = post.myReaction;
+    const adding = before !== type;
+    update(post.id, (p) => toggleReaction(p, type));
+    if (adding) {
+      pop.value = withSequence(withTiming(0.6, { duration: 70 }), withSpring(1, spring.bouncy));
+      setTimeout(haptic.soft, 160);
+      playSound("like");
+    }
+    try {
+      await saveReaction(post.id, userId, before, type);
+    } catch (e) {
+      update(post.id, (p) => ({ ...p, reactions: post.reactions, myReaction: before }));
+      toast.show(friendlyError(e), "error");
+    }
+  };
+  const picker = useReactionPicker(react);
+
+  const likeWithHeart = () => {
+    setBurst((b) => b + 1);
+    haptic.light();
+    if (!post.myReaction) react("like");
+  };
+
+  const save = async () => {
+    const next = !post.saved;
+    update(post.id, (p) => ({ ...p, saved: next }));
+    haptic.light();
+    try {
+      await setSaved(post.id, userId, next);
+      toast.show(next ? "Saved" : "Removed from saved", next ? "success" : "default");
+    } catch (e) {
+      update(post.id, (p) => ({ ...p, saved: !next }));
+      toast.show(friendlyError(e), "error");
+    }
+  };
+
+  const heart = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const liked = !!post.myReaction;
+
+  return (
+    <View style={[styles.card, { borderColor: colors.border }]}>
+      <View style={styles.head}>
+        <PressableScale scaleTo={0.96} onPress={() => router.push({ pathname: "/post/[id]", params: { id: post.id } })}>
+          <Avatar uri={post.author.avatar} name={post.author.name} size={40} />
+        </PressableScale>
+        <View style={styles.who}>
+          <View style={styles.nameRow}>
+            <Text variant="name" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {post.author.name}
+            </Text>
+            {post.author.verified && <Icon name="BadgeCheck" size={15} color={colors.primary} solid />}
+          </View>
+          <Text variant="second" tone="muted" numberOfLines={1}>
+            {shortTime(post.created_at)}
+            {post.location ? ` · ${post.location}` : ""}
+          </Text>
+        </View>
+        <PressableScale
+          hitSlop={10}
+          scaleTo={0.9}
+          accessibilityLabel="More"
+          onPress={() => toast.show("Post options come in a later stage")}
+        >
+          <Icon name="MoreHorizontal" size={22} color={colors.mutedForeground} />
+        </PressableScale>
+      </View>
+
+      <PostText content={post.content} standalone={standalone} background={post.background} />
+
+      {photos.length > 0 && !post.video_url && (
+        <View>
+          <PhotoGrid urls={photos} previews={post.image_previews} onDoubleTap={likeWithHeart} />
+          {burst > 0 && <HeartBurst key={burst} />}
+        </View>
+      )}
+      {post.video_url && (
+        <PressableScale
+          scaleTo={0.99}
+          onPress={() => toast.show("Videos play in the feed from stage 4")}
+          style={[styles.video, { backgroundColor: "#000" }]}
+        >
+          <Icon name="Play" size={34} color="#fff" solid />
+        </PressableScale>
+      )}
+      {post.poll && <PollView poll={post.poll} userId={userId} />}
+
+      {(total > 0 || post.comments > 0) && (
+        <View style={styles.counts}>
+          {total > 0 ? (
+            <View style={styles.faces}>
+              {faces.map((t, i) => (
+                <Image
+                  key={t}
+                  source={reactionImage(t)}
+                  style={[styles.face, { marginLeft: i ? -5 : 0, borderColor: colors.background }]}
+                />
+              ))}
+              <Text variant="second" tone="muted" style={{ marginLeft: 6 }}>
+                {compactCount(total)}
+              </Text>
+            </View>
+          ) : (
+            <View />
+          )}
+          {post.comments > 0 && (
+            <Text variant="second" tone="muted" onPress={() => onComments(post)}>
+              {compactCount(post.comments)} {post.comments === 1 ? "comment" : "comments"}
+            </Text>
+          )}
+        </View>
+      )}
+
+      <View style={[styles.actions, { borderColor: colors.border }]}>
+        {picker.open && <ReactionRow over={picker.over} onPick={react} onClose={picker.close} />}
+        <GestureDetector gesture={picker.gesture}>
+          <View style={styles.action}>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={liked ? "Remove your reaction" : "Like"}
+              accessibilityHint="Hold for more reactions"
+              scaleTo={0.9}
+              style={styles.actionInner}
+              onPress={() => {
+                if (picker.open) return picker.close();
+                haptic.light();
+                react(post.myReaction ?? "like");
+              }}
+            >
+              <Animated.View style={heart}>
+                {post.myReaction && post.myReaction !== "like" ? (
+                  <Image source={reactionImage(post.myReaction)} style={{ width: 22, height: 22 }} />
+                ) : (
+                  <Icon name="Heart" size={22} color={liked ? colors.primary : colors.foreground} solid={liked} />
+                )}
+              </Animated.View>
+              <Text variant="chip" color={liked ? colors.primary : colors.foreground}>
+                Like
+              </Text>
+            </PressableScale>
+          </View>
+        </GestureDetector>
+        <Action icon="MessageCircle" label="Comment" onPress={() => onComments(post)} />
+        <Action
+          icon="Share"
+          label="Share"
+          onPress={() => Share.share({ message: `${post.author.name} on Ember: ${WEB_URL}/post/${post.id}` }).catch(() => {})}
+        />
+        <Action icon="Bookmark" label={post.saved ? "Saved" : "Save"} solid={post.saved} onPress={save} />
+      </View>
+    </View>
+  );
+});
+
+function Action({
+  icon,
+  label,
+  onPress,
+  solid,
+}: {
+  icon: "MessageCircle" | "Share" | "Bookmark";
+  label: string;
+  onPress: () => void;
+  solid?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      scaleTo={0.9}
+      style={[styles.action, styles.actionInner]}
+      onPress={() => {
+        haptic.tick();
+        onPress();
+      }}
+    >
+      <Icon name={icon} size={22} color={colors.foreground} solid={solid} />
+      <Text variant="chip">{label}</Text>
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { paddingHorizontal: space.page, paddingTop: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  head: { flexDirection: "row", alignItems: "center", gap: 10 },
+  who: { flex: 1, minWidth: 0 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  video: { marginTop: 10, height: 220, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  counts: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 },
+  faces: { flexDirection: "row", alignItems: "center" },
+  face: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5 },
+  actions: { flexDirection: "row", marginTop: 8, borderTopWidth: StyleSheet.hairlineWidth, marginHorizontal: -6 },
+  action: { flex: 1 },
+  actionInner: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 46 },
+});

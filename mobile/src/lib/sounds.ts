@@ -26,9 +26,7 @@ export function preloadSounds() {
   if (Platform.OS === "web" || Object.keys(players).length) return;
   // Mix with whatever else is playing, and respect the silent switch.
   setAudioModeAsync({ playsInSilentMode: false, interruptionMode: "mixWithOthers" }).catch(() => {});
-  players = Object.fromEntries(
-    (Object.keys(SOURCES) as SoundName[]).map((name) => [name, createAudioPlayer(SOURCES[name])])
-  );
+  players = Object.fromEntries((Object.keys(SOURCES) as SoundName[]).map((name) => [name, createAudioPlayer(SOURCES[name])]));
 }
 
 export function playSound(name: SoundName) {

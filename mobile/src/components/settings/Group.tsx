@@ -37,7 +37,13 @@ export function Row({ icon, label, second, trailing, onPress, danger }: RowProps
   const { colors } = useTheme();
   const tint = danger ? colors.destructive : colors.foreground;
   return (
-    <PressableScale disabled={!onPress} onPress={onPress} scaleTo={0.985} style={styles.row} accessibilityRole={onPress ? "button" : undefined}>
+    <PressableScale
+      disabled={!onPress}
+      onPress={onPress}
+      scaleTo={0.985}
+      style={styles.row}
+      accessibilityRole={onPress ? "button" : undefined}
+    >
       <View style={[styles.tile, { backgroundColor: colors.secondary }]}>
         <Icon name={icon} size={18} color={tint} />
       </View>
