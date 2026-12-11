@@ -31,11 +31,11 @@ const AIChatCompanion = ({ onBack, mood }: AIChatCompanionProps) => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const sendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || isLoading) return;
+  const sendMessage = async (e?: React.FormEvent, text = input) => {
+    e?.preventDefault();
+    if (!text.trim() || isLoading) return;
 
-    const userMsg: Message = { role: "user", content: input.trim() };
+    const userMsg: Message = { role: "user", content: text.trim() };
     const newMessages = [...messages, userMsg];
     setMessages(newMessages);
     setInput("");
@@ -110,7 +110,8 @@ const AIChatCompanion = ({ onBack, mood }: AIChatCompanionProps) => {
   };
 
   const empty = messages.length === 1;
-  const ask = (text: string) => setInput(text);
+  // A starter idea sends straight away, as if typed.
+  const ask = (text: string) => void sendMessage(undefined, text);
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background sm:rounded-2xl sm:border">
@@ -148,7 +149,7 @@ const AIChatCompanion = ({ onBack, mood }: AIChatCompanionProps) => {
               )}
             >
               {msg.role === "assistant" ? (
-                <div className="prose prose-sm max-w-none text-[15px] text-foreground dark:prose-invert [&>ol]:mt-1 [&>p]:m-0 [&>ul]:mt-1">
+                <div className="prose prose-sm max-w-none text-[15px] text-foreground dark:prose-invert [&>p]:mb-0 [&>p:first-child]:mt-0 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:my-0.5 [&>*+*]:mt-2">
                   <ReactMarkdown>{msg.content}</ReactMarkdown>
                 </div>
               ) : (
