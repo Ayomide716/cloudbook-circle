@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { SplashOverlay } from "@/components/SplashOverlay";
 import { ToastProvider } from "@/components/Toast";
+import { UploadCorner } from "@/components/UploadCorner";
 import { CallProvider } from "@/lib/calls/CallProvider";
 import { queryClient } from "@/lib/query";
 import { SessionProvider, useSession } from "@/lib/session";
@@ -108,7 +109,7 @@ function Shell() {
             <Stack.Screen name="video/[id]" options={{ animation: "fade_from_bottom", contentStyle: { backgroundColor: "#000" } }} />
             <Stack.Screen
               name="story/[userId]"
-              options={{ animation: "fade", presentation: "transparentModal", contentStyle: { backgroundColor: "transparent" } }}
+              options={{ animation: "none", presentation: "transparentModal", contentStyle: { backgroundColor: "transparent" } }}
             />
             <Stack.Screen
               name="call"
@@ -121,6 +122,7 @@ function Shell() {
           <Stack.Screen name="parts" />
         </Stack>
       )}
+      {signedIn && <UploadCorner />}
       <StatusBar style="auto" />
       <SplashOverlay />
     </>

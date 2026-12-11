@@ -7,9 +7,11 @@ type Prefs = {
   tapSounds: boolean;
   /** The send swoosh and the posted chime. On for new people. */
   keySounds: boolean;
+  /** Has posted a reel here before, so making one skips the intro and opens the videos. */
+  postedReel: boolean;
 };
 
-const DEFAULTS: Prefs = { tapSounds: false, keySounds: true };
+const DEFAULTS: Prefs = { tapSounds: false, keySounds: true, postedReel: false };
 const KEY = "ember.prefs";
 let state: Prefs = DEFAULTS;
 const listeners = new Set<() => void>();

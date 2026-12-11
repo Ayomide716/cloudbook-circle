@@ -467,7 +467,7 @@ export default function GroupPage() {
       </Sheet>
 
       {/* ⋯ menu */}
-      <Sheet open={sheet === "menu"} onClose={() => setSheet(null)} height={0.42}>
+      <Sheet open={sheet === "menu"} onClose={() => setSheet(null)} height="fit">
         <View style={{ paddingHorizontal: 8 }}>
           <MenuRow icon="Info" label="About this group" onPress={() => setSheet("about")} />
           {g.member && <MenuRow icon="Users" label="Members" onPress={() => (setSheet(null), setSection("members"))} />}
@@ -499,7 +499,7 @@ export default function GroupPage() {
       />
 
       {/* An admin's choices for one member. */}
-      <Sheet open={!!person} onClose={() => setPerson(null)} height={0.46}>
+      <Sheet open={!!person} onClose={() => setPerson(null)} height="fit">
         {person && (
           <View style={{ paddingHorizontal: 8 }}>
             <View style={[styles.personRow, { paddingTop: 0 }]}>

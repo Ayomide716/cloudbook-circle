@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -18,8 +17,8 @@ import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
 import { POST_BACKGROUNDS } from "@shared/post-backgrounds";
-import { compressVideo, trimVideo } from "../../modules/ember-media";
 import { Avatar } from "@/components/Avatar";
+import { StoryGallery } from "@/components/stories/StoryGallery";
 import { BackButton } from "@/components/BackButton";
 import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
@@ -34,11 +33,26 @@ import { useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { addStory, storiesKey, type StoryOverlay } from "@/lib/stories";
 import { useSystemBars } from "@/lib/system-bars";
+import { coverOf, postUpload, startUpload } from "@/lib/uploads";
 import { Icon, type IconName } from "@/icons/Icon";
 import { fonts, spring } from "@/theme/tokens";
 
 type Kind = "text" | "emoji" | "mention" | "time";
-type Item = { id: string; kind: Kind; text: string; color: string; pill: boolean; x: number; y: number; scale: number; userId?: string };
+type Item = {
+  id: string;
+  kind: Kind;
+  text: string;
+  color: string;
+  pill: boolean;
+  x: number;
+  y: number;
+  scale: number;
+  userId?: string;
+  font?: number;
+};
+
+/** The looks a text story can take: tap Aa for the next, as on Facebook. */
+const TEXT_FONTS = [fonts.serif, fonts.sansBold, fonts.serifItalic, "monospace"];
 type Media = { type: "image" | "video"; uri: string; mime: string; width: number; height: number; duration: number };
 type Poll = { question: string; options: string[]; x: number; y: number };
 
@@ -70,6 +84,8 @@ export default function NewStory() {
 
   const [bg, setBg] = useState<string | null>(POST_BACKGROUNDS[0]?.key ?? null);
   const [media, setMedia] = useState<Media | null>(null);
+  // Facebook's order: your gallery first (with a Text tile), then the story itself.
+  const [mode, setMode] = useState<"gallery" | "text" | "edit">("gallery");
   const [items, setItems] = useState<Item[]>([]);
   const [poll, setPoll] = useState<Poll | null>(null);
   const [caption, setCaption] = useState("");
@@ -91,12 +107,6 @@ export default function NewStory() {
   const video = media?.type === "video";
   const gradient = gradientOf(bg);
 
-  // Opens on a fresh line of text, like the big apps' "Create" mode.
-  useEffect(() => {
-    newText();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   function newText() {
     setEditing({ id: `t${Date.now()}`, kind: "text", text: "", color: "#FFFFFF", pill: false, x: 0.5, y: 0.42, scale: 1 });
   }
@@ -106,25 +116,21 @@ export default function NewStory() {
   };
   const update = (id: string, patch: Partial<Item>) => setItems((cur) => cur.map((i) => (i.id === id ? { ...i, ...patch } : i)));
 
-  const pickMedia = async (kind: "images" | "videos") => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: [kind], quality: 1 });
-    const a = res.canceled ? null : res.assets[0];
-    if (!a) return;
+  const startWith = (m: Media) => {
     haptic.light();
-    setMedia({
-      type: kind === "videos" ? "video" : "image",
-      uri: a.uri,
-      mime: a.mimeType ?? (kind === "videos" ? "video/mp4" : "image/jpeg"),
-      width: a.width,
-      height: a.height,
-      duration: (a.duration ?? 0) / 1000,
-    });
-    // A video can't carry drawn text; its words go in the caption instead.
-    if (kind === "videos") {
-      const words = items.filter((i) => i.kind === "text").map((i) => i.text);
-      if (words.length && !caption) setCaption(words.join(" "));
-      setItems([]);
-    }
+    setMedia(m);
+    setItems([]);
+    setPoll(null);
+    setCaption("");
+    setMode("edit");
+  };
+  const startOver = () => {
+    setMedia(null);
+    setItems([]);
+    setPoll(null);
+    setCaption("");
+    setEditing(null);
+    setMode("gallery");
   };
 
   const share = async () => {
@@ -141,11 +147,27 @@ export default function NewStory() {
       const hasOverlay = !!(overlay.poll || overlay.mentions?.length);
 
       if (video && media) {
+        // Like a reel: it carries on in the background (the cover in the corner shows how far it
+        // has got), so you're back where you were straight away.
         const tooLong = media.duration > STORY_VIDEO_MAX + 0.5;
-        const cut = tooLong ? await trimVideo(media.uri, 0, STORY_VIDEO_MAX * 1000) : media.uri;
-        const file = await compressVideo(cut);
-        const url = await uploadMedia("post-videos", file, file !== media.uri ? "video/mp4" : media.mime);
-        await addStory(me, url, "video", { caption, overlay: hasOverlay ? overlay : null });
+        const cover = await coverOf(player);
+        const job = startUpload({
+          uri: media.uri,
+          mime: media.mime,
+          folder: "post-videos",
+          cover,
+          trim: tooLong ? { start: 0, end: STORY_VIDEO_MAX } : undefined,
+        });
+        const words = caption;
+        const over = hasOverlay ? overlay : null;
+        postUpload(job, async (url) => {
+          await addStory(me, url, "video", { caption: words, overlay: over });
+          qc.invalidateQueries({ queryKey: storiesKey(me) });
+          return `/story/${me}`;
+        });
+        haptic.success();
+        router.back();
+        return;
       } else {
         // The picture as you see it (the poll stays live on top, so it's left out of the picture).
         setCapturing(true);
@@ -169,6 +191,20 @@ export default function NewStory() {
   };
 
   const binHit = (absY: number) => absY > insets.top + canvasH - 110;
+
+  if (mode === "gallery") return <StoryGallery onText={() => setMode("text")} onPick={startWith} onClose={() => router.back()} />;
+  if (mode === "text")
+    return (
+      <TextStart
+        bg={bg}
+        onBg={setBg}
+        onBack={() => setMode("gallery")}
+        onDone={(text, font) => {
+          setItems([{ id: `t${Date.now()}`, kind: "text", text, color: "#FFFFFF", pill: false, x: 0.5, y: 0.45, scale: 1.25, font }]);
+          setMode("edit");
+        }}
+      />
+    );
 
   return (
     <View style={styles.root}>
@@ -194,7 +230,14 @@ export default function NewStory() {
             <View style={[StyleSheet.absoluteFill, { backgroundColor: "#2b2723" }]} />
           )}
 
-          {/* Tap the empty canvas to write. */}
+          {/* Tap the empty canvas to write. It opens quietly, with a hint, not straight into typing. */}
+          {!media && items.length === 0 && !poll && !editing && (
+            <Animated.View entering={FadeIn.delay(150).duration(300)} style={styles.hint} pointerEvents="none">
+              <Text style={styles.hintText} color="rgba(255,255,255,0.78)">
+                Tap to write
+              </Text>
+            </Animated.View>
+          )}
           {!video && <PressableScale scaleTo={1} style={StyleSheet.absoluteFill} onPress={newText} accessibilityLabel="Add text" />}
 
           {items.map((it) => (
@@ -250,9 +293,9 @@ export default function NewStory() {
       {!editing && (
         <>
           <View style={[styles.topBar, { top: insets.top + 8 }]}>
-            <BackButton glass />
+            <BackButton glass onPress={startOver} />
           </View>
-          <View style={[styles.side, { top: insets.top + 8 }]}>
+          <View style={[styles.side, { top: insets.top, height: canvasH }]} pointerEvents="box-none">
             {!video && <Tool icon="Type" fallback="Edit" label="Text" onPress={newText} />}
             {!video && <Tool icon="Smile" label="Stickers" onPress={() => setStickers(true)} />}
             {!video && <Tool icon="Users" label="Mention" onPress={() => setMentioning(true)} />}
@@ -289,18 +332,6 @@ export default function NewStory() {
             />
           )}
           <View style={styles.bottomRow}>
-            <PressableScale accessibilityRole="button" scaleTo={0.94} onPress={() => pickMedia("images")} style={styles.mediaBtn}>
-              <Icon name="Images" size={20} color="#fff" />
-              <Text style={styles.mediaLabel} color="#fff">
-                Photo
-              </Text>
-            </PressableScale>
-            <PressableScale accessibilityRole="button" scaleTo={0.94} onPress={() => pickMedia("videos")} style={styles.mediaBtn}>
-              <Icon name="Video" size={20} color="#fff" />
-              <Text style={styles.mediaLabel} color="#fff">
-                Video
-              </Text>
-            </PressableScale>
             <View style={{ flex: 1 }} />
             <PressableScale accessibilityRole="button" scaleTo={0.94} onPress={share} disabled={posting} style={styles.shareBtn}>
               <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 15 }} color="#171512">
@@ -385,6 +416,111 @@ export default function NewStory() {
   );
 }
 
+/**
+ * A text story, as on Facebook: the whole screen a colour, "Start typing" with the keyboard up,
+ * Aa at the top for the next look, and one small circle at the bottom for the next colour.
+ */
+function TextStart({
+  bg,
+  onBg,
+  onBack,
+  onDone,
+}: {
+  bg: string | null;
+  onBg: (key: string | null) => void;
+  onBack: () => void;
+  onDone: (text: string, font: number) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [text, setText] = useState("");
+  const [font, setFont] = useState(0);
+  const g = gradientOf(bg);
+  const nextBg = () => {
+    haptic.tick();
+    const i = POST_BACKGROUNDS.findIndex((b) => b.key === bg);
+    onBg(POST_BACKGROUNDS[(i + 1) % POST_BACKGROUNDS.length]?.key ?? null);
+  };
+  const size = text.length < 40 ? 34 : text.length < 120 ? 27 : 21;
+  return (
+    <View style={styles.root}>
+      {g ? (
+        <LinearGradient
+          colors={g.colors}
+          locations={g.locations}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: "#2b2723" }]} />
+      )}
+      <View style={[styles.textTop, { paddingTop: insets.top + 8 }]}>
+        <PressableScale accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.roundBtn} scaleTo={0.9}>
+          <Icon name="X" size={22} color="#fff" />
+        </PressableScale>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel="Change the text style"
+          onPress={() => {
+            haptic.tick();
+            setFont((f) => (f + 1) % TEXT_FONTS.length);
+          }}
+          style={styles.roundBtn}
+          scaleTo={0.9}
+        >
+          <Text style={{ fontFamily: TEXT_FONTS[font], fontSize: 18 }} color="#fff">
+            Aa
+          </Text>
+        </PressableScale>
+        <View style={{ flex: 1 }} />
+        <PressableScale
+          accessibilityRole="button"
+          onPress={() => (text.trim() ? onDone(text.trim(), font) : onBack())}
+          style={[styles.doneBtn, !text.trim() && { opacity: 0.5 }]}
+          scaleTo={0.94}
+        >
+          <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 15 }} color="#171512">
+            Done
+          </Text>
+        </PressableScale>
+      </View>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+        <View style={styles.textBody}>
+          <TextInput
+            value={text}
+            onChangeText={(t) => setText(t.slice(0, 500))}
+            autoFocus
+            multiline
+            placeholder="Start typing"
+            placeholderTextColor="rgba(255,255,255,0.6)"
+            selectionColor="#fff"
+            style={[styles.textStartInput, { fontFamily: TEXT_FONTS[font], fontSize: size, lineHeight: size * 1.22 }]}
+          />
+        </View>
+        <View style={[styles.textBottom, { paddingBottom: 14 }]}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="Next background"
+            onPress={nextBg}
+            scaleTo={0.88}
+            style={styles.bgDot}
+          >
+            {g ? (
+              <LinearGradient
+                colors={g.colors}
+                locations={g.locations}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+          </PressableScale>
+        </View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
 /** One thing on the story you can move, size and remove. */
 function Draggable({
   item,
@@ -461,7 +597,11 @@ function ItemBody({ item }: { item: Item }) {
   return (
     <View style={item.pill ? [styles.pill, { backgroundColor: pillBg }] : undefined}>
       <Text
-        style={[item.kind === "text" ? styles.storyText : styles.chipText, !item.pill && item.kind === "text" && styles.shadow]}
+        style={[
+          item.kind === "text" ? styles.storyText : styles.chipText,
+          item.kind === "text" && item.font !== undefined && { fontFamily: TEXT_FONTS[item.font] },
+          !item.pill && item.kind === "text" && styles.shadow,
+        ]}
         color={item.color}
       >
         {item.text}
@@ -751,7 +891,30 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
   canvas: { borderRadius: 18, overflow: "hidden", backgroundColor: "#111" },
   topBar: { position: "absolute", left: 12 },
-  side: { position: "absolute", right: 12, gap: 10, alignItems: "center" },
+  side: { position: "absolute", right: 12, gap: 10, alignItems: "center", justifyContent: "center" },
+  textTop: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12 },
+  roundBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(0,0,0,0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  doneBtn: {
+    height: 38,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  textBody: { flex: 1, justifyContent: "center", paddingHorizontal: 28 },
+  textStartInput: { color: "#fff", textAlign: "center", padding: 0 },
+  textBottom: { flexDirection: "row", paddingHorizontal: 18 },
+  bgDot: { width: 34, height: 34, borderRadius: 17, borderWidth: 2.5, borderColor: "#fff", overflow: "hidden" },
+  hint: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", gap: 4 },
+  hintText: { fontFamily: fonts.serif, fontSize: 28, lineHeight: 34 },
   tool: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(0,0,0,0.35)", alignItems: "center", justifyContent: "center" },
   bottom: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 14, gap: 10 },
   bottomRow: { flexDirection: "row", alignItems: "center", gap: 8 },

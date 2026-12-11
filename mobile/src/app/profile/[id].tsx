@@ -303,7 +303,7 @@ export default function ProfilePage() {
         <BackButton glass />
       </View>
 
-      <Sheet open={menu} onClose={() => setMenu(false)} height={0.24}>
+      <Sheet open={menu} onClose={() => setMenu(false)} height="fit">
         <Pressable
           style={styles.sheetRow}
           onPress={() => {

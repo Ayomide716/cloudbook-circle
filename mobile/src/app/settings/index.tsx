@@ -187,7 +187,7 @@ export default function Settings() {
 
       <AppVersion />
 
-      <Sheet open={deleting} onClose={() => setDeleting(false)} height={0.5}>
+      <Sheet open={deleting} onClose={() => setDeleting(false)} height="fit">
         <View style={{ paddingHorizontal: space.page, gap: 12 }}>
           <Text variant="sectionTitle">Delete your account?</Text>
           <Text variant="body" tone="muted">

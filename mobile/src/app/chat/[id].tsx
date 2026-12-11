@@ -328,7 +328,7 @@ export default function Chat() {
         </View>
       )}
 
-      <Sheet open={!!held} onClose={() => setHeld(null)} height={0.36}>
+      <Sheet open={!!held} onClose={() => setHeld(null)} height="fit">
         {held && (
           <View style={{ paddingHorizontal: space.page, gap: 4 }}>
             <Action

@@ -11,8 +11,8 @@ import { ease, radius, spring } from "@/theme/tokens";
 type Props = {
   open: boolean;
   onClose: () => void;
-  /** Share of the screen the sheet takes (0 to 1). */
-  height?: number;
+  /** Share of the screen the sheet takes (0 to 1), or "fit" to size it to what it holds (menus). */
+  height?: number | "fit";
   /** If set, the sheet can be pulled up to this share of the screen (and rises to it when the keyboard opens). */
   expandTo?: number;
   children: ReactNode;
@@ -27,7 +27,8 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, children }: Prop
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
-  const h = Math.round(screenH * height);
+  const fit = height === "fit";
+  const h = fit ? screenH : Math.round(screenH * height);
   // The sheet is drawn at its full height; resting part way means it sits `rest` lower.
   const full = expandTo ? Math.max(h, Math.round(screenH * expandTo)) : h;
   const rest = full - h;
@@ -39,17 +40,22 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, children }: Prop
   // so its grabber and title stay in view.
   const room = useSharedValue(screenH);
   const topGap = insets.top + 8;
+  // A fitted sheet measures itself once it's drawn, then rises by exactly its own height.
+  const measured = useSharedValue(0);
+  const rising = useSharedValue(false);
 
   useEffect(() => {
     if (open) {
       setMounted(true);
       y.value = full;
-      y.value = withTiming(rest, { duration: 420, easing: ease.sheet });
+      if (fit && mounted && measured.value > 0) y.value = withTiming(0, { duration: 380, easing: ease.sheet });
+      else if (fit) rising.value = true;
+      else y.value = withTiming(rest, { duration: 420, easing: ease.sheet });
       scrim.value = withTiming(1, { duration: 300 });
       haptic.tick();
     } else if (mounted) {
       scrim.value = withTiming(0, { duration: 220 });
-      y.value = withTiming(full, { duration: 260, easing: Easing.in(Easing.quad) }, (done) => {
+      y.value = withTiming(fit ? measured.value + 60 : full, { duration: 260, easing: Easing.in(Easing.quad) }, (done) => {
         if (done) scheduleOnRN(setMounted, false);
       });
     }
@@ -81,7 +87,8 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, children }: Prop
     onDeactivate: (e) => {
       "worklet";
       const at = y.value;
-      if (at > rest + h * 0.28 || (e.velocityY > 900 && at > rest - 8)) {
+      const size = fit ? measured.value : h;
+      if (at > rest + size * 0.28 || (e.velocityY > 900 && at > rest - 8)) {
         scheduleOnRN(onClose);
         return;
       }
@@ -99,6 +106,7 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, children }: Prop
   // screen); below resting it slides down; above full it stretches.
   const sheet = useAnimatedStyle(() => {
     const v = y.value;
+    if (fit) return { maxHeight: room.value - topGap + 40, transform: [{ translateY: v }] };
     const grown = full - Math.min(rest, Math.max(0, v));
     return {
       height: Math.min(grown, room.value - topGap) + 40,
@@ -125,13 +133,25 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, children }: Prop
           style={[
             styles.sheet,
             {
-              paddingBottom: 40 + insets.bottom,
+              paddingBottom: 40 + insets.bottom + (fit ? 10 : 0),
               marginBottom: -40,
               backgroundColor: colors.popover,
               borderColor: colors.border,
             },
             sheet,
           ]}
+          onLayout={
+            fit
+              ? (e) => {
+                  measured.value = e.nativeEvent.layout.height - 40;
+                  if (rising.value) {
+                    rising.value = false;
+                    y.value = measured.value;
+                    y.value = withTiming(0, { duration: 380, easing: ease.sheet });
+                  }
+                }
+              : undefined
+          }
         >
           <GestureDetector gesture={pan}>
             <View style={styles.grabZone} accessibilityRole="adjustable" accessibilityLabel="Drag to close">

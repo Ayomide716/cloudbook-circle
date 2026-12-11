@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { shortTime } from "@shared/time";
 import { Avatar } from "@/components/Avatar";
+import { Iris, takeStoryOrigin } from "@/components/stories/Iris";
 import { StoryOverlayLayer } from "@/components/stories/StoryOverlayLayer";
 import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
@@ -58,7 +59,23 @@ export default function StoryViewer() {
     return firstNew > 0 ? firstNew : 0;
   });
 
-  const close = useCallback(() => (router.canGoBack() ? router.back() : router.replace("/")), []);
+  // It opens out of the avatar ring that was tapped, and closes back into it.
+  const { width: screenW, height: screenH } = useWindowDimensions();
+  const [from] = useState(() => takeStoryOrigin() ?? { userId, x: screenW / 2, y: screenH / 2, r: 36 });
+  const iris = useSharedValue(0);
+  const closing = useRef(false);
+  useEffect(() => {
+    iris.value = withTiming(1, { duration: 420, easing: Easing.bezier(0.22, 1, 0.36, 1) });
+  }, [iris]);
+  const leave = useCallback(() => (router.canGoBack() ? router.back() : router.replace("/")), []);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    cancelAnimation(iris);
+    iris.value = withTiming(0, { duration: 300, easing: Easing.in(Easing.quad) }, (done) => {
+      if (done) scheduleOnRN(leave);
+    });
+  }, [iris, leave]);
   const step = useCallback(
     (dir: 1 | -1) => {
       if (!group) return close();
@@ -81,17 +98,22 @@ export default function StoryViewer() {
     [group, groups, index, close]
   );
 
-  if (!group || !group.stories[index]) return <View style={styles.root} />;
   return (
-    <StoryPage
-      key={group.stories[index].id}
-      story={group.stories[index]}
-      group={group}
-      index={index}
-      me={me!}
-      onStep={step}
-      onClose={close}
-    />
+    <Iris at={person === from.userId ? from : { ...from, x: screenW / 2, y: screenH / 2 }} progress={iris}>
+      {!group || !group.stories[index] ? (
+        <View style={styles.root} />
+      ) : (
+        <StoryPage
+          key={group.stories[index].id}
+          story={group.stories[index]}
+          group={group}
+          index={index}
+          me={me!}
+          onStep={step}
+          onClose={close}
+        />
+      )}
+    </Iris>
   );
 }
 
@@ -329,7 +351,7 @@ function StoryPage({
         </KeyboardAvoidingView>
       )}
 
-      <Sheet open={menu} onClose={() => setMenu(false)} height={0.22}>
+      <Sheet open={menu} onClose={() => setMenu(false)} height="fit">
         <PressableScale scaleTo={0.98} onPress={remove} style={styles.action} accessibilityRole="button">
           <Icon name="Trash2" size={21} color="hsl(4, 66%, 50%)" />
           <Text variant="body" color="hsl(4, 66%, 50%)">

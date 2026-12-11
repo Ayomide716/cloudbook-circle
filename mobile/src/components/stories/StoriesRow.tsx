@@ -1,8 +1,10 @@
 import { router } from "expo-router";
+import { useRef, type ComponentRef } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
+import { setStoryOrigin } from "@/components/stories/Iris";
 import { Text } from "@/components/Text";
 import { haptic } from "@/lib/haptics";
 import { useMyProfile, useUserId } from "@/lib/session";
@@ -35,9 +37,20 @@ export function StoriesRow() {
     router.push("/story-new");
   };
 
+  // Each ring's place on screen, so the story can grow out of it.
+  const rings = useRef(new Map<string, ComponentRef<typeof View> | null>());
   const open = (g: StoryGroup) => {
     haptic.tick();
-    router.push({ pathname: "/story/[userId]", params: { userId: g.userId } });
+    const go = () => router.push({ pathname: "/story/[userId]", params: { userId: g.userId } });
+    const node = rings.current.get(g.userId);
+    if (!node) {
+      setStoryOrigin(null);
+      return go();
+    }
+    node.measureInWindow((x: number, y: number, w: number, h: number) => {
+      setStoryOrigin(w ? { userId: g.userId, x: x + w / 2, y: y + h / 2, r: w / 2 } : null);
+      go();
+    });
   };
 
   return (
@@ -49,9 +62,11 @@ export function StoriesRow() {
           accessibilityLabel={mine ? "Your story" : "Add to your story"}
           onPress={() => (mine ? open(mine) : add())}
         >
-          <Ring unseen={false}>
-            <Avatar uri={profile?.avatar_url} name={profile?.full_name} size={SIZE} />
-          </Ring>
+          <View ref={(n) => void (me && rings.current.set(me, n))} collapsable={false}>
+            <Ring unseen={false}>
+              <Avatar uri={profile?.avatar_url} name={profile?.full_name} size={SIZE} />
+            </Ring>
+          </View>
         </PressableScale>
         <PressableScale
           accessibilityRole="button"
@@ -70,9 +85,11 @@ export function StoriesRow() {
       {others.map((g, i) => (
         <Animated.View key={g.userId} entering={FadeIn.delay(stagger(i)).duration(260)} style={styles.bubble}>
           <PressableScale scaleTo={0.95} accessibilityRole="button" accessibilityLabel={`${g.name}'s story`} onPress={() => open(g)}>
-            <Ring unseen={g.unseen}>
-              <Avatar uri={g.avatar} name={g.name} size={SIZE} />
-            </Ring>
+            <View ref={(n) => void rings.current.set(g.userId, n)} collapsable={false}>
+              <Ring unseen={g.unseen}>
+                <Avatar uri={g.avatar} name={g.name} size={SIZE} />
+              </Ring>
+            </View>
           </PressableScale>
           <Text variant="second" tone={g.unseen ? "default" : "muted"} numberOfLines={1} style={styles.name}>
             {g.name.split(" ")[0]}

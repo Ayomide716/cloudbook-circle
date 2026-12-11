@@ -114,6 +114,17 @@
             "extraProguardRules": "# Calls: WebRTC is reached from native code by name.\n-keep class org.webrtc.** { *; }\n-keep class com.oney.WebRTCModule.** { *; }\n-keep class com.zxcpoiu.incallmanager.** { *; }\n# Ember's own media module.\n-keep class expo.modules.embermedia.** { *; }"
           }
         }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Ember shows your recent photos and videos so you can pick one for a story.",
+          "savePhotosPermission": "Ember saves photos and videos you choose to keep.",
+          "granularPermissions": [
+            "photo",
+            "video"
+          ]
+        }
       ]
     ],
     "experiments": {

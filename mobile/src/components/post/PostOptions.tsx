@@ -102,7 +102,7 @@ export function PostOptions({
     ]);
 
   return (
-    <Sheet open={open} onClose={close} height={mode === "menu" ? (mine ? 0.42 : 0.5) : 0.62} expandTo={mode === "menu" ? undefined : 0.92}>
+    <Sheet open={open} onClose={close} height={mode === "menu" ? "fit" : 0.62} expandTo={mode === "menu" ? undefined : 0.92}>
       {mode === "menu" ? (
         <View style={{ paddingHorizontal: 8 }}>
           <Row
