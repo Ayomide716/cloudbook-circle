@@ -85,6 +85,13 @@ export default defineConfig(({ mode }) => ({
   plugins: [react(), stampServiceWorker(), overTheAirBundle()],
   define: {
     __EMBER_VERSION__: JSON.stringify(appVersion),
+    // Design preview branch: sample data only, never the real database.
+    "import.meta.env.VITE_SUPABASE_URL": JSON.stringify("https://demo.supabase.invalid"),
+    "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify("demo"),
+    "import.meta.env.VITE_E2E": JSON.stringify("true"),
+    "import.meta.env.VITE_CLOUDBUDDY": JSON.stringify("true"),
+    "import.meta.env.VITE_DB_UPDATES_2026_10": JSON.stringify("true"),
+    "import.meta.env.VITE_DB_UPDATES_2026_11": JSON.stringify("true"),
   },
   build: {
     rollupOptions: {

@@ -1,0 +1,31 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Ember redesign preview</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body{margin:0;background:#e9e9ee;font:14px -apple-system,system-ui,Roboto,sans-serif;color:#1d1d1f}
+  .row{display:flex;gap:28px;padding:28px;flex-wrap:wrap;justify-content:center}
+  figure{margin:0;text-align:center}
+  iframe{width:390px;height:844px;border:0;border-radius:36px;background:#fff;box-shadow:0 0 0 10px #1d1d1f}
+  figcaption{margin-top:18px;color:#6e6e73}
+</style></head>
+<body><div class="row" id="row"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const pages = (q.get("p") || "/").split("|");
+  const dark = q.get("dark") === "1";
+  // The app reads its theme from here; the frames share this page's storage.
+  localStorage.setItem("theme", dark ? "dark" : "light");
+  if (dark) document.body.style.background = "#1c1c1e";
+  // s=0|900|1800 scrolls each phone down that far once its page has loaded.
+  const scrolls = (q.get("s") || "").split("|").map(Number);
+  pages.forEach((p, i) => {
+    const f = document.createElement("figure");
+    f.innerHTML = `<iframe src="${p}"></iframe><figcaption>${p}</figcaption>`;
+    document.getElementById("row").appendChild(f);
+    const y = scrolls[i];
+    if (y) f.querySelector("iframe").addEventListener("load", (e) => {
+      const w = e.target.contentWindow;
+      [2500, 4000, 6000].forEach((t) => setTimeout(() => w.scrollTo(0, y), t));
+    });
+  });
+</script></body></html>
