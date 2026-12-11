@@ -226,6 +226,7 @@ export default function ProfilePage() {
           <View style={[styles.tabs, { borderColor: colors.border }]}>
             <Chips
               scroll={false}
+              flush
               value={tab}
               onChange={setTab}
               options={[
@@ -350,7 +351,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     marginHorizontal: -space.page,
-    paddingHorizontal: 14,
+    paddingHorizontal: space.page,
   },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 3, paddingHorizontal: space.page, paddingTop: 6 },
   reelPlay: { position: "absolute", left: 6, bottom: 6 },
