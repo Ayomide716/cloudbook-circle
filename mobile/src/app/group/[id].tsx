@@ -1,49 +1,122 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import { LinearGradient } from "expo-linear-gradient";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
+import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import Animated, { FadeInDown, useAnimatedStyle, withSpring } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { categoryLabel } from "@shared/group-categories";
 import { shortTime } from "@shared/time";
 import { Avatar } from "@/components/Avatar";
+import { BackButton } from "@/components/BackButton";
 import { Button } from "@/components/Button";
+import { Chips } from "@/components/Chips";
 import { EmptyState } from "@/components/EmptyState";
+import { Field } from "@/components/Field";
 import { PressableScale } from "@/components/PressableScale";
-import { Screen } from "@/components/Screen";
+import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
-import { groupMeta, joinGroup, leaveGroup, useGroupPosts, useGroups } from "@/lib/places";
+import { useFriends } from "@/lib/people";
+import { joinGroup, useGroupPosts, useGroups } from "@/lib/places";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { supabase } from "@/lib/supabase";
-import { Icon } from "@/icons/Icon";
+import { useSystemBars } from "@/lib/system-bars";
+import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
-import { ease, fonts, radius, space, stagger } from "@/theme/tokens";
+import { ease, fonts, radius, space, spring, stagger } from "@/theme/tokens";
 
-/** A group: its cover, what it's about, Join or Leave, and its posts, with a box to post in it. */
+type Role = "admin" | "moderator" | "member";
+type Member = { user_id: string; role: Role; full_name: string | null; avatar_url: string | null };
+type Request = { id: string; user_id: string; full_name: string | null; avatar_url: string | null };
+type Section = "posts" | "members";
+const RANK: Record<string, number> = { admin: 0, moderator: 1, member: 2 };
+
+/** Who's in the group (with their roles) and, for admins and moderators, who's asking to join. */
+function useGroupPeople(id: string, enabled: boolean, staff: boolean) {
+  return useQuery({
+    queryKey: ["group-people", id, staff],
+    enabled,
+    queryFn: async () => {
+      const [{ data: rows, error }, reqs] = await Promise.all([
+        supabase.from("group_members").select("user_id, role").eq("group_id", id),
+        staff
+          ? supabase.from("group_join_requests").select("id, user_id").eq("group_id", id).order("created_at")
+          : Promise.resolve({ data: [] as { id: string; user_id: string }[] }),
+      ]);
+      if (error) throw error;
+      const ids = [...new Set([...(rows ?? []).map((r) => r.user_id), ...(reqs.data ?? []).map((r) => r.user_id)])];
+      const { data: profs } = ids.length
+        ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids)
+        : { data: [] as { id: string; full_name: string | null; avatar_url: string | null }[] };
+      const p = new Map((profs ?? []).map((x) => [x.id, x]));
+      const members: Member[] = (rows ?? [])
+        .map((r) => ({
+          user_id: r.user_id,
+          role: (r.role as Role) ?? "member",
+          full_name: p.get(r.user_id)?.full_name ?? null,
+          avatar_url: p.get(r.user_id)?.avatar_url ?? null,
+        }))
+        .sort((a, b) => (RANK[a.role] ?? 3) - (RANK[b.role] ?? 3) || (a.full_name ?? "").localeCompare(b.full_name ?? ""));
+      const requests: Request[] = (reqs.data ?? []).map((r) => ({
+        id: r.id,
+        user_id: r.user_id,
+        full_name: p.get(r.user_id)?.full_name ?? null,
+        avatar_url: p.get(r.user_id)?.avatar_url ?? null,
+      }));
+      return { members, requests };
+    },
+  });
+}
+
+/**
+ * A group, as on the web: the cover, its name (tap for About), who's in it, one main button
+ * (Invite, Join or Requested) and a ⋯ menu; then Posts and Members. Admins and moderators see
+ * who's asking to join, and admins can change roles or remove people.
+ */
 export default function GroupPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useUserId()!;
   const profile = useMyProfile().data;
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const toast = useToast();
   const qc = useQueryClient();
-  const g = useGroups(me).data?.find((x) => x.id === id);
+  useSystemBars({ icons: "light" });
+  const groups = useGroups(me);
+  const g = groups.data?.find((x) => x.id === id);
   const canSee = !!g && (g.member || !g.is_private);
+  const people = useGroupPeople(id, !!g && canSee, true);
+  const members = people.data?.members ?? [];
+  const requests = people.data?.requests ?? [];
+  const myRole = members.find((m) => m.user_id === me)?.role ?? null;
+  const isAdmin = myRole === "admin";
+  const isStaff = isAdmin || myRole === "moderator";
   const posts = useGroupPosts(id, canSee);
+  const [section, setSection] = useState<Section>("posts");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState<null | "about" | "menu" | "edit" | "invite">(null);
+  const [person, setPerson] = useState<Member | null>(null);
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["groups", me] });
+    qc.invalidateQueries({ queryKey: ["group-people", id] });
+  };
 
-  const act = async (fn: () => Promise<void>, done: string) => {
+  const run = async (fn: () => PromiseLike<{ error: { message: string } | null } | void>, done?: string) => {
+    if (busy) return;
     setBusy(true);
     haptic.light();
     try {
-      await fn();
-      toast.show(done);
-      qc.invalidateQueries({ queryKey: ["groups", me] });
+      const res = await fn();
+      if (res && res.error) throw res.error;
+      if (done) toast.show(done);
+      refresh();
     } catch (e) {
       toast.show(friendlyError(e), "error");
     } finally {
@@ -65,123 +138,682 @@ export default function GroupPage() {
     qc.invalidateQueries({ queryKey: ["group-posts", id] });
   };
 
-  return (
-    <Screen title={g?.name ?? "Group"} back>
-      {!g ? (
-        <View style={{ gap: 12 }}>
-          <Skeleton w="100%" h={160} r={16} />
-          <Skeleton w={220} h={20} />
+  const removePost = (postId: string) =>
+    run(async () => {
+      const r = await supabase.from("group_posts").delete().eq("id", postId);
+      qc.invalidateQueries({ queryKey: ["group-posts", id] });
+      return r;
+    }, "Post deleted");
+
+  const admins = members.filter((m) => m.role === "admin").length;
+  const leave = () => {
+    setSheet(null);
+    if (members.length === 1)
+      return run(async () => {
+        let r: { error: { message: string; code?: string } | null } = await supabase.rpc("delete_group_as_last_member", { _group: id });
+        if (r.error?.code === "PGRST202") r = await supabase.from("groups").delete().eq("id", id);
+        if (!r.error) router.back();
+        return r;
+      }, "The group was deleted");
+    if (isAdmin && admins === 1) return toast.show("Make someone else an admin first, so the group keeps one.");
+    return run(() => supabase.from("group_members").delete().eq("group_id", id).eq("user_id", me), `You left ${g?.name}`);
+  };
+
+  const faces = members.slice(0, 5);
+  const memberLine = useMemo(() => {
+    const names = members.map((m) => m.full_name?.split(" ")[0]).filter(Boolean) as string[];
+    if (!names.length) return "";
+    if (names.length <= 2) return names.join(" and ");
+    return `${names.slice(0, 2).join(", ")} and ${names.length - 2} ${names.length - 2 === 1 ? "other" : "others"}`;
+  }, [members]);
+
+  if (!g) {
+    return (
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <Skeleton w="100%" h={190} r={0} />
+        <View style={{ padding: space.page, gap: 10 }}>
+          <Skeleton w={220} h={24} />
+          <Skeleton w={160} h={12} />
         </View>
-      ) : (
-        <>
-          <View style={[styles.cover, { backgroundColor: colors.secondary }]}>
-            {g.image_url ? (
-              <Image source={{ uri: g.image_url }} style={StyleSheet.absoluteFill} contentFit="cover" />
-            ) : (
-              <Icon name="UsersRound" size={36} color={colors.mutedForeground} />
-            )}
-          </View>
-          <Text variant="second" tone="muted" style={{ marginTop: 12 }}>
-            {groupMeta(g)}
-          </Text>
-          {!!g.description && (
-            <Text variant="body" style={{ marginTop: 8 }}>
-              {g.description}
+        <View style={[styles.back, { top: insets.top + 10 }]}>
+          <BackButton glass />
+        </View>
+      </View>
+    );
+  }
+
+  const meta = [
+    g.is_private ? "Private" : "Public",
+    g.members != null ? `${g.members} ${g.members === 1 ? "member" : "members"}` : null,
+    categoryLabel(g.category),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {g.image_url ? (
+          <Image source={{ uri: g.image_url }} style={styles.cover} contentFit="cover" />
+        ) : (
+          <LinearGradient
+            colors={["hsla(15, 52%, 43%, 0.22)", colors.secondary]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.cover}
+          />
+        )}
+
+        <View style={[styles.sheetTop, { backgroundColor: colors.background }]}>
+          <PressableScale scaleTo={0.99} onPress={() => setSheet("about")} accessibilityLabel={`About ${g.name}`}>
+            <Text style={styles.name}>
+              {g.name} <Icon name="ChevronRight" size={20} color={colors.mutedForeground} />
             </Text>
-          )}
-          <View style={{ marginTop: 14 }}>
-            {g.member ? (
-              <Button
-                label="Leave group"
-                icon="LogOut"
-                variant="soft"
-                loading={busy}
-                onPress={() => act(() => leaveGroup(me, g.id), `You left ${g.name}`)}
-              />
-            ) : g.requested ? (
-              <Text variant="second" tone="muted">
-                Request sent. An admin will let you in.
-              </Text>
-            ) : (
-              <Button
-                label={g.is_private ? "Ask to join" : "Join group"}
-                icon="UserPlus"
-                loading={busy}
-                onPress={() => act(() => joinGroup(me, g), g.is_private ? "Request sent" : `You joined ${g.name}`)}
-              />
-            )}
+          </PressableScale>
+          <View style={styles.metaRow}>
+            <Icon name={g.is_private ? "Lock" : "Globe"} size={14} color={colors.mutedForeground} />
+            <Text variant="second" tone="muted">
+              {meta}
+            </Text>
           </View>
 
-          {g.member && (
-            <View style={[styles.composer, { borderColor: colors.border }]}>
-              <Avatar uri={profile?.avatar_url} name={profile?.full_name} size={36} />
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                placeholder={`Post in ${g.name}`}
-                placeholderTextColor={colors.mutedForeground}
-                selectionColor={colors.primary}
-                multiline
-                style={[styles.input, { backgroundColor: colors.secondary, color: colors.foreground }]}
-              />
-              {!!text.trim() && (
-                <PressableScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Post"
-                  scaleTo={0.88}
-                  onPress={post}
-                  style={[styles.send, { backgroundColor: colors.foreground }]}
-                >
-                  <Icon name="Send" size={17} color={colors.background} />
-                </PressableScale>
+          {faces.length > 0 && (
+            <PressableScale scaleTo={0.99} onPress={() => (g.member ? setSection("members") : setSheet("about"))} style={styles.faces}>
+              <View style={{ flexDirection: "row" }}>
+                {faces.map((m, i) => (
+                  <View key={m.user_id} style={[styles.face, { borderColor: colors.background, marginLeft: i ? -8 : 0 }]}>
+                    <Avatar uri={m.avatar_url} name={m.full_name} size={26} />
+                  </View>
+                ))}
+              </View>
+              <Text variant="second" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+                {memberLine}
+              </Text>
+            </PressableScale>
+          )}
+
+          <View style={styles.actions}>
+            <View style={{ flex: 1 }}>
+              {g.member ? (
+                <Button label="Invite" icon="UserPlus" full onPress={() => setSheet("invite")} />
+              ) : g.requested ? (
+                <Button
+                  label="Requested"
+                  icon="Clock"
+                  variant="soft"
+                  full
+                  loading={busy}
+                  onPress={() =>
+                    run(() => supabase.from("group_join_requests").delete().eq("group_id", id).eq("user_id", me), "Request withdrawn")
+                  }
+                />
+              ) : (
+                <Button
+                  label={g.is_private ? "Ask to join" : "Join group"}
+                  icon="UserPlus"
+                  full
+                  loading={busy}
+                  onPress={() =>
+                    run(
+                      async () => {
+                        await joinGroup(me, g);
+                      },
+                      g.is_private ? "Request sent. An admin will let you in." : `You joined ${g.name}`
+                    )
+                  }
+                />
               )}
             </View>
-          )}
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="More for this group"
+              scaleTo={0.92}
+              onPress={() => setSheet("menu")}
+              style={[styles.more, { backgroundColor: colors.secondary }]}
+            >
+              <Icon name="MoreHorizontal" size={20} color={colors.foreground} />
+            </PressableScale>
+          </View>
+        </View>
 
-          {!canSee ? (
-            <EmptyState icon="Lock" title="This group is private" body="Join to see its posts and who's in it." />
-          ) : posts.isLoading ? null : (posts.data ?? []).length === 0 ? (
-            <EmptyState
-              icon="FileText"
-              title="No posts yet"
-              body={g.member ? "Start the first conversation." : "Join to start the first conversation."}
-            />
-          ) : (
-            posts.data!.map((p, i) => (
-              <Animated.View
-                key={p.id}
-                entering={FadeInDown.delay(stagger(i)).duration(320).easing(ease.out)}
-                style={[styles.post, { borderColor: colors.border }]}
-              >
-                <View style={styles.author}>
-                  <Avatar uri={p.profiles?.avatar_url} name={p.profiles?.full_name} size={36} />
-                  <View>
-                    <Text variant="name">{p.profiles?.full_name ?? "Someone"}</Text>
-                    <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
-                      {shortTime(p.created_at)}
-                    </Text>
-                  </View>
+        <Tabs section={section} onChange={setSection} badge={isStaff ? requests.length : 0} />
+
+        {isStaff && requests.length > 0 && section === "posts" && (
+          <PressableScale
+            scaleTo={0.99}
+            onPress={() => setSection("members")}
+            style={[styles.askBanner, { borderColor: "hsla(15, 52%, 43%, 0.25)" }]}
+          >
+            <View style={{ flexDirection: "row" }}>
+              {requests.slice(0, 3).map((r, i) => (
+                <View key={r.id} style={[styles.face, { borderColor: colors.background, marginLeft: i ? -8 : 0 }]}>
+                  <Avatar uri={r.avatar_url} name={r.full_name} size={28} />
                 </View>
-                {!!p.content && <Text variant="body">{p.content}</Text>}
-                {!!p.image_url && <Image source={{ uri: p.image_url }} style={styles.photo} contentFit="cover" />}
-              </Animated.View>
-            ))
+              ))}
+            </View>
+            <Text variant="body" style={{ flex: 1 }} numberOfLines={1}>
+              {requests.length} {requests.length === 1 ? "person" : "people"} asked to join
+            </Text>
+            <Icon name="ChevronRight" size={16} color={colors.mutedForeground} />
+          </PressableScale>
+        )}
+
+        {!canSee ? (
+          <EmptyState
+            icon="Lock"
+            title="This group is private"
+            body="Ask to join and an admin will let you in. Then you'll see its posts and people."
+          />
+        ) : section === "posts" ? (
+          <View>
+            {g.member && (
+              <View style={[styles.composer, { borderColor: colors.border }]}>
+                <Avatar uri={profile?.avatar_url} name={profile?.full_name} size={36} />
+                <TextInput
+                  value={text}
+                  onChangeText={setText}
+                  placeholder="Write something to the group"
+                  placeholderTextColor={colors.mutedForeground}
+                  selectionColor={colors.primary}
+                  multiline
+                  style={[styles.input, { backgroundColor: colors.secondary, color: colors.foreground }]}
+                />
+                {!!text.trim() && (
+                  <PressableScale
+                    accessibilityRole="button"
+                    accessibilityLabel="Post"
+                    scaleTo={0.88}
+                    onPress={post}
+                    style={[styles.send, { backgroundColor: colors.foreground }]}
+                  >
+                    <Icon name="Send" size={17} color={colors.background} />
+                  </PressableScale>
+                )}
+              </View>
+            )}
+            {posts.isLoading ? (
+              <View style={{ padding: space.page, gap: 10 }}>
+                <Skeleton w="100%" h={90} r={14} />
+              </View>
+            ) : (posts.data ?? []).length === 0 ? (
+              <EmptyState
+                icon="FileText"
+                title="No posts yet"
+                body={g.member ? "Start the first conversation." : "Join to start the first conversation."}
+              />
+            ) : (
+              posts.data!.map((p, i) => (
+                <Animated.View
+                  key={p.id}
+                  entering={FadeInDown.delay(stagger(i)).duration(320).easing(ease.out)}
+                  style={[styles.post, { borderColor: colors.border }]}
+                >
+                  <View style={styles.author}>
+                    <Avatar uri={p.profiles?.avatar_url} name={p.profiles?.full_name} size={36} />
+                    <View style={{ flex: 1 }}>
+                      <Text variant="name">{p.profiles?.full_name ?? "Someone"}</Text>
+                      <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
+                        {shortTime(p.created_at)}
+                      </Text>
+                    </View>
+                    {(p.user_id === me || isStaff) && (
+                      <PressableScale accessibilityLabel="Delete post" hitSlop={10} onPress={() => removePost(p.id)}>
+                        <Icon name="Trash2" size={18} color={colors.mutedForeground} />
+                      </PressableScale>
+                    )}
+                  </View>
+                  {!!p.content && <Text variant="body">{p.content}</Text>}
+                  {!!p.image_url && <Image source={{ uri: p.image_url }} style={styles.photo} contentFit="cover" />}
+                </Animated.View>
+              ))
+            )}
+          </View>
+        ) : (
+          <View style={{ paddingTop: 8 }}>
+            {isStaff && requests.length > 0 && (
+              <>
+                <Text variant="sectionTitle" style={styles.pad}>
+                  Asking to join · {requests.length}
+                </Text>
+                {requests.map((r) => (
+                  <View key={r.id} style={styles.personRow}>
+                    <Avatar uri={r.avatar_url} name={r.full_name} size={42} />
+                    <Text variant="name" numberOfLines={1} style={{ flex: 1 }}>
+                      {r.full_name ?? "Someone"}
+                    </Text>
+                    <PressableScale
+                      accessibilityRole="button"
+                      scaleTo={0.94}
+                      onPress={() =>
+                        run(() => supabase.rpc("approve_group_request", { _request: r.id }), `${r.full_name ?? "They"} joined the group`)
+                      }
+                      style={[styles.smallBtn, { backgroundColor: colors.foreground }]}
+                    >
+                      <Text variant="chip" color={colors.background}>
+                        Let in
+                      </Text>
+                    </PressableScale>
+                    <PressableScale
+                      accessibilityRole="button"
+                      scaleTo={0.94}
+                      onPress={() => run(() => supabase.from("group_join_requests").delete().eq("id", r.id), "Request declined")}
+                      style={[styles.smallBtn, { backgroundColor: colors.secondary }]}
+                    >
+                      <Text variant="chip">Decline</Text>
+                    </PressableScale>
+                  </View>
+                ))}
+              </>
+            )}
+            <Text variant="sectionTitle" style={[styles.pad, { marginTop: 10 }]}>
+              Members · {members.length}
+            </Text>
+            {members.map((m) => (
+              <PressableScale
+                key={m.user_id}
+                scaleTo={0.99}
+                onPress={() =>
+                  isAdmin && m.user_id !== me ? setPerson(m) : router.push({ pathname: "/profile/[id]", params: { id: m.user_id } })
+                }
+                style={styles.personRow}
+              >
+                <Avatar uri={m.avatar_url} name={m.full_name} size={42} />
+                <View style={{ flex: 1 }}>
+                  <Text variant="name" numberOfLines={1}>
+                    {m.full_name ?? "Ember user"}
+                    {m.user_id === me ? " (you)" : ""}
+                  </Text>
+                  <Text variant="second" tone="muted">
+                    {m.role === "admin" ? "Admin" : m.role === "moderator" ? "Moderator" : "Member"}
+                  </Text>
+                </View>
+                {isAdmin && m.user_id !== me && <Icon name="MoreHorizontal" size={18} color={colors.mutedForeground} />}
+              </PressableScale>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+
+      <View style={[styles.back, { top: insets.top + 10 }]}>
+        <BackButton glass />
+      </View>
+
+      {/* About */}
+      <Sheet open={sheet === "about"} onClose={() => setSheet(null)} height={0.55}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: space.page, gap: 10, paddingBottom: 24 }}>
+          <Text variant="sectionTitle">About this group</Text>
+          <Text variant="body">{g.description || "No description yet."}</Text>
+          <View style={styles.metaRow}>
+            <Icon name={g.is_private ? "Lock" : "Globe"} size={15} color={colors.mutedForeground} />
+            <Text variant="second" tone="muted">
+              {g.is_private
+                ? "Private: only members see who's in it and what they post."
+                : "Public: anyone can see who's in it and what they post."}
+            </Text>
+          </View>
+          {!!categoryLabel(g.category) && (
+            <View style={styles.metaRow}>
+              <Icon name="Tag" size={15} color={colors.mutedForeground} />
+              <Text variant="second" tone="muted">
+                {categoryLabel(g.category)}
+              </Text>
+            </View>
           )}
-        </>
-      )}
-    </Screen>
+        </ScrollView>
+      </Sheet>
+
+      {/* ⋯ menu */}
+      <Sheet open={sheet === "menu"} onClose={() => setSheet(null)} height={0.42}>
+        <View style={{ paddingHorizontal: 8 }}>
+          <MenuRow icon="Info" label="About this group" onPress={() => setSheet("about")} />
+          {g.member && <MenuRow icon="Users" label="Members" onPress={() => (setSheet(null), setSection("members"))} />}
+          {isAdmin && <MenuRow icon="Pencil" label="Edit group" onPress={() => setSheet("edit")} />}
+          {g.member && (
+            <MenuRow icon="LogOut" label={members.length === 1 ? "Leave and delete group" : "Leave group"} danger onPress={leave} />
+          )}
+        </View>
+      </Sheet>
+
+      <EditGroupSheet
+        open={sheet === "edit"}
+        group={{ id: g.id, name: g.name, description: g.description, is_private: !!g.is_private }}
+        onClose={() => setSheet(null)}
+        onSaved={() => {
+          setSheet(null);
+          refresh();
+          toast.show("Group updated", "success");
+        }}
+      />
+
+      <InviteSheet
+        open={sheet === "invite"}
+        me={me}
+        groupId={id}
+        memberIds={new Set(members.map((m) => m.user_id))}
+        onClose={() => setSheet(null)}
+        onAdded={refresh}
+      />
+
+      {/* An admin's choices for one member. */}
+      <Sheet open={!!person} onClose={() => setPerson(null)} height={0.46}>
+        {person && (
+          <View style={{ paddingHorizontal: 8 }}>
+            <View style={[styles.personRow, { paddingTop: 0 }]}>
+              <Avatar uri={person.avatar_url} name={person.full_name} size={42} />
+              <Text variant="name" style={{ flex: 1 }} numberOfLines={1}>
+                {person.full_name ?? "Ember user"}
+              </Text>
+            </View>
+            <MenuRow
+              icon="UserRound"
+              label="See profile"
+              onPress={() => (setPerson(null), router.push({ pathname: "/profile/[id]", params: { id: person.user_id } }))}
+            />
+            {person.role !== "admin" && (
+              <MenuRow
+                icon="Crown"
+                label="Make admin"
+                onPress={() => {
+                  const p = person;
+                  setPerson(null);
+                  run(
+                    () => supabase.rpc("set_group_member_role", { _group: id, _user: p.user_id, _role: "admin" }),
+                    `${p.full_name ?? "They"} can now manage the group`
+                  );
+                }}
+              />
+            )}
+            {person.role === "member" && (
+              <MenuRow
+                icon="ShieldCheck"
+                label="Make moderator"
+                onPress={() => {
+                  const p = person;
+                  setPerson(null);
+                  run(
+                    () => supabase.rpc("set_group_member_role", { _group: id, _user: p.user_id, _role: "moderator" }),
+                    `${p.full_name ?? "They"} can now help moderate`
+                  );
+                }}
+              />
+            )}
+            {person.role !== "member" && (
+              <MenuRow
+                icon="UserMinus"
+                label={person.role === "admin" ? "Remove as admin" : "Remove as moderator"}
+                onPress={() => {
+                  const p = person;
+                  setPerson(null);
+                  run(() => supabase.rpc("set_group_member_role", { _group: id, _user: p.user_id, _role: "member" }), "Role changed");
+                }}
+              />
+            )}
+            <MenuRow
+              icon="Ban"
+              label="Remove from group"
+              danger
+              onPress={() => {
+                const p = person;
+                setPerson(null);
+                run(() => supabase.rpc("remove_group_member", { _group: id, _user: p.user_id }), `${p.full_name ?? "They"} was removed`);
+              }}
+            />
+          </View>
+        )}
+      </Sheet>
+    </View>
+  );
+}
+
+function Tabs({ section, onChange, badge }: { section: Section; onChange: (s: Section) => void; badge: number }) {
+  const { colors } = useTheme();
+  const [w, setW] = useState(0);
+  const half = w / 2;
+  const line = useAnimatedStyle(
+    () => ({ transform: [{ translateX: withSpring(section === "posts" ? 0 : half, spring.snappy) }] }),
+    [section, half]
+  );
+  return (
+    <View style={[styles.tabs, { borderColor: colors.border }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {(["posts", "members"] as Section[]).map((s) => {
+        const on = s === section;
+        return (
+          <PressableScale
+            key={s}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            scaleTo={0.97}
+            onPress={() => {
+              if (on) return;
+              haptic.tick();
+              onChange(s);
+            }}
+            style={styles.tab}
+          >
+            <Text
+              style={{ fontFamily: on ? fonts.sansSemiBold : fonts.sansMedium, fontSize: 15 }}
+              color={on ? colors.foreground : colors.mutedForeground}
+            >
+              {s === "posts" ? "Posts" : "Members"}
+            </Text>
+            {s === "members" && badge > 0 && (
+              <View style={[styles.badge, { backgroundColor: colors.primary }]}>
+                <Text style={{ fontSize: 11, fontFamily: fonts.sansSemiBold }} color={colors.primaryForeground}>
+                  {badge}
+                </Text>
+              </View>
+            )}
+          </PressableScale>
+        );
+      })}
+      {w > 0 && <Animated.View style={[styles.underline, { width: half - 48, backgroundColor: colors.foreground }, line]} />}
+    </View>
+  );
+}
+
+function MenuRow({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) {
+  const { colors } = useTheme();
+  const tint = danger ? colors.destructive : colors.foreground;
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      scaleTo={0.98}
+      onPress={() => {
+        haptic.tick();
+        onPress();
+      }}
+      style={styles.menuRow}
+    >
+      <Icon name={icon} size={20} color={tint} />
+      <Text variant="body" color={tint}>
+        {label}
+      </Text>
+    </PressableScale>
+  );
+}
+
+function EditGroupSheet({
+  open,
+  group,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  group: { id: string; name: string; description: string | null; is_private: boolean };
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [name, setName] = useState(group.name);
+  const [description, setDescription] = useState(group.description ?? "");
+  const [privacy, setPrivacy] = useState<"public" | "private">(group.is_private ? "private" : "public");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setName(group.name);
+    setDescription(group.description ?? "");
+    setPrivacy(group.is_private ? "private" : "public");
+  }, [open, group.name, group.description, group.is_private]);
+  const save = async () => {
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    const { error } = await supabase
+      .from("groups")
+      .update({ name: name.trim(), description: description.trim() || null, is_private: privacy === "private" })
+      .eq("id", group.id);
+    setSaving(false);
+    if (error) return toast.show(friendlyError(error), "error");
+    haptic.success();
+    onSaved();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} height={0.7} expandTo={0.92}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.page, gap: 14, paddingBottom: 30 }}>
+        <Text variant="sectionTitle">Edit group</Text>
+        <Field label="Name" value={name} onChangeText={setName} maxLength={120} />
+        <Field
+          label="What's it about?"
+          value={description}
+          onChangeText={setDescription}
+          multiline
+          style={{ minHeight: 90, textAlignVertical: "top", paddingTop: 12 }}
+        />
+        <Text variant="second">Who can join</Text>
+        <Chips
+          scroll={false}
+          options={[
+            { value: "public" as const, label: "Anyone" },
+            { value: "private" as const, label: "People you approve" },
+          ]}
+          value={privacy}
+          onChange={setPrivacy}
+        />
+        <Button label={saving ? "Saving…" : "Save"} full loading={saving} disabled={!name.trim()} onPress={save} />
+      </ScrollView>
+    </Sheet>
+  );
+}
+
+function InviteSheet({
+  open,
+  me,
+  groupId,
+  memberIds,
+  onClose,
+  onAdded,
+}: {
+  open: boolean;
+  me: string;
+  groupId: string;
+  memberIds: Set<string>;
+  onClose: () => void;
+  onAdded: () => void;
+}) {
+  const { colors } = useTheme();
+  const toast = useToast();
+  const friends = useFriends(me, open);
+  const [q, setQ] = useState("");
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const shown = (friends.data ?? []).filter((f) => !q.trim() || f.full_name?.toLowerCase().includes(q.trim().toLowerCase()));
+  const add = async (fid: string, name: string | null) => {
+    haptic.light();
+    const { error } = await supabase.rpc("add_group_member", { _group: groupId, _user: fid });
+    if (error) return toast.show(friendlyError(error), "error");
+    setAdded((s) => new Set(s).add(fid));
+    toast.show(`${name ?? "They"} ${name ? "was" : "were"} invited`);
+    onAdded();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} height={0.7} expandTo={0.92}>
+      <View style={{ paddingHorizontal: space.page, gap: 10, flex: 1 }}>
+        <Text variant="sectionTitle">Invite friends</Text>
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder="Search friends"
+          placeholderTextColor={colors.mutedForeground}
+          style={[styles.search, { backgroundColor: colors.secondary, color: colors.foreground }]}
+        />
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
+          {shown.length === 0 ? (
+            <Text variant="second" tone="muted" style={{ paddingVertical: 14 }}>
+              {friends.isLoading ? "Loading your friends…" : "No friends to invite yet."}
+            </Text>
+          ) : (
+            shown.map((f) => {
+              const inIt = memberIds.has(f.id) || added.has(f.id);
+              return (
+                <View key={f.id} style={[styles.personRow, { paddingHorizontal: 0 }]}>
+                  <Avatar uri={f.avatar_url} name={f.full_name} size={40} />
+                  <Text variant="name" numberOfLines={1} style={{ flex: 1 }}>
+                    {f.full_name ?? "Ember user"}
+                  </Text>
+                  {inIt ? (
+                    <Text variant="second" tone="muted">
+                      {memberIds.has(f.id) ? "In the group" : "Invited"}
+                    </Text>
+                  ) : (
+                    <PressableScale
+                      scaleTo={0.94}
+                      onPress={() => add(f.id, f.full_name)}
+                      style={[styles.smallBtn, { backgroundColor: colors.secondary }]}
+                    >
+                      <Text variant="chip">Invite</Text>
+                    </PressableScale>
+                  )}
+                </View>
+              );
+            })
+          )}
+        </ScrollView>
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  cover: { height: 170, borderRadius: radius.card, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  flex: { flex: 1 },
+  back: { position: "absolute", left: 12 },
+  cover: { width: "100%", height: 190 },
+  sheetTop: {
+    marginTop: -20,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: space.page,
+    paddingTop: 16,
+    paddingBottom: 14,
+  },
+  name: { fontFamily: fonts.serif, fontSize: 28, lineHeight: 33 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
+  faces: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 },
+  face: { borderWidth: 2, borderRadius: 999 },
+  actions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16 },
+  more: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  tabs: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth },
+  tab: { flex: 1, height: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  underline: { position: "absolute", bottom: 0, left: 24, height: 2, borderRadius: 1 },
+  badge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center" },
+  askBanner: {
+    marginHorizontal: space.page,
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    backgroundColor: "hsla(15, 52%, 43%, 0.07)",
+  },
   composer: {
     flexDirection: "row",
     alignItems: "flex-end",
     gap: 10,
     paddingVertical: 14,
-    marginTop: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: space.page,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   input: {
@@ -196,13 +828,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   send: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  post: {
-    paddingVertical: 14,
-    gap: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginHorizontal: -space.page,
-    paddingHorizontal: space.page,
-  },
+  post: { paddingVertical: 14, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.page },
   author: { flexDirection: "row", alignItems: "center", gap: 10 },
   photo: { height: 220, borderRadius: radius.card, marginTop: 4 },
+  pad: { paddingHorizontal: space.page, paddingVertical: 6 },
+  personRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page, paddingVertical: 8 },
+  smallBtn: { height: 32, paddingHorizontal: 14, borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
+  menuRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 12, paddingVertical: 14 },
+  search: { height: 44, borderRadius: 12, paddingHorizontal: 12, fontFamily: fonts.sans, fontSize: 15 },
 });
