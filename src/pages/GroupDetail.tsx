@@ -540,7 +540,7 @@ const GroupDetail = () => {
           </div>
           <div className="flex gap-5 border-b border-border px-4" aria-hidden="true">
             {["Discussion", "Chat", "Members", "Events"].map((l, i) => (
-              <span key={l} className={cn("flex h-11 items-center text-[15px] font-semibold text-muted-foreground/60", i === 0 && "text-primary/60 shadow-[inset_0_-3px_0_hsl(var(--primary)/0.4)]")}>{l}</span>
+              <span key={l} className={cn("flex h-11 items-center text-[15px] font-semibold text-muted-foreground/60", i === 0 && "text-foreground/60 shadow-[inset_0_-2px_0_hsl(var(--foreground)/0.4)]")}>{l}</span>
             ))}
           </div>
           <PostSkeleton photo={false} />
@@ -708,7 +708,7 @@ const GroupDetail = () => {
                   aria-pressed={active}
                   className={cn(
                     "h-11 shrink-0 whitespace-nowrap text-[15px] transition-colors",
-                    active ? "font-bold text-primary shadow-[inset_0_-3px_0_hsl(var(--primary))]" : "font-semibold text-muted-foreground hover:text-foreground"
+                    active ? "font-semibold text-foreground shadow-[inset_0_-2px_0_hsl(var(--foreground))]" : "font-medium text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {o.label}
