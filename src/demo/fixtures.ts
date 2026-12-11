@@ -282,7 +282,24 @@ const reels: Row[] = [1, 2, 3].map((i) => ({
   created_at: ago(200 * i),
 }));
 
+// Likes and comments on reels (comments carry their author, since the sample server only
+// fills in one level of embedded rows).
+const reel_likes: Row[] = reels.flatMap((r, ri) => [1, 2, 3, 4, 5, 6].slice(0, 6 - ri * 2).map((k) => ({ id: id(1350 + ri * 10 + k), reel_id: r.id, user_id: P(k), created_at: ago(30) })));
+const reel_comments: Row[] = reels.flatMap((r, ri) =>
+  [["This light is unreal", 2], ["Where in Lekki is this?", 4], ["Saving this for later", 6]].slice(0, 3 - ri).map(([content, who], k) => ({
+    id: id(1380 + ri * 10 + k),
+    reel_id: r.id,
+    user_id: P(who as number),
+    content,
+    parent_id: null,
+    created_at: ago(20 + k * 15),
+    profiles: { full_name: profiles[who as number].full_name, avatar_url: profiles[who as number].avatar_url },
+  })),
+);
+
 export const tables: Record<string, Row[]> = {
+  reel_likes,
+  reel_comments,
   profiles,
   posts,
   friendships,
