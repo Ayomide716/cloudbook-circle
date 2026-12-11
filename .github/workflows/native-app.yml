@@ -49,6 +49,9 @@ jobs:
     env:
       # Shows the "Shared parts" review page in this build's Menu.
       EXPO_PUBLIC_REVIEW: "1"
+      # Source maps go to Sentry only once a SENTRY_AUTH_TOKEN secret is added to the repo.
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_DISABLE_AUTO_UPLOAD: ${{ secrets.SENTRY_AUTH_TOKEN == '' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
 

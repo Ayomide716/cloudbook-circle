@@ -11,13 +11,17 @@ import { ToastProvider } from "@/components/Toast";
 import { CallProvider } from "@/lib/calls/CallProvider";
 import { queryClient } from "@/lib/query";
 import { SessionProvider, useSession } from "@/lib/session";
+import { initSentry, wrapRoot } from "@/lib/sentry";
 import { preloadSounds } from "@/lib/sounds";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 
 // The plain system launch screen stays up until the fonts are in; then the "ember." splash takes over.
 SplashScreen.preventAutoHideAsync().catch(() => {});
+initSentry();
 
-export default function RootLayout() {
+export default wrapRoot(RootLayout);
+
+function RootLayout() {
   const [loaded, error] = useFonts({
     "Figtree-Regular": require("../../assets/fonts/Figtree-Regular.ttf"),
     "Figtree-Medium": require("../../assets/fonts/Figtree-Medium.ttf"),

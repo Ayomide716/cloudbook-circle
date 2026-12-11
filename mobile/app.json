@@ -87,6 +87,14 @@
           "supportsBackgroundPlayback": false,
           "supportsPictureInPicture": false
         }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://de.sentry.io/",
+          "organization": "ayomidedev",
+          "project": "ember-mobile"
+        }
       ]
     ],
     "experiments": {

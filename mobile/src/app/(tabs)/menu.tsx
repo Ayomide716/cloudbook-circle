@@ -7,6 +7,7 @@ import { IconButton } from "@/components/IconButton";
 import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { Group, Row } from "@/components/settings/Group";
+import { reportProblem } from "@/lib/sentry";
 import { Switch } from "@/components/Switch";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
@@ -117,6 +118,7 @@ export default function Menu() {
       )}
 
       <Group index={4}>
+        <Row icon="Flag" label="Report a problem" second="Or shake your phone, on any screen" onPress={reportProblem} />
         <Row icon="LogOut" label="Log out" danger onPress={() => supabase.auth.signOut()} />
       </Group>
 
