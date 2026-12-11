@@ -174,7 +174,8 @@ const Menu = () => {
 
   return (
     // A soft grey page with white cards on it, so each group of things reads as one block.
-    <div className="min-h-screen bg-secondary dark:bg-background">
+    // The grey runs on under the floating tab bar too (the page's room for it), so no lighter strip shows.
+    <div className="min-h-screen bg-secondary dark:bg-background max-md:-mb-[calc(6.75rem+env(safe-area-inset-bottom,0px))] max-md:pb-[calc(6.75rem+env(safe-area-inset-bottom,0px))]">
       <Navigation currentUserId={userId || undefined} />
 
       <div className="page-stagger mx-auto max-w-2xl px-4 pb-6 sm:py-4">
