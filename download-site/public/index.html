@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ember for Android</title>
+<meta name="description" content="Friends, groups, chats and reels in one warm, simple place. Download Ember for Android.">
+<!-- Not for search engines until the public launch. -->
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a17" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/favicon.png">
+<link rel="preload" href="/newsreader-500.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Newsreader";src:url(/newsreader-500.woff2) format("woff2");font-weight:500;font-style:normal;font-display:swap}
+:root{
+  --paper:hsl(40 34% 95%);--ink:hsl(40 10% 12%);--graphite:hsl(38 8% 39%);
+  --clay:hsl(15 52% 43%);--dot:hsl(15 55% 50%);--line:hsl(40 24% 85%);--oat:hsl(39 28% 90%);
+  --btn:hsl(40 10% 12%);--btn-text:hsl(40 43% 98%);
+  --shadow:0 28px 60px -30px hsl(30 20% 20% / .28);
+  --serif:"Newsreader",Georgia,"Times New Roman",serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:hsl(40 7% 10%);--ink:hsl(39 28% 90%);--graphite:hsl(38 8% 64%);
+  --clay:hsl(16 55% 62%);--dot:hsl(16 55% 62%);--line:hsl(40 6% 20%);--oat:hsl(40 6% 15%);
+  --btn:hsl(39 28% 90%);--btn-text:hsl(40 10% 10%);
+  --shadow:0 28px 60px -30px hsl(0 0% 0% / .6);
+}}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.55 var(--sans);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{width:100%;max-width:1040px;margin:0 auto;padding:0 24px}
+header{padding:22px 0 0}
+.mark{font:500 28px/1 var(--serif);letter-spacing:-.02em;text-decoration:none}
+.mark i{font-style:normal;color:var(--dot)}
+
+.hero{display:grid;gap:48px;padding:56px 0 72px;align-items:center}
+.eyebrow{margin:0 0 14px;font-size:14px;letter-spacing:.02em;color:var(--graphite)}
+h1{margin:0;font:500 clamp(44px,12vw,72px)/1.02 var(--serif);letter-spacing:-.025em}
+.lede{margin:20px 0 32px;max-width:28ch;font-size:19px;line-height:1.5;color:var(--graphite)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:340px;min-height:56px;padding:0 28px;border-radius:999px;background:var(--btn);color:var(--btn-text);font:600 17px/1 var(--sans);text-decoration:none;-webkit-tap-highlight-color:transparent;transition:opacity .15s ease}
+.btn:active{opacity:.82}
+.btn:focus-visible{outline:2px solid var(--clay);outline-offset:3px}
+.btn svg{width:18px;height:18px;flex:none}
+.meta{margin:14px 0 0;font-size:14px;color:var(--graphite);min-height:1.55em}
+.note{margin:14px 0 0;max-width:34ch;font-size:15px;color:var(--graphite)}
+.note a{color:var(--clay);text-underline-offset:3px}
+[hidden]{display:none!important}
+
+.phone{justify-self:center;width:min(78vw,300px);aspect-ratio:350/790;border-radius:38px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--oat)}
+.phone img{display:block;width:100%;height:100%;object-fit:cover}
+
+section{border-top:1px solid var(--line);padding:56px 0}
+h2{margin:0 0 28px;font:500 clamp(30px,7vw,40px)/1.1 var(--serif);letter-spacing:-.02em}
+.features{list-style:none;margin:0;padding:0;display:grid}
+.features li{padding:18px 0;border-top:1px solid var(--line)}
+.features li:first-child{border-top:0;padding-top:0}
+.features b{display:block;font-weight:600;margin-bottom:2px}
+.features span{color:var(--graphite)}
+
+.steps{counter-reset:s;list-style:none;margin:0;padding:0;display:grid;gap:22px;max-width:560px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:32px 1fr;gap:14px;align-items:start}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--oat);font:600 15px/1 var(--sans);color:var(--ink)}
+.steps p{margin:4px 0 0}
+.steps .sub{display:block;margin-top:4px;font-size:15px;color:var(--graphite)}
+.aside{margin:32px 0 0;max-width:560px;font-size:15px;color:var(--graphite)}
+
+footer{border-top:1px solid var(--line);padding:28px 0 calc(40px + env(safe-area-inset-bottom));font-size:14px;color:var(--graphite);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
+footer a{color:var(--ink);text-underline-offset:3px}
+
+@media (min-width:860px){
+  .hero{grid-template-columns:1.1fr .9fr;padding:88px 0 104px}
+  .btn{width:auto}
+  .phone{width:300px}
+  section{display:grid;grid-template-columns:.8fr 1.2fr;gap:48px;padding:72px 0}
+  h2{margin:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><a class="mark" href="/" aria-label="Ember home">ember<i>.</i></a></header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <p class="eyebrow">Ember for Android</p>
+        <h1>Your people, closer.</h1>
+        <p class="lede">Friends, groups, chats and reels in one warm, simple place.</p>
+        <a class="btn" id="dl" href="/download">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6.5 10.5 12 16l5.5-5.5M5 20h14"/></svg>
+          <span id="dl-label">Download for Android</span>
+        </a>
+        <p class="meta" id="meta">Free</p>
+        <p class="note" id="started" hidden>Your download has started. When it finishes, open it from your notifications.</p>
+        <p class="note" id="other" hidden>This download is for Android phones. On an iPhone or a computer, you can <a href="https://ayo-chat-xi.vercel.app">use Ember in your browser</a>.</p>
+      </div>
+      <div class="phone"><img src="/feed.webp?v=1" width="350" height="790" alt="The Ember home feed, with stories along the top and a friend's photo post." decoding="async"></div>
+    </div>
+
+    <section aria-labelledby="inside">
+      <h2 id="inside">What's inside</h2>
+      <ul class="features">
+        <li><b>Chats and calls</b><span>Message friends, send voice notes, and call with voice or video.</span></li>
+        <li><b>Reels and stories</b><span>Short videos and everyday moments from the people you follow.</span></li>
+        <li><b>Groups and events</b><span>Find your people, plan things together, and buy and sell on the marketplace.</span></li>
+        <li><b>Easy on data</b><span>Videos are sized for phones, and you can save them to watch offline.</span></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="install">
+      <h2 id="install">Installing takes a minute</h2>
+      <div>
+        <ol class="steps">
+          <li><p>Tap <b>Download for Android</b>.<span class="sub">The file saves to your phone. It's a one-time download; updates are smaller.</span></p></li>
+          <li><p>Open the file when it finishes.<span class="sub">Tap the download notification, or find it in your Files app under Downloads.</span></p></li>
+          <li><p>Allow the install if Android asks.<span class="sub">Tap <b>Settings</b>, turn on <b>Allow from this source</b>, then go back and tap <b>Install</b>.</span></p></li>
+        </ol>
+        <p class="aside">Ember isn't on the Play Store yet, so Android asks you to confirm apps you download yourself. You only need to allow it once.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>© 2026 Ember</span>
+    <span>On an iPhone or a computer? <a href="https://ayo-chat-xi.vercel.app">Use Ember in your browser</a></span>
+  </footer>
+</div>
+<script>
+(function(){
+  var ua = navigator.userAgent || "";
+  var android = /Android/i.test(ua);
+  if (!android) document.getElementById("other").hidden = false;
+
+  var meta = document.getElementById("meta");
+  fetch("/api/latest").then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+    if (!j || !j.bytes) return;
+    var mb = Math.round(j.bytes / 1048576);
+    var parts = ["Free", mb + " MB"];
+    if (j.published) {
+      var d = new Date(j.published);
+      parts.push("Updated " + d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }));
+    }
+    meta.textContent = parts.join(" · ");
+  }).catch(function(){});
+
+  var btn = document.getElementById("dl"), label = document.getElementById("dl-label");
+  btn.addEventListener("click", function(){
+    if (!android) return;
+    label.textContent = "Downloading…";
+    document.getElementById("started").hidden = false;
+    setTimeout(function(){ label.textContent = "Download for Android"; }, 6000);
+  });
+})();
+</script>
+</body>
+</html>
