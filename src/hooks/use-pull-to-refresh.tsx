@@ -13,6 +13,8 @@ export const usePullToRefresh = ({
 }: UsePullToRefreshOptions) => {
   const [pullDistance, setPullDistance] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  // True while a finger is pulling (the content follows it with no easing).
+  const [dragging, setDragging] = useState(false);
   const startY = useRef(0);
   const isPulling = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -38,12 +40,14 @@ export const usePullToRefresh = ({
         // Moving up, or the page has scrolled: this isn't a pull.
         isPulling.current = false;
         pullRef.current = 0;
+        setDragging(false);
         setPullDistance(0);
         stopListening();
         return;
       }
       const distance = Math.min(diff * 0.5, maxPullDistance);
       pullRef.current = distance;
+      setDragging(true);
       setPullDistance(distance);
       if (distance > 10 && e.cancelable) e.preventDefault();
     };
@@ -59,6 +63,7 @@ export const usePullToRefresh = ({
 
     const onEnd = async () => {
       stopListening();
+      setDragging(false);
       if (!isPulling.current) return;
       isPulling.current = false;
       if (pullRef.current >= threshold && !refreshingRef.current) {
@@ -92,6 +97,7 @@ export const usePullToRefresh = ({
     pullDistance,
     isRefreshing,
     isPullingDown: pullDistance > 0,
+    dragging,
     pullProgress: Math.min(pullDistance / threshold, 1),
   };
 };

@@ -12,6 +12,8 @@ import { m as motion } from "framer-motion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useBottomSpace } from "@/hooks/use-bottom-space";
 import { haptic } from "@/lib/haptics";
+import { useEffect, useState } from "react";
+import { SWIPE_TABS, TAB_DRAG_EVENT } from "@/lib/tab-swipe";
 
 /** Which tab the glass highlight sat on last time, so on a new page it slides over from there. */
 let lastPillColumn: number | null = null;
@@ -64,6 +66,36 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
   const fromColumn = lastPillColumn;
   lastPillColumn = pillColumn;
 
+  // While you swipe sideways between tabs, the highlight leans toward the tab you're heading to.
+  const [drag, setDrag] = useState(0);
+  useEffect(() => {
+    const onDrag = (e: Event) => setDrag((e as CustomEvent<{ progress: number }>).detail.progress);
+    window.addEventListener(TAB_DRAG_EVENT, onDrag);
+    return () => window.removeEventListener(TAB_DRAG_EVENT, onDrag);
+  }, []);
+  const COLUMN: Record<string, number> = { "/": 0, "/reels": 1, "/messages": 3, "/menu": 4 };
+  const swipeIndex = SWIPE_TABS.indexOf(location.pathname);
+  const towards = drag && swipeIndex >= 0 ? SWIPE_TABS[swipeIndex + (drag > 0 ? 1 : -1)] : undefined;
+  const pillAt = pillColumn !== null && towards ? pillColumn + (COLUMN[towards] - pillColumn) * Math.abs(drag) : pillColumn;
+
+  // Scrolling down slims the bar (labels tuck away); scrolling up, or reaching the top, brings it back.
+  const [slim, setSlim] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    let run = 0;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const d = y - last;
+      last = y;
+      if (y < 80) { run = 0; setSlim(false); return; }
+      run = Math.sign(run) === Math.sign(d) ? run + d : d;
+      if (run > 28) setSlim(true);
+      else if (run < -18) setSlim(false);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const renderTab = (tab: (typeof tabs)[number]) => {
     const active = isActive(tab.path);
     return (
@@ -79,7 +111,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
         <span className={cn("relative flex flex-col items-center gap-[3px]", active ? "text-foreground" : "text-muted-foreground")}>
           {/* Outlines, solid and in the brand colour on the tab you're on. */}
           <tab.icon className="h-[22px] w-[22px]" fill={active ? "currentColor" : undefined} />
-          <span className={cn("text-[10px] font-medium leading-none tracking-[0.01em]")} aria-hidden="true">{tab.label}</span>
+          <span className="dock-label text-[10px] font-medium leading-none tracking-[0.01em]" aria-hidden="true">{tab.label}</span>
           {tab.badge > 0 && (
             <span className="absolute -top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] rounded-full bg-badge px-1 text-[10px] font-semibold leading-[18px] text-white text-center ring-2 ring-[hsl(var(--background)/0.9)]">
               {tab.badge > 9 ? "9+" : tab.badge}
@@ -96,20 +128,22 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
     <nav
       aria-label="Main"
       className={cn(
-        "app-dock glass-dock fixed inset-x-3 z-50 mx-auto max-w-[440px] rounded-full bottom-[calc(env(safe-area-inset-bottom,0px)+10px)] md:hidden",
+        "app-dock glass-dock fixed inset-x-3 z-50 mx-auto rounded-full bottom-[calc(env(safe-area-inset-bottom,0px)+10px)] md:hidden",
+        slim ? "max-w-[300px]" : "max-w-[440px]",
         // Over full-screen reels it turns dark glass.
         location.pathname.startsWith("/reels") && "dark"
       )}
     >
-      <div className="relative grid h-[62px] grid-cols-5 px-1.5">
+      <div data-slim={slim || undefined} className={cn("dock-grid relative grid grid-cols-5 px-1.5", slim ? "h-[50px]" : "h-[62px]")}>
         {/* The tab you're on sits in a lighter pill of glass that glides from tab to tab. */}
         {pillColumn !== null && (
           <div className="pointer-events-none absolute inset-y-[5px] left-1.5 right-1.5" aria-hidden="true">
             <motion.span
               className="glass-dock-pill absolute inset-y-0 left-0 w-1/5 rounded-full"
               initial={{ x: `${(fromColumn ?? pillColumn) * 100}%` }}
-              animate={{ x: `${pillColumn * 100}%` }}
-              transition={{ type: "spring", stiffness: 380, damping: 32, mass: 0.9 }}
+              animate={{ x: `${(pillAt ?? pillColumn) * 100}%` }}
+              // Follows the finger exactly during a swipe; springs everywhere else.
+              transition={drag ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 32, mass: 0.9 }}
             />
           </div>
         )}
@@ -126,7 +160,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
                 className="flex min-h-11 min-w-14 items-center justify-center outline-none"
               >
                 {/* The one filled button in the bar. */}
-                <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-foreground text-background shadow-[0_4px_12px_-4px_hsl(var(--foreground)/0.45)]">
+                <span className={cn("flex items-center justify-center rounded-full bg-foreground text-background shadow-[0_4px_12px_-4px_hsl(var(--foreground)/0.45)] transition-[width,height] duration-300", slim ? "h-[30px] w-[30px]" : "h-[34px] w-[34px]")}>
                   <Plus className="h-[18px] w-[18px]" strokeWidth={2.2} />
                 </span>
               </motion.button>
@@ -161,7 +195,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
               <AvatarImage src={avatarUrl || undefined} alt="" />
               <AvatarFallback className="text-[10px] font-bold">{name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
             </Avatar>
-            <span className={cn("text-[10px] font-medium leading-none tracking-[0.01em]")} aria-hidden="true">Menu</span>
+            <span className="dock-label text-[10px] font-medium leading-none tracking-[0.01em]" aria-hidden="true">Menu</span>
             {friendRequests > 0 && (
               <span className="absolute -top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] rounded-full bg-badge px-1 text-[10px] font-semibold leading-[18px] text-white text-center ring-2 ring-[hsl(var(--background)/0.9)]">
                 {friendRequests > 9 ? "9+" : friendRequests}

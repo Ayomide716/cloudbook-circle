@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
 import { storyReplyImage } from "@/lib/story-reply";
 import { features } from "@/lib/features";
 import CloseFriendsDialog from "@/components/stories/CloseFriendsDialog";
@@ -37,6 +37,15 @@ import { readOverlay, STORY_BACKGROUNDS, type StoryOverlay } from "@/lib/story-o
 import type { Json } from "@/integrations/supabase/types";
 import StoryOverlayLayer from "@/components/stories/StoryOverlayLayer";
 import { useNavigate } from "react-router-dom";
+
+/** Where a person's story ring is on screen (if it's showing), for the viewer's iris. */
+function storyRingRect(userId: string): DOMRect | null {
+  const el = document.querySelector(`[data-story-ring="${CSS.escape(userId)}"]`);
+  const r = el?.getBoundingClientRect();
+  return r && r.width && r.bottom > 0 && r.top < innerHeight ? r : null;
+}
+const irisAt = (r: DOMRect) => `circle(${r.width / 2}px at ${r.left + r.width / 2}px ${r.top + r.height / 2}px)`;
+const irisFull = (r: DOMRect) => `circle(${Math.hypot(innerWidth, innerHeight) * 1.05}px at ${r.left + r.width / 2}px ${r.top + r.height / 2}px)`;
 
 /** The emoji for each face, in the message the story's owner gets. */
 const REACTION_CHARS: Record<string, string> = {
@@ -111,6 +120,31 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
 
   // Viewer state
   const [viewerOpen, setViewerOpen] = useState(false);
+  // The viewer opens out of the story's ring like an iris, and closes back into it.
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const viewerUserRef = useRef<string | null>(null);
+  const closingRef = useRef(false);
+  // Set once a touch on the viewer has moved, so lifting it isn't read as a tap.
+  const movedRef = useRef(false);
+  const dragRef = useRef<{ x: number; y: number; dy: number } | null>(null);
+  const closeViewer = useCallback(() => {
+    const el = viewerRef.current;
+    const ring = viewerUserRef.current ? storyRingRect(viewerUserRef.current) : null;
+    if (!el || !ring || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setViewerOpen(false);
+      return;
+    }
+    if (closingRef.current) return;
+    closingRef.current = true;
+    const anim = el.animate(
+      [
+        { clipPath: irisFull(ring), transform: el.style.transform || "none", borderRadius: el.style.borderRadius || "0px" },
+        { clipPath: irisAt(ring), transform: "none", borderRadius: "0px" },
+      ],
+      { duration: 320, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" },
+    );
+    anim.onfinish = () => { closingRef.current = false; setViewerOpen(false); };
+  }, []);
   const [activeGroupIndex, setActiveGroupIndex] = useState(0);
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -299,7 +333,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
         : groups.filter((_, i) => i !== activeGroupIndex)
     );
     if (remaining.length === 0) {
-      setViewerOpen(false);
+      closeViewer();
     } else {
       setActiveStoryIndex((idx) => Math.min(idx, remaining.length - 1));
       setIsPaused(false);
@@ -314,9 +348,9 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
       setActiveGroupIndex(prev => prev + 1);
       setActiveStoryIndex(0);
     } else {
-      setViewerOpen(false);
+      closeViewer();
     }
-  }, [activeGroup, activeStoryIndex, activeGroupIndex, storyGroups.length]);
+  }, [activeGroup, activeStoryIndex, activeGroupIndex, storyGroups.length, closeViewer]);
 
   // Read the latest pause state inside the timer without restarting it (pausing must not reset progress).
   const isPausedRef = useRef(isPaused);
@@ -367,6 +401,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
   useEffect(() => () => window.clearTimeout(tapTimer.current), []);
   const onStoryPointerUp = (e: React.PointerEvent<HTMLElement>) => {
     window.clearTimeout(holdTimer.current);
+    if (movedRef.current) { if (held.current) { held.current = false; setIsPaused(false); } return; }
     if (held.current) { held.current = false; setIsPaused(false); return; }
     const box = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - box.left) / box.width;
@@ -448,7 +483,19 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
     });
   }, [viewerOpen]);
 
+  // Grow out of the ring you tapped.
+  useLayoutEffect(() => {
+    const el = viewerRef.current;
+    if (!viewerOpen || !el || !viewerUserRef.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ring = storyRingRect(viewerUserRef.current);
+    if (!ring) return;
+    el.animate([{ clipPath: irisAt(ring) }, { clipPath: irisFull(ring) }], { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+  }, [viewerOpen]);
+  // Closing goes back into the ring of the person you're watching now.
+  useEffect(() => { viewerUserRef.current = activeGroup?.userId ?? null; }, [activeGroup?.userId]);
+
   const openViewer = (groupIndex: number) => {
+    viewerUserRef.current = storyGroups[groupIndex]?.userId ?? null;
     setActiveGroupIndex(groupIndex);
     setActiveStoryIndex(0);
     setIsPaused(false);
@@ -500,7 +547,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
           ring on anything you haven't watched, and the name underneath. */}
       {/* Always there, as in the redesign: "Your story" first (tap to add one), then friends'. */}
       <div className="feed-stories sm:mb-4">
-        <div className="flex gap-3.5 overflow-x-auto px-3 py-2 scrollbar-hide sm:px-1">
+        <div className="story-track flex gap-3.5 overflow-x-auto px-4 py-2 scrollbar-hide sm:px-1">
           {!myGroup && (
             <StoryBubble label="Your story" onClick={() => setIsCreating(true)} ariaLabel="Create a story" ring="none" add>
               <Avatar className="h-full w-full">
@@ -521,6 +568,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
                 label={mine ? "Your story" : group.profile.full_name?.split(" ")[0] || "User"}
                 ariaLabel={mine ? "Your story" : `${group.profile.full_name || "User"}'s story`}
                 onClick={() => openViewer(index)}
+                ringId={group.userId}
                 ring={group.hasUnviewed ? (group.closeFriends ? "close" : "new") : "seen"}
                 onAdd={mine ? () => setIsCreating(true) : undefined}
               >
@@ -623,7 +671,40 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
       {/* Rendered at <body> level so no transformed/filtered ancestor (pull-to-refresh, page
           animations) can offset the full-screen viewer. */}
       {viewerOpen && activeGroup && activeStory && createPortal(
-        <div className="fixed inset-x-0 top-0 bottom-[var(--keyboard-inset,0px)] z-[100] bg-black flex items-center justify-center">
+        <div
+          ref={viewerRef}
+          className="fixed inset-x-0 top-0 bottom-[var(--keyboard-inset,0px)] z-[100] bg-black flex items-center justify-center overflow-hidden"
+          // Pull down to close: the story follows your finger, shrinking a little, and goes back
+          // into its ring once you've pulled far enough.
+          onTouchStart={(e) => {
+            movedRef.current = false;
+            const t = e.touches[0];
+            dragRef.current = e.touches.length === 1 && !(e.target as Element).closest("input, textarea, button, a") ? { x: t.clientX, y: t.clientY, dy: 0 } : null;
+          }}
+          onTouchMove={(e) => {
+            const d = dragRef.current;
+            const el = viewerRef.current;
+            if (!d || !el) return;
+            const t = e.touches[0];
+            const dx = t.clientX - d.x, dy = t.clientY - d.y;
+            if (Math.abs(dx) > 10 || Math.abs(dy) > 10) movedRef.current = true;
+            if (dy <= 0 || Math.abs(dy) < Math.abs(dx)) return;
+            d.dy = dy;
+            el.style.transition = "none";
+            el.style.transform = `translateY(${dy}px) scale(${1 - Math.min(dy / 1600, 0.15)})`;
+            el.style.borderRadius = `${Math.min(dy / 4, 28)}px`;
+          }}
+          onTouchEnd={() => {
+            const d = dragRef.current;
+            const el = viewerRef.current;
+            dragRef.current = null;
+            if (!d || !el || !d.dy) return;
+            if (d.dy > 110) { closeViewer(); return; }
+            el.style.transition = "transform 320ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 320ms ease-out";
+            el.style.transform = "";
+            el.style.borderRadius = "";
+          }}
+        >
           <DarkStatusBar />
           {/* Progress bars */}
           {/* Below the phone's status bar (the Android app and installed apps draw under it). */}
@@ -677,7 +758,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
               <Button variant="ghost" size="icon" className="tap-target text-white hover:bg-white/20 h-10 w-10 rounded-full [&_svg]:size-5" onClick={() => setIsPaused(p => !p)} aria-label={isPaused ? "Play" : "Pause"}>
                 {isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
               </Button>
-              <Button variant="ghost" size="icon" className="tap-target text-white hover:bg-white/20 h-10 w-10 rounded-full [&_svg]:size-5" onClick={() => setViewerOpen(false)} aria-label="Close">
+              <Button variant="ghost" size="icon" className="tap-target text-white hover:bg-white/20 h-10 w-10 rounded-full [&_svg]:size-5" onClick={() => closeViewer()} aria-label="Close">
                 <X className="h-5 w-5" />
               </Button>
             </div>
@@ -714,7 +795,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
                 overlay={readOverlay(activeStory.overlay)}
                 isOwn={isOwnStory}
                 onPause={(p) => setIsPaused(p)}
-                onOpen={(path) => { setViewerOpen(false); navigate(path); }}
+                onOpen={(path) => { closeViewer(); navigate(path); }}
               />
             </div>
           )}
@@ -810,17 +891,20 @@ interface StoryBubbleProps {
   add?: boolean;
   /** A + badge that adds another story (on your own bubble when you have one). */
   onAdd?: () => void;
+  /** Whose ring this is, so the story viewer can open out of it and close back into it. */
+  ringId?: string;
   children: React.ReactNode;
 }
 
 /** One round story bubble with the name under it. */
-const StoryBubble = ({ label, ariaLabel, onClick, ring, add, onAdd, children }: StoryBubbleProps) => (
+const StoryBubble = ({ label, ariaLabel, onClick, ring, add, onAdd, ringId, children }: StoryBubbleProps) => (
   <div className="flex w-[68px] flex-shrink-0 flex-col items-center gap-1">
     <div className="relative">
       <button
         type="button"
         onClick={onClick}
         aria-label={ariaLabel}
+        data-story-ring={ringId}
         className={cn(
           "block h-[64px] w-[64px] rounded-full p-[2px] transition-transform active:scale-95",
           ring === "new" ? "bg-brand" : ring === "close" ? "bg-green-500" : ring === "seen" ? "bg-border" : "bg-transparent"
