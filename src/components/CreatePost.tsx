@@ -26,7 +26,6 @@ import { BACKGROUND_MAX_LENGTH, POST_BACKGROUNDS, backgroundCss } from "@/lib/po
 import { features } from "@/lib/features";
 import { encodeMentions, plainMentions, type Mention } from "@/lib/mentions";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/post-draft";
-import MyStoryAvatar from "@/components/stories/MyStoryAvatar";
 import {
   Dialog,
   DialogClose,
@@ -295,8 +294,11 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
       {/* Your photo, a grey prompt field, then photo and video. */}
       <Card className="feed-section p-3 px-4 sm:p-4">
         <div className="flex items-center gap-3">
-          {/* Your photo is also your story: a glowing ring while it's up, a + to add one. */}
-          <MyStoryAvatar avatarUrl={currentUser.avatar_url} name={currentUser.full_name} />
+          {/* Just your photo: adding a story has its own place at the start of the stories row. */}
+          <Avatar className="h-10 w-10 flex-shrink-0">
+            <AvatarImage src={currentUser.avatar_url || undefined} alt="" />
+            <AvatarFallback className="bg-secondary text-secondary-foreground">{currentUser.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
+          </Avatar>
           
           <button
             onClick={() => setShowDialog(true)}
