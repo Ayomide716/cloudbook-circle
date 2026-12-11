@@ -26,23 +26,23 @@ const BootBars = ({ path, children }: { path: string; children: ReactNode }) => 
           </div>
         )}
       </div>
-      <div className="max-md:pb-[calc(3.9rem+env(safe-area-inset-bottom,0px))]">{children}</div>
+      <div className="max-md:pb-[calc(5.4rem+env(safe-area-inset-bottom,0px))]">{children}</div>
       <div
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background pb-[env(safe-area-inset-bottom,0px)] md:hidden"
+        className="glass-dock fixed inset-x-3 z-50 mx-auto max-w-[440px] rounded-full bottom-[calc(env(safe-area-inset-bottom,0px)+10px)] md:hidden"
         aria-hidden="true"
       >
         {/* The same five as the real tab bar: Home, Reels, Create, Chats, Menu. */}
-        <div className="grid h-[52px] grid-cols-5 items-center px-1">
+        <div className="grid h-[62px] grid-cols-5 items-center px-1.5">
           {([[Home, "Home", "/"], [Film, "Reels", "/reels"]] as const).map(([Icon, label, to]) => (
-            <span key={label} className={path === to ? "flex flex-col items-center gap-[3px] text-primary" : "flex flex-col items-center gap-[3px] text-muted-foreground"}>
+            <span key={label} className={path === to ? "flex flex-col items-center gap-[3px] text-foreground" : "flex flex-col items-center gap-[3px] text-muted-foreground"}>
               <Icon className="h-[22px] w-[22px]" fill={path === to ? "currentColor" : undefined} />
               <span className={path === to ? "text-[10px] font-bold leading-none" : "text-[10px] font-medium leading-none"}>{label}</span>
             </span>
           ))}
           <span className="flex items-center justify-center">
-            <span className="flex h-[34px] w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Plus className="h-5 w-5" strokeWidth={2.4} /></span>
+            <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-foreground text-background"><Plus className="h-[18px] w-[18px]" strokeWidth={2.2} /></span>
           </span>
-          <span className={path === "/messages" ? "flex flex-col items-center gap-[3px] text-primary" : "flex flex-col items-center gap-[3px] text-muted-foreground"}>
+          <span className={path === "/messages" ? "flex flex-col items-center gap-[3px] text-foreground" : "flex flex-col items-center gap-[3px] text-muted-foreground"}>
             <MessageCircle className="h-[22px] w-[22px]" fill={path === "/messages" ? "currentColor" : undefined} />
             <span className={path === "/messages" ? "text-[10px] font-bold leading-none" : "text-[10px] font-medium leading-none"}>Chats</span>
           </span>

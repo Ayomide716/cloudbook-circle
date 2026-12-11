@@ -13,6 +13,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useBottomSpace } from "@/hooks/use-bottom-space";
 import { haptic } from "@/lib/haptics";
 
+/** Which tab the glass highlight sat on last time, so on a new page it slides over from there. */
+let lastPillColumn: number | null = null;
+
 /** Sent when the current tab is tapped again while already at the top of the page. */
 export const TAB_RESELECT_EVENT = "cloudbook:tab-reselect";
 
@@ -28,7 +31,7 @@ interface BottomNavProps {
 }
 
 /**
- * The tab bar, docked to the bottom edge: Home, Reels, Create (a post, story or reel), Chats
+ * The tab bar, floating above the bottom edge as a frosted glass pill: Home, Reels, Create (a post, story or reel), Chats
  * and Menu (your photo; your profile, Friends, Groups and the rest are in the menu). A small
  * label under each icon; the tab you're on turns solid, in the brand colour, with a bold label.
  * Notifications are the bell in the top bar.
@@ -37,7 +40,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
   const navigate = useNavigate();
   const location = useLocation();
   // Toasts sit just above the tab bar (phones only; it's hidden on bigger screens).
-  useBottomSpace("--dock-space", typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches ? "3.9rem" : null);
+  useBottomSpace("--dock-space", typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches ? "4.75rem" : null);
 
   const tabs = [
     { icon: Home, path: "/", label: "Home", badge: 0 },
@@ -54,7 +57,12 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
     else window.dispatchEvent(new CustomEvent(TAB_RESELECT_EVENT, { detail: location.pathname }));
   };
 
-  const tabClass = "relative flex min-w-0 items-center justify-center";
+  const tabClass = "relative z-[1] flex min-w-0 items-center justify-center";
+
+  // The column the soft glass highlight sits under (Create, in the middle, never takes it).
+  const pillColumn = isActive("/") ? 0 : isActive("/reels") ? 1 : isActive("/messages") ? 3 : menuActive ? 4 : null;
+  const fromColumn = lastPillColumn;
+  lastPillColumn = pillColumn;
 
   const renderTab = (tab: (typeof tabs)[number]) => {
     const active = isActive(tab.path);
@@ -73,7 +81,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
           <tab.icon className="h-[22px] w-[22px]" fill={active ? "currentColor" : undefined} />
           <span className={cn("text-[10px] font-medium leading-none tracking-[0.01em]")} aria-hidden="true">{tab.label}</span>
           {tab.badge > 0 && (
-            <span className="absolute -top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] rounded-full bg-badge px-1 text-[10px] font-semibold leading-[18px] text-white text-center ring-2 ring-background">
+            <span className="absolute -top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] rounded-full bg-badge px-1 text-[10px] font-semibold leading-[18px] text-white text-center ring-2 ring-[hsl(var(--background)/0.9)]">
               {tab.badge > 9 ? "9+" : tab.badge}
             </span>
           )}
@@ -83,17 +91,28 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
   };
 
   return (
-    // Docked to the bottom edge, full width, as on Facebook and Instagram; the phone's gesture
-    // bar gets its own room underneath.
+    // A floating pill of frosted glass, lifted off the edge and clear of the phone's gesture bar;
+    // the page scrolls on underneath it (see .glass-dock in index.css).
     <nav
       aria-label="Main"
       className={cn(
-        "app-dock fixed inset-x-0 bottom-0 z-50 border-t border-border/70 bg-background/80 backdrop-blur-xl backdrop-saturate-150 pb-[env(safe-area-inset-bottom,0px)] md:hidden",
-        // Over full-screen reels it stays dark, as on Facebook's video tab (no white strip under the video).
+        "app-dock glass-dock fixed inset-x-3 z-50 mx-auto max-w-[440px] rounded-full bottom-[calc(env(safe-area-inset-bottom,0px)+10px)] md:hidden",
+        // Over full-screen reels it turns dark glass.
         location.pathname.startsWith("/reels") && "dark"
       )}
     >
-      <div className="grid h-[52px] grid-cols-5 px-1">
+      <div className="relative grid h-[62px] grid-cols-5 px-1.5">
+        {/* The tab you're on sits in a lighter pill of glass that glides from tab to tab. */}
+        {pillColumn !== null && (
+          <div className="pointer-events-none absolute inset-y-[5px] left-1.5 right-1.5" aria-hidden="true">
+            <motion.span
+              className="glass-dock-pill absolute inset-y-0 left-0 w-1/5 rounded-full"
+              initial={{ x: `${(fromColumn ?? pillColumn) * 100}%` }}
+              animate={{ x: `${pillColumn * 100}%` }}
+              transition={{ type: "spring", stiffness: 380, damping: 32, mass: 0.9 }}
+            />
+          </div>
+        )}
         {tabs.slice(0, 2).map(renderTab)}
 
         {/* Create, in the middle: a post, a story or a reel. */}
@@ -107,7 +126,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
                 className="flex min-h-11 min-w-14 items-center justify-center outline-none"
               >
                 {/* The one filled button in the bar. */}
-                <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[9px] border-[1.5px] border-current text-foreground">
+                <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-foreground text-background shadow-[0_4px_12px_-4px_hsl(var(--foreground)/0.45)]">
                   <Plus className="h-[18px] w-[18px]" strokeWidth={2.2} />
                 </span>
               </motion.button>
@@ -144,7 +163,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
             </Avatar>
             <span className={cn("text-[10px] font-medium leading-none tracking-[0.01em]")} aria-hidden="true">Menu</span>
             {friendRequests > 0 && (
-              <span className="absolute -top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] rounded-full bg-badge px-1 text-[10px] font-semibold leading-[18px] text-white text-center ring-2 ring-background">
+              <span className="absolute -top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] rounded-full bg-badge px-1 text-[10px] font-semibold leading-[18px] text-white text-center ring-2 ring-[hsl(var(--background)/0.9)]">
                 {friendRequests > 9 ? "9+" : friendRequests}
               </span>
             )}

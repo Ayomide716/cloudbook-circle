@@ -249,6 +249,47 @@
     .press:active { transform: none; opacity: 0.7; }
   }
 
+  /* The phone tab bar: a floating pill of frosted glass. Warm paper tint, a bright hairline
+     edge and a soft top highlight, with a low shadow so it sits just above the page. */
+  .glass-dock {
+    background: hsl(var(--background) / 0.62);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid hsl(0 0% 100% / 0.55);
+    box-shadow:
+      inset 0 1px 0 hsl(0 0% 100% / 0.65),
+      inset 0 -1px 0 hsl(var(--foreground) / 0.04),
+      0 12px 32px -12px hsl(25 30% 20% / 0.28),
+      0 2px 8px -2px hsl(25 30% 20% / 0.10);
+  }
+  .dark .glass-dock,
+  .glass-dock.dark {
+    background: hsl(var(--card) / 0.58);
+    border-color: hsl(0 0% 100% / 0.10);
+    box-shadow:
+      inset 0 1px 0 hsl(0 0% 100% / 0.10),
+      0 12px 32px -12px hsl(0 0% 0% / 0.6);
+  }
+  .glass-dock-pill {
+    background: hsl(var(--foreground) / 0.07);
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.5), inset 0 0 0 1px hsl(var(--foreground) / 0.04);
+  }
+  .dark .glass-dock-pill,
+  .glass-dock.dark .glass-dock-pill {
+    background: hsl(0 0% 100% / 0.12);
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.12);
+  }
+  /* Where blur is missing (some older Android web views), solid paper reads cleanly instead. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass-dock { background: hsl(var(--background) / 0.97); }
+    .dark .glass-dock, .glass-dock.dark { background: hsl(var(--card) / 0.97); }
+  }
+  /* "Reduce transparency" on the phone: the same, solid. */
+  @media (prefers-reduced-transparency: reduce) {
+    .glass-dock { background: hsl(var(--background)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .dark .glass-dock, .glass-dock.dark { background: hsl(var(--card)); }
+  }
+
   /* A profile section on a phone: flat on the paper with a hairline under it; on wide
      screens, a quiet bordered panel. */
   .profile-section {
@@ -366,8 +407,8 @@
   /* Room for the floating dock (mobile bottom bar / desktop dock) so it never covers content.
      Navigation adds this class to <body> whenever a dock is shown. */
   .has-dock {
-    /* Phones: the docked tab bar (52px) plus a little air. */
-    padding-bottom: calc(3.9rem + env(safe-area-inset-bottom, 0px));
+    /* Phones: the floating glass tab bar (62px, 10px off the edge) plus a little air. */
+    padding-bottom: calc(5.4rem + env(safe-area-inset-bottom, 0px));
   }
 
   @screen md {
