@@ -8,7 +8,6 @@ import { GestureDetector, useExclusiveGestures, useLongPressGesture, usePanGestu
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming, Easing } from "react-native-reanimated";
 import { openProfile } from "@/lib/nav";
 import { playable } from "@/lib/offline";
-import { useSaveOffline } from "@/components/useSaveOffline";
 import { Avatar } from "@/components/Avatar";
 import { HeartBurst } from "@/components/post/HeartBurst";
 import { PressableScale } from "@/components/PressableScale";
@@ -29,11 +28,18 @@ type Props = {
   near: boolean;
   muted: boolean;
   bottom: number;
-  onToggleMute: () => void;
   onLike: (reel: Reel, like: boolean) => void;
   onComments: (reel: Reel) => void;
-  /** Only for your own reels. */
-  onDelete?: (reel: Reel) => void;
+  /** Opens the ⋯ sheet (speed, auto scroll, clear display, report…). */
+  onMore: (reel: Reel) => void;
+  /** Playback speed from the ⋯ sheet. */
+  speed: number;
+  /** Auto scroll: play once and call onEnded, instead of looping. */
+  autoScroll: boolean;
+  onEnded: () => void;
+  /** Clear display: only the video shows. */
+  clear: boolean;
+  onExitClear: () => void;
 };
 
 /** One reel, full screen. Tap to pause, double-tap to like; the video's thin progress line at the bottom. */
@@ -44,20 +50,17 @@ export const ReelItem = memo(function ReelItem({
   near,
   muted,
   bottom,
-  onToggleMute,
   onLike,
   onComments,
-  onDelete,
+  onMore,
+  speed,
+  autoScroll,
+  onEnded,
+  clear,
+  onExitClear,
 }: Props) {
   // Cached on the phone: a reel seen once plays at once the next time.
   const local = playable(reel.video);
-  const offline = useSaveOffline({
-    url: reel.video,
-    title: reel.caption || `${reel.author.name}'s reel`,
-    thumb: reel.thumbnail,
-    kind: "reel",
-    id: reel.id,
-  });
   const player = useVideoPlayer(near ? { uri: local ?? reel.video, useCaching: local === reel.video } : null, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
@@ -86,6 +89,23 @@ export const ReelItem = memo(function ReelItem({
   useEffect(() => {
     player.muted = muted;
   }, [player, muted]);
+  useEffect(() => {
+    player.playbackRate = speed;
+  }, [player, speed]);
+  useEffect(() => {
+    player.loop = !autoScroll;
+  }, [player, autoScroll]);
+  // With auto scroll on, the next reel comes up when this one ends.
+  const ended = useRef(onEnded);
+  ended.current = onEnded;
+  const isActive = useRef(active);
+  isActive.current = active;
+  useEffect(() => {
+    const sub = player.addListener("playToEnd", () => {
+      if (isActive.current) ended.current();
+    });
+    return () => sub.remove();
+  }, [player]);
 
   useEffect(() => {
     if (active && !paused) player.play();
@@ -176,7 +196,7 @@ export const ReelItem = memo(function ReelItem({
       }
     },
     onFinalize: () => {
-      player.playbackRate = 1;
+      player.playbackRate = speed;
       setFast(false);
       setHeld((h) => {
         if (h && active && !paused) player.play();
@@ -229,7 +249,7 @@ export const ReelItem = memo(function ReelItem({
       <GestureDetector gesture={touches}>
         <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={paused ? "Play" : "Pause"} accessibilityRole="button" />
       </GestureDetector>
-      {fast && (
+      {fast && speed < 2 && (
         <Animated.View
           entering={FadeIn.duration(120)}
           exiting={FadeOut.duration(120)}
@@ -269,9 +289,28 @@ export const ReelItem = memo(function ReelItem({
       )}
       {burst > 0 && <HeartBurst key={burst} />}
 
-      <LinearGradient pointerEvents="none" colors={["transparent", "rgba(0,0,0,0.55)"]} style={[styles.shade, { height: bottom + 200 }]} />
+      {!clear && (
+        <LinearGradient
+          pointerEvents="none"
+          colors={["transparent", "rgba(0,0,0,0.55)"]}
+          style={[styles.shade, { height: bottom + 200 }]}
+        />
+      )}
+      {clear && (
+        <Animated.View entering={FadeIn.duration(200)} style={[styles.exitClear, { bottom: bottom + 24 }]}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="Show buttons again"
+            scaleTo={0.9}
+            onPress={onExitClear}
+            style={styles.exitBtn}
+          >
+            <Icon name="Minimize2" size={20} color="#fff" />
+          </PressableScale>
+        </Animated.View>
+      )}
 
-      <View style={[styles.side, { bottom: bottom + 18 }, held && styles.away]}>
+      <View style={[styles.side, { bottom: bottom + 18 }, (held || clear) && styles.away]} pointerEvents={clear ? "none" : "auto"}>
         <Action
           icon="Heart"
           solid={reel.liked}
@@ -297,23 +336,10 @@ export const ReelItem = memo(function ReelItem({
             Share.share({ message: `${WEB_URL}/reels/${reel.id}` }).catch(() => {});
           }}
         />
-        <Action
-          icon={offline.saved ? "CheckCircle" : "Download"}
-          solid={offline.saved}
-          label={offline.pct !== null ? `${Math.round(offline.pct * 100)}%` : offline.saved ? "Saved" : "Offline"}
-          a11y={offline.saved ? "Remove the offline copy" : "Save for offline"}
-          onPress={offline.toggle}
-        />
-        <Action
-          icon={muted ? "VolumeX" : "Volume2"}
-          label={muted ? "Muted" : "Sound"}
-          a11y={muted ? "Turn sound on" : "Mute"}
-          onPress={onToggleMute}
-        />
-        {onDelete && <Action icon="Trash2" label="Delete" a11y="Delete this reel" onPress={() => onDelete(reel)} />}
+        <Action icon="MoreHorizontal" label="More" a11y="More options" onPress={() => onMore(reel)} />
       </View>
 
-      <View style={[styles.info, { bottom: bottom + 18 }, held && styles.away]}>
+      <View style={[styles.info, { bottom: bottom + 18 }, (held || clear) && styles.away]} pointerEvents={clear ? "none" : "auto"}>
         <Pressable
           style={styles.author}
           accessibilityRole="button"
@@ -386,6 +412,8 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 
 const styles = StyleSheet.create({
   away: { opacity: 0 },
+  exitClear: { position: "absolute", right: 14 },
+  exitBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.4)" },
   fast: {
     position: "absolute",
     alignSelf: "center",

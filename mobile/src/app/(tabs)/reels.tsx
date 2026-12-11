@@ -7,6 +7,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
 import { PressableScale } from "@/components/PressableScale";
 import { ReelItem } from "@/components/reels/ReelItem";
+import { ReelMenu } from "@/components/reels/ReelMenu";
+import { hidePost, useHiddenPosts } from "@/lib/hidden";
+import { setPref, usePrefs } from "@/lib/prefs";
 import { useBottomSpace } from "@/components/TabBarContext";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
@@ -40,12 +43,19 @@ export default function Reels() {
   const [index, setIndex] = useState(0);
   const [muted, setMuted] = useState(false);
   const [commentsFor, setCommentsFor] = useState<Reel | null>(null);
+  const [menuFor, setMenuFor] = useState<Reel | null>(null);
+  // Speed and clear display last while you're on Reels; auto scroll is remembered.
+  const [speed, setSpeed] = useState(1);
+  const [clear, setClear] = useState(false);
+  const autoScroll = usePrefs().reelsAutoScroll;
+  const hidden = useHiddenPosts();
   useSystemBars({ icons: "light", hideStatusBar: true });
   // Plays only while Reels is the screen you're on: another tab, a screen on top or Ember in
   // the background pauses it. (It keeps playing under the comments, as the big apps do.)
   const focused = useScreenActive("/reels");
   const q = useReels(me, feed);
-  const reels = useMemo(() => q.data?.pages.flat() ?? [], [q.data]);
+  // "Not interested" hides a reel on this phone, as Hide post does for posts.
+  const reels = useMemo(() => (q.data?.pages.flat() ?? []).filter((r) => !hidden.has(r.id)), [q.data, hidden]);
   // The reel to go to: one named in the address, or the one you just posted once it's up.
   const [openReel, setOpenReel] = useState<string | undefined>(reelParam);
   useEffect(() => {
@@ -118,6 +128,18 @@ export default function Reels() {
   const toggleMute = useCallback(() => {
     setMuted((m) => !m);
   }, []);
+  const next = useCallback(() => {
+    const i = index + 1;
+    if (i < reels.length) list.current?.scrollToIndex({ index: i, animated: true });
+  }, [index, reels.length]);
+  const exitClear = useCallback(() => setClear(false), []);
+  const notInterested = useCallback(
+    (reel: Reel) => {
+      hidePost(reel.id);
+      toast.show("Got it. You won't see this reel again.");
+    },
+    [toast]
+  );
 
   return (
     <View style={styles.root}>
@@ -163,42 +185,65 @@ export default function Reels() {
               near={Math.abs(i - index) <= 1}
               muted={muted}
               bottom={bottom}
-              onToggleMute={toggleMute}
               onLike={like}
               onComments={setCommentsFor}
-              onDelete={item.author.id === me ? remove : undefined}
+              onMore={setMenuFor}
+              speed={speed}
+              autoScroll={autoScroll}
+              onEnded={next}
+              clear={clear}
+              onExitClear={exitClear}
             />
           )}
         />
       )}
-      <View style={[styles.switchWrap, { top: insets.top + 10 }]} pointerEvents="box-none">
-        <View style={styles.switch}>
-          <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(20,18,15,0.35)" }]} />
-          <Animated.View style={[styles.pill, pill]} />
-          {(["foryou", "friends"] as Feed[]).map((f) => (
-            <PressableScale
-              key={f}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: feed === f }}
-              scaleTo={0.95}
-              style={styles.seg}
-              onPress={() => {
-                if (feed === f) return;
-                setIndex(0);
-                setFeed(f);
-              }}
-            >
-              <Text
-                style={{ fontFamily: feed === f ? fonts.sansSemiBold : fonts.sansMedium, fontSize: 14 }}
-                color={feed === f ? "#fff" : "rgba(255,255,255,0.7)"}
+      {!clear && (
+        <View style={[styles.switchWrap, { top: insets.top + 10 }]} pointerEvents="box-none">
+          <View style={styles.switch}>
+            <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(20,18,15,0.35)" }]} />
+            <Animated.View style={[styles.pill, pill]} />
+            {(["foryou", "friends"] as Feed[]).map((f) => (
+              <PressableScale
+                key={f}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: feed === f }}
+                scaleTo={0.95}
+                style={styles.seg}
+                onPress={() => {
+                  if (feed === f) return;
+                  setIndex(0);
+                  setFeed(f);
+                }}
               >
-                {f === "foryou" ? "For you" : "Friends"}
-              </Text>
-            </PressableScale>
-          ))}
+                <Text
+                  style={{ fontFamily: feed === f ? fonts.sansSemiBold : fonts.sansMedium, fontSize: 14 }}
+                  color={feed === f ? "#fff" : "rgba(255,255,255,0.7)"}
+                >
+                  {f === "foryou" ? "For you" : "Friends"}
+                </Text>
+              </PressableScale>
+            ))}
+          </View>
         </View>
-      </View>
+      )}
+      <ReelMenu
+        reel={menuFor}
+        userId={me}
+        speed={speed}
+        autoScroll={autoScroll}
+        muted={muted}
+        onClose={() => setMenuFor(null)}
+        onSpeed={setSpeed}
+        onAutoScroll={(on) => {
+          setPref("reelsAutoScroll", on);
+          toast.show(on ? "Auto scroll on: the next reel comes up when one ends." : "Auto scroll off: reels play again when they end.");
+        }}
+        onClear={() => setClear(true)}
+        onToggleMute={toggleMute}
+        onNotInterested={notInterested}
+        onDelete={remove}
+      />
       {me && (
         <CommentsSheet
           reelId={commentsFor?.id ?? null}

@@ -11,9 +11,11 @@ type Prefs = {
   postedReel: boolean;
   /** Download app updates on mobile data too. Off: updates wait for Wi-Fi. */
   updatesOnMobileData: boolean;
+  /** Reels: when one ends, the next comes up instead of playing it again. Off at first, as on the web. */
+  reelsAutoScroll: boolean;
 };
 
-const DEFAULTS: Prefs = { tapSounds: false, keySounds: true, postedReel: false, updatesOnMobileData: false };
+const DEFAULTS: Prefs = { tapSounds: false, keySounds: true, postedReel: false, updatesOnMobileData: false, reelsAutoScroll: false };
 const KEY = "ember.prefs";
 let state: Prefs = DEFAULTS;
 const listeners = new Set<() => void>();

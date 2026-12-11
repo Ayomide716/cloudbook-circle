@@ -201,7 +201,7 @@ export function PostOptions({
           }}
         />
       ) : (
-        <ReportPost postId={post.id} userId={userId} onDone={close} />
+        <ReportForm type="post" targetId={post.id} userId={userId} onDone={close} />
       )}
     </Sheet>
   );
@@ -244,7 +244,18 @@ function EditPost({ post, onDone }: { post: Post; onDone: (content: string) => v
   );
 }
 
-function ReportPost({ postId, userId, onDone }: { postId: string; userId: string; onDone: () => void }) {
+/** Why you're reporting a post or a reel; the report goes to the admin tools. */
+export function ReportForm({
+  type,
+  targetId,
+  userId,
+  onDone,
+}: {
+  type: "post" | "reel";
+  targetId: string;
+  userId: string;
+  onDone: () => void;
+}) {
   const { colors } = useTheme();
   const toast = useToast();
   const [reason, setReason] = useState("");
@@ -255,14 +266,14 @@ function ReportPost({ postId, userId, onDone }: { postId: string; userId: string
     setSending(true);
     const { error } = await supabase.from("reports").insert({
       reporter_id: userId,
-      reported_type: "post",
-      reported_id: postId,
+      reported_type: type,
+      reported_id: targetId,
       reason,
       description: details.trim() || null,
     });
     setSending(false);
     if (error) return toast.show(friendlyError(error), "error");
-    toast.show("Thanks. We'll look at this post.");
+    toast.show(`Thanks. We'll look at this ${type}.`);
     onDone();
   };
   return (
