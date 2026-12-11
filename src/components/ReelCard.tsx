@@ -156,10 +156,10 @@ export default function ReelCard({
     else { video.pause(); setIsPaused(true); }
   }, []);
 
-  // As on Instagram: a single tap turns the sound on or off, with a speaker that flashes in the
-  // middle. A double tap on the left or right side goes back or forward 10 seconds (as on
-  // Facebook); in the middle it likes. Wait briefly before acting on one tap so a double tap
-  // doesn't also flip the sound.
+  // As on TikTok: a single tap pauses or plays (a small play mark shows while it's paused); the
+  // sound pill at the bottom turns the sound on or off. A double tap on the left or right side
+  // goes back or forward 10 seconds; in the middle it likes. Wait briefly before acting on one
+  // tap so a double tap doesn't also pause.
   const [seekFlash, setSeekFlash] = useState<{ side: -1 | 1; n: number } | null>(null);
   const singleTapTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(singleTapTimer.current), []);
@@ -223,12 +223,11 @@ export default function ReelCard({
       return;
     }
     lastTapRef.current = now;
-    // A tap on a paused reel (paused with Space or K) plays it again; otherwise it flips the sound.
     singleTapTimer.current = setTimeout(() => {
-      if (videoRef.current?.paused) togglePlayPause();
-      else flipSound();
-    }, 260);
-  }, [isLiked, reel.id, onLike, flipSound, togglePlayPause]);
+      togglePlayPause();
+      haptic(6);
+    }, 240);
+  }, [isLiked, reel.id, onLike, togglePlayPause]);
 
   // Going back (or forward) in a reel: drag along the timeline, or double-tap a side.
   const [scrub, setScrub] = useState<number | null>(null);
@@ -437,22 +436,25 @@ export default function ReelCard({
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="absolute inset-0 z-10 flex items-center justify-center bg-black/25"
+                  transition={{ duration: 0.18 }}
+                  className="absolute inset-0 z-10 flex items-center justify-center bg-black/10"
                   onClick={handleTap}
                 >
+                  {/* A quiet mark: small, see-through, no bounce. Tap again to play. */}
                   <motion.div
-                      initial={{ scale: 1.6 }}
-                      animate={{ scale: 1 }}
-                      transition={{ type: "spring", stiffness: 380, damping: 22 }}
-                      className="flex h-[72px] w-[72px] items-center justify-center rounded-full border border-white/20 bg-white/15 backdrop-blur-md"
+                      initial={{ scale: 0.85, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
+                      className="flex h-14 w-14 items-center justify-center rounded-full bg-black/30 backdrop-blur-sm"
+                      aria-hidden="true"
                     >
-                      <Play className="ml-1 h-8 w-8 fill-white text-white" />
+                      <Play className="ml-0.5 h-6 w-6 fill-white/90 text-white/90" />
                     </motion.div>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* Tapping flips the sound: the speaker pops up in the middle, then fades. */}
+            {/* The sound pill flips the sound: the speaker pops up in the middle, then fades. */}
             <AnimatePresence>
               {muteFlash > 0 && isActive && (
                 <motion.div
