@@ -3,23 +3,27 @@ import { Skeleton } from "@/components/ui/skeleton";
 /** One post: name and time, two lines of text, a full-width photo, the heart / comment / share row. */
 export const PostSkeleton = ({ photo = true }: { photo?: boolean }) => (
   <div className="feed-section overflow-hidden rounded-2xl border border-border bg-card">
-    <div className="flex items-center gap-2.5 px-4 pb-2.5 pt-3 sm:p-4">
+    <div className="flex items-center gap-3 px-4 pb-3 pt-3.5 sm:px-5 sm:pt-4">
       <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
       <div className="flex-1 space-y-1.5">
-        <Skeleton className="h-4 w-36" />
-        <Skeleton className="h-3 w-16" />
+        <Skeleton className="h-3.5 w-32 rounded-full" />
+        <Skeleton className="h-3 w-14 rounded-full" />
       </div>
     </div>
-    <div className="space-y-2 px-4 pb-3">
-      <Skeleton className="h-3.5 w-11/12" />
-      <Skeleton className="h-3.5 w-3/5" />
+    <div className="space-y-2.5 px-4 pb-3 sm:px-5">
+      <Skeleton className="h-4 w-11/12 rounded-full" />
+      <Skeleton className="h-4 w-3/5 rounded-full" />
     </div>
-    {photo && <Skeleton className="aspect-[4/3] w-full rounded-none" />}
-    <div className="flex items-center gap-5 px-4 py-3">
+    {photo && <Skeleton className="mx-3 aspect-[4/3] rounded-[14px] sm:mx-2.5" />}
+    <div className="flex items-center gap-6 px-4 py-3.5 sm:px-5">
+      <Skeleton className="h-[22px] w-[22px] rounded-full" />
+      <Skeleton className="h-[22px] w-[22px] rounded-full" />
+      <Skeleton className="h-[22px] w-[22px] rounded-full" />
+      <Skeleton className="ml-auto h-[22px] w-[22px] rounded-full" />
+    </div>
+    <div className="flex items-center gap-2.5 px-4 pb-4 sm:px-5">
       <Skeleton className="h-6 w-6 rounded-full" />
-      <Skeleton className="h-6 w-6 rounded-full" />
-      <Skeleton className="h-6 w-6 rounded-full" />
-      <Skeleton className="ml-auto h-6 w-6 rounded-full" />
+      <Skeleton className="h-3 w-28 rounded-full" />
     </div>
   </div>
 );
