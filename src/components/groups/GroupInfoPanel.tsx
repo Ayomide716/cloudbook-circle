@@ -168,7 +168,7 @@ const GroupInfoPanel = ({ group, members, currentUserId, onClose, onChanged, onC
               as="label"
               icon={BellOff}
               label="Mute notifications"
-              hint="No sound for new messages in this group"
+              hint="No sound for new messages"
               right={<Switch checked={muted} onCheckedChange={() => onToggleMute()} aria-label="Mute notifications" />}
             />
           )}
