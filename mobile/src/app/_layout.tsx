@@ -81,6 +81,10 @@ function Shell() {
             <Stack.Screen name="post/[id]" />
             <Stack.Screen name="chat/[id]" />
             <Stack.Screen
+              name="story/[userId]"
+              options={{ animation: "fade", presentation: "transparentModal", contentStyle: { backgroundColor: "transparent" } }}
+            />
+            <Stack.Screen
               name="call"
               options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#1B1A17" } }}
             />

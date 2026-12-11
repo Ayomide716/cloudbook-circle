@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { LoadError } from "@/components/LoadError";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
+import { StoriesRow } from "@/components/stories/StoriesRow";
 import { NewPostsPill } from "@/components/post/NewPostsPill";
 import { PostCard } from "@/components/post/PostCard";
 import { PressableScale } from "@/components/PressableScale";
@@ -32,7 +33,6 @@ import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { onTabReselect } from "@/lib/tab-events";
 import { useSystemBars } from "@/lib/system-bars";
-import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, space } from "@/theme/tokens";
 
@@ -106,19 +106,7 @@ export default function Home() {
 
   const header = (
     <View>
-      <View style={styles.stories}>
-        <PressableScale scaleTo={0.95} style={styles.storyBubble} onPress={() => toast.show("Stories come in stage 4")}>
-          <View>
-            <Avatar uri={me?.avatar_url} name={me?.full_name} size={64} ring="hairline" />
-            <View style={[styles.plus, { backgroundColor: colors.foreground, borderColor: colors.background }]}>
-              <Icon name="Plus" size={12} color={colors.background} />
-            </View>
-          </View>
-          <Text variant="second" numberOfLines={1} style={{ fontSize: 12 }}>
-            Your story
-          </Text>
-        </PressableScale>
-      </View>
+      <StoriesRow />
       <View style={[styles.composer, { borderColor: colors.border }]}>
         <Avatar uri={me?.avatar_url} name={me?.full_name} size={40} />
         <PressableScale scaleTo={0.985} onPress={openComposer} style={[styles.field, { backgroundColor: colors.secondary }]}>
@@ -224,19 +212,6 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   actions: { flexDirection: "row", gap: 10 },
-  stories: { flexDirection: "row", paddingHorizontal: space.page, paddingVertical: 12, gap: 14 },
-  storyBubble: { alignItems: "center", gap: 6, width: 70 },
-  plus: {
-    position: "absolute",
-    right: -1,
-    bottom: -1,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   composer: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState, type ComponentRef } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { lastSeen } from "@shared/time";
