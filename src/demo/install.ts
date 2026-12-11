@@ -74,6 +74,8 @@ function embed(table: string, row: Row, select: string): Row {
     if (select[i] === "(") depth++;
     if (select[i] === ")") depth--;
     if (depth !== 0) continue;
+    // Start only at the beginning of a name, not partway through "alias:fk" or a word.
+    if (i > 0 && /[\w:!]/.test(select[i - 1])) continue;
     re.lastIndex = i;
     m = re.exec(select);
     if (!m || m.index !== i) continue;
@@ -199,6 +201,7 @@ export function installDemo() {
   window.fetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
     if (url.hostname !== host) return real(input, init);
+    if ((globalThis as any).__demoLog) (globalThis as any).__demoLog.push(Math.round(performance.now()) + " " + `${init.method ?? "GET"} ${url.pathname}${url.search}`.slice(0, 200));
     if (input instanceof Request && !init.method) init = { method: input.method, headers: input.headers, body: await input.text().catch(() => undefined) };
     await new Promise((r) => setTimeout(r, 120));
     if (url.pathname.startsWith("/rest/v1/")) return rest(url, init);
