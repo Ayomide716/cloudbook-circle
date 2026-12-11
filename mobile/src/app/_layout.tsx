@@ -125,6 +125,10 @@ function Shell() {
               name="call"
               options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#1B1A17" } }}
             />
+            <Stack.Screen
+              name="group-call"
+              options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#1B1A17" } }}
+            />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="(auth)" options={{ animation: "fade" }} />

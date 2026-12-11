@@ -31,7 +31,7 @@ type SignalMessage = SignalBody & { from: string; to: string };
 
 export type CallStatus = "ringing" | "connecting" | "connected" | "reconnecting";
 
-async function askPermissions(video: boolean) {
+export async function askPermissions(video: boolean) {
   if (Platform.OS !== "android") return true;
   const want = [PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, ...(video ? [PermissionsAndroid.PERMISSIONS.CAMERA] : [])];
   const res = await PermissionsAndroid.requestMultiple(want);

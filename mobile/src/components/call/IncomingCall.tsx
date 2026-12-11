@@ -43,7 +43,7 @@ export function IncomingCall({ call, onAccept, onDecline }: { call: Incoming; on
               {call.name}
             </Text>
             <Text variant="second" color="hsla(40, 20%, 92%, 0.7)">
-              {call.isVoiceOnly ? "Voice call" : "Video call"}
+              {call.label ?? (call.isVoiceOnly ? "Voice call" : "Video call")}
             </Text>
           </View>
           <PressableScale

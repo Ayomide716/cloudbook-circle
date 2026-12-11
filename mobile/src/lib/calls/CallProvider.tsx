@@ -1,6 +1,7 @@
 /**
  * Calls are app-wide: they ring on every screen and keep going while you move around.
- * One-to-one voice and video calls, compatible with the web app in both directions.
+ * One-to-one voice and video calls, compatible with the web app in both directions, and group
+ * calls (see ./group), which ring the group's members the way the website does.
  */
 import { router } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -12,21 +13,41 @@ import { useToast } from "@/components/Toast";
 import { onCallFromPush } from "@/lib/push";
 import { supabase } from "@/lib/supabase";
 import { useMyProfile, useUserId } from "@/lib/session";
-import { pushRing, ring, RING_EVENTS, userCallTopic, type RingEvent } from "./signal";
+import type { GroupCallInfo, GroupEndReason } from "./group";
+import { pushRing, ring, ringGroup, RING_EVENTS, userCallTopic, type RingEvent } from "./signal";
 import { startRingtone, stopRingtone } from "./ring";
 
 export type CallPeer = { id: string; name: string; avatar?: string | null };
 export type ActiveCall = { peer: CallPeer; isIncoming: boolean; isVoiceOnly: boolean; key: number };
-export type Incoming = CallPeer & { isVoiceOnly: boolean };
+export type Incoming = CallPeer & {
+  isVoiceOnly: boolean;
+  /** A group call's invite: the group, and the second line ("Ayo started a group call"). */
+  group?: { id: string; name: string };
+  label?: string;
+};
 export type CallEndReason = "hangup" | "no-answer" | "failed" | "no-media";
 
 type CallsApi = {
   startCall: (peer: CallPeer, isVoiceOnly: boolean) => void;
   active: ActiveCall | null;
   endCall: (reason: CallEndReason) => void;
+  /** Starts a group call and rings the other members. */
+  startGroupCall: (group: { id: string; name: string }, isVoiceOnly: boolean, memberIds: string[]) => void;
+  /** Joins a group call that's already going. */
+  joinGroupCall: (group: { id: string; name: string }, isVoiceOnly: boolean) => void;
+  group: GroupCallInfo | null;
+  leaveGroupCall: (reason: GroupEndReason) => void;
 };
 
-const CallsContext = createContext<CallsApi>({ startCall: () => {}, active: null, endCall: () => {} });
+const CallsContext = createContext<CallsApi>({
+  startCall: () => {},
+  active: null,
+  endCall: () => {},
+  startGroupCall: () => {},
+  joinGroupCall: () => {},
+  group: null,
+  leaveGroupCall: () => {},
+});
 export const useCalls = () => useContext(CallsContext);
 
 const RING_MS = 45_000;
@@ -37,12 +58,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [active, setActive] = useState<ActiveCall | null>(null);
+  const [group, setGroup] = useState<GroupCallInfo | null>(null);
   const seq = useRef(0);
   // The listener is set up once per sign-in; it reads the latest state through refs.
-  const state = useRef({ incoming, active });
-  state.current = { incoming, active };
+  const state = useRef({ incoming, active, group });
+  state.current = { incoming, active, group };
 
   const openCallScreen = () => setTimeout(() => router.push("/call"), 0);
+  const openGroupScreen = () => setTimeout(() => router.push("/group-call"), 0);
 
   // Android 14 asks once whether an app may ring over the lock screen; ask, kindly, if it's off.
   const confirm = useConfirm();
@@ -64,15 +87,30 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // While a call rings or is on, it shows over the lock screen; Hang up on Android's
   // ongoing-call notification ends it.
   useEffect(() => {
-    nativeCalls.showOverLockScreen(!!(active || incoming));
-  }, [active, incoming]);
+    nativeCalls.showOverLockScreen(!!(active || incoming || group));
+  }, [active, incoming, group]);
 
   const onRing = useCallback(
-    (event: RingEvent, p: Record<string, unknown>) => {
+    (event: RingEvent | "group-call-started", p: Record<string, unknown>) => {
       if (!me || p.to !== me) return;
       const from = String(p.from);
-      const { incoming: inc, active: act } = state.current;
+      const { incoming: inc, active: act, group: grp } = state.current;
       switch (event) {
+        case "group-call-started": {
+          const gid = String(p.groupId);
+          if (act || inc || grp?.id === gid) return;
+          const groupName = String(p.groupName || "your group");
+          const fromName = String(p.fromName || "Someone");
+          setIncoming({
+            id: `group:${gid}`,
+            name: groupName,
+            avatar: (p.fromAvatar as string | null) ?? null,
+            isVoiceOnly: !!p.isVoiceOnly,
+            group: { id: gid, name: groupName },
+            label: `${fromName.split(" ")[0]} started a group ${p.isVoiceOnly ? "voice" : "video"} call`,
+          });
+          break;
+        }
         case "call-request":
           if (act || (inc && inc.id !== from)) {
             ring(from, "call-busy", { from: me });
@@ -117,6 +155,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
     const channel = supabase.channel(userCallTopic(me));
     for (const event of RING_EVENTS) channel.on("broadcast", { event }, ({ payload }) => onRing(event, payload));
+    channel.on("broadcast", { event: "group-call-started" }, ({ payload }) => onRing("group-call-started", payload));
     channel.subscribe();
     return () => {
       supabase.removeChannel(channel);
@@ -153,7 +192,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (!incoming) return;
     startRingtone();
     const t = setTimeout(() => {
-      toast.show(`Missed call from ${incoming.name}`);
+      toast.show(incoming.group ? `Missed a group call in ${incoming.name}` : `Missed call from ${incoming.name}`);
       setIncoming(null);
     }, RING_MS);
     return () => {
@@ -165,7 +204,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const startCall = useCallback(
     (peer: CallPeer, isVoiceOnly: boolean) => {
       if (!me) return;
-      if (state.current.active) {
+      if (state.current.active || state.current.group) {
         toast.show("You're already in a call");
         return;
       }
@@ -184,6 +223,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const accept = () => {
     if (!incoming) return;
+    if (incoming.group) {
+      setGroup({ ...incoming.group, isVoiceOnly: incoming.isVoiceOnly });
+      setIncoming(null);
+      openGroupScreen();
+      return;
+    }
     nativeCalls.cancelIncoming(incoming.id);
     setActive({ peer: incoming, isIncoming: true, isVoiceOnly: incoming.isVoiceOnly, key: ++seq.current });
     setIncoming(null);
@@ -191,10 +236,56 @@ export function CallProvider({ children }: { children: ReactNode }) {
   };
 
   const decline = () => {
+    if (incoming?.group) return setIncoming(null);
     if (incoming) nativeCalls.cancelIncoming(incoming.id);
     if (incoming && me) ring(incoming.id, "call-rejected", { from: me });
     setIncoming(null);
   };
+
+  const joinGroupCall = useCallback(
+    (g: { id: string; name: string }, isVoiceOnly: boolean) => {
+      if (state.current.active) {
+        toast.show("You're already in a call");
+        return;
+      }
+      if (state.current.group?.id !== g.id) setGroup({ ...g, isVoiceOnly });
+      setIncoming((inc) => (inc?.group ? null : inc));
+      openGroupScreen();
+    },
+    [toast]
+  );
+
+  const startGroupCall = useCallback(
+    (g: { id: string; name: string }, isVoiceOnly: boolean, memberIds: string[]) => {
+      if (!me || state.current.active) {
+        if (state.current.active) toast.show("You're already in a call");
+        return;
+      }
+      ringGroup(
+        memberIds.filter((x) => x !== me),
+        {
+          from: me,
+          fromName: profile?.full_name || "Someone",
+          fromAvatar: profile?.avatar_url ?? null,
+          groupId: g.id,
+          groupName: g.name,
+          isVoiceOnly,
+        }
+      );
+      joinGroupCall(g, isVoiceOnly);
+    },
+    [me, profile, toast, joinGroupCall]
+  );
+
+  const leaveGroupCall = useCallback(
+    (reason: GroupEndReason) => {
+      if (reason === "no-media") toast.show("Ember can't use your microphone. Allow it in Settings to make calls.", "error");
+      if (reason === "unavailable") toast.show("Group calls aren't switched on yet.", "error");
+      if (reason === "failed") toast.show("Call dropped. The connection was lost.", "error");
+      setGroup(null);
+    },
+    [toast]
+  );
 
   const endCall = useCallback(
     (reason: CallEndReason) => {
@@ -214,11 +305,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const sub = nativeCalls.onAction(({ action }) => {
       if (action === "hangup" && state.current.active) endCall("hangup");
+      else if (action === "hangup" && state.current.group) leaveGroupCall("left");
     });
     return () => sub.remove();
-  }, [endCall]);
+  }, [endCall, leaveGroupCall]);
 
-  const api = useMemo(() => ({ startCall, active, endCall }), [startCall, active, endCall]);
+  const api = useMemo(
+    () => ({ startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall }),
+    [startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall]
+  );
 
   return (
     <CallsContext.Provider value={api}>

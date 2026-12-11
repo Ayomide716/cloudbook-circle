@@ -10,6 +10,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { categoryLabel } from "@shared/group-categories";
 import { shortTime } from "@shared/time";
 import { openProfile } from "@/lib/nav";
+import { useCalls } from "@/lib/calls/CallProvider";
+import { useGroupCallPeople } from "@/lib/calls/group";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { Button } from "@/components/Button";
@@ -98,6 +100,15 @@ export default function GroupPage() {
   const requests = people.data?.requests ?? [];
   const myRole = members.find((m) => m.user_id === me)?.role ?? null;
   const isAdmin = myRole === "admin";
+  const calls = useCalls();
+  const inThisCall = calls.group?.id === id;
+  const inCall = useGroupCallPeople(id, !!g?.member && !inThisCall);
+  const callGroup = (voice: boolean) => {
+    if (!g) return;
+    setSheet(null);
+    if (inCall.length) calls.joinGroupCall({ id: g.id, name: g.name }, voice);
+    else calls.startGroupCall({ id: g.id, name: g.name }, voice, members.map((m) => m.user_id));
+  };
   const isStaff = isAdmin || myRole === "moderator";
   const posts = useGroupPosts(id, canSee);
   const [section, setSection] = useState<Section>("posts");
@@ -222,6 +233,26 @@ export default function GroupPage() {
               {meta}
             </Text>
           </View>
+
+          {g.member && (inCall.length > 0 || inThisCall) && (
+            <PressableScale
+              scaleTo={0.99}
+              onPress={() => (inThisCall ? router.push("/group-call") : callGroup(!inCall.some((p) => p.video)))}
+              accessibilityRole="button"
+              accessibilityLabel={inThisCall ? "Back to the call" : "Join the group call"}
+              style={[styles.callRow, { backgroundColor: colors.secondary }]}
+            >
+              <Icon name={inCall.some((p) => p.video) ? "Video" : "Phone"} size={17} color={colors.primary} />
+              <Text variant="second" style={{ flex: 1 }} numberOfLines={1}>
+                {inThisCall
+                  ? "You're in the call"
+                  : `${inCall.length === 1 ? (inCall[0].name?.split(" ")[0] ?? "Someone") + " is" : `${inCall.length} people are`} in a call`}
+              </Text>
+              <Text variant="second" style={{ fontFamily: fonts.sansSemiBold }} color={colors.primary}>
+                {inThisCall ? "Open" : "Join"}
+              </Text>
+            </PressableScale>
+          )}
 
           {faces.length > 0 && (
             <PressableScale scaleTo={0.99} onPress={() => (g.member ? setSection("members") : setSheet("about"))} style={styles.faces}>
@@ -478,6 +509,8 @@ export default function GroupPage() {
       <Sheet open={sheet === "menu"} onClose={() => setSheet(null)} height="fit">
         <View style={{ paddingHorizontal: 8 }}>
           <MenuRow icon="Info" label="About this group" onPress={() => setSheet("about")} />
+          {g.member && <MenuRow icon="Phone" label="Group voice call" onPress={() => callGroup(true)} />}
+          {g.member && <MenuRow icon="Video" label="Group video call" onPress={() => callGroup(false)} />}
           {g.member && <MenuRow icon="Users" label="Members" onPress={() => (setSheet(null), setSection("members"))} />}
           {isAdmin && <MenuRow icon="Pencil" label="Edit group" onPress={() => setSheet("edit")} />}
           {g.member && (
@@ -798,6 +831,7 @@ const styles = StyleSheet.create({
   name: { fontFamily: fonts.serif, fontSize: 28, lineHeight: 33 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
   faces: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 },
+  callRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14, paddingHorizontal: 14, height: 46, borderRadius: radius.card },
   face: { borderWidth: 2, borderRadius: 999 },
   actions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16 },
   more: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
