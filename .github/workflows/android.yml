@@ -58,13 +58,21 @@ jobs:
       - name: Add google-services.json
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        # Pull request check builds go on without it (no push in that APK); releases stop.
         run: |
-          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
-            echo "::error::The GOOGLE_SERVICES_JSON secret is missing (see docs/firebase-push.md)."
+          fail() {
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              echo "::warning::$1 This check build has no push notifications."
+              rm -f android/app/google-services.json
+              exit 0
+            fi
+            echo "::error::$1"
             exit 1
-          fi
+          }
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then fail "The GOOGLE_SERVICES_JSON secret is missing (see docs/firebase-push.md)."; fi
           printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          node -e "const j=require('./android/app/google-services.json'); if(!j.client?.some(c=>c.client_info?.android_client_info?.package_name==='app.ember.social')) { console.error('::error::google-services.json is not for app.ember.social'); process.exit(1) }"
+          node -e "const j=require('./android/app/google-services.json'); process.exit(j.client?.some(c=>c.client_info?.android_client_info?.package_name==='app.ember.social') ? 0 : 1)" \
+            || fail "google-services.json has no Android app app.ember.social (it can hold both apps: add it in Firebase and download the file again)."
 
       # The release key lives only in two repo secrets (see docs/android.md). Releases must be signed
       # with it so each one installs over the last; pull requests without it build with a debug key.
