@@ -290,7 +290,7 @@ const Ads = () => {
       <Navigation currentUserId={currentUserId || undefined} />
 
       {/* The same top as every other page: header at the top on phones, chips for sections. */}
-      <div className="max-w-4xl mx-auto px-4 pb-28 sm:py-6 md:pb-8 space-y-4 sm:space-y-6">
+      <div className="page-stagger max-w-4xl mx-auto px-4 pb-28 sm:py-6 md:pb-8 space-y-4 sm:space-y-6">
         <PageHeader
           back
           title="Ad Manager"
@@ -309,16 +309,16 @@ const Ads = () => {
           />
         </PageHeader>
 
-        {/* Stats Overview */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {/* Stats Overview: only once there's something to count (four zeros say nothing). */}
+        {campaigns.length > 0 && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {statTiles.map((t) => (
             <Card key={t.label} className="p-4">
               <t.icon className="h-5 w-5 mb-2 text-primary" />
-              <p className="text-2xl font-bold tabular-nums">{t.value}</p>
+              <p className="font-display text-[26px] font-medium tabular-nums">{t.value}</p>
               <p className="text-xs text-muted-foreground">{t.label}</p>
             </Card>
           ))}
-        </div>
+        </div>}
 
         <Tabs value={adsTab} onValueChange={(v) => setAdsTab(v as typeof adsTab)}>
 

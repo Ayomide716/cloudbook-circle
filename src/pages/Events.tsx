@@ -292,7 +292,7 @@ const Events = () => {
       <Navigation currentUserId={currentUserId || undefined} />
 
       <PullToRefresh onRefresh={async () => { if (currentUserId) await loadEvents(currentUserId); }}>
-      <div className="page-flush max-w-4xl mx-auto px-0 sm:px-4 pb-6 sm:py-6">
+      <div className="page-stagger page-flush max-w-4xl mx-auto px-0 sm:px-4 pb-6 sm:py-6">
           <Dialog open={showCreateDialog} onOpenChange={(open) => !isCreating && setShowCreateDialog(open)}>
             <DialogContent hideHandle className={`sm:max-w-lg ${fullScreenOnPhones}`}>
               <DialogHeader>

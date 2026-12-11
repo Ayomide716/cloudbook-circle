@@ -163,7 +163,7 @@ import { cn, friendlyError } from "@/lib/utils";
      return (
        <div className="min-h-screen bg-background">
          <Navigation currentUserId={currentUserId || undefined} />
-         <div className="page-flush max-w-2xl mx-auto px-0 sm:px-4 pb-6 sm:py-6 space-y-2 sm:space-y-3" aria-busy="true" aria-label="Loading saved posts">
+         <div className="page-stagger page-flush max-w-2xl mx-auto px-0 sm:px-4 pb-6 sm:py-6 space-y-2 sm:space-y-3" aria-busy="true" aria-label="Loading saved posts">
           <PageHeader back title="Saved" className="sm:mb-4" />
           <PostSkeleton />
           <PostSkeleton photo={false} />
@@ -176,7 +176,7 @@ import { cn, friendlyError } from "@/lib/utils";
      <div className="content-fade min-h-screen bg-background">
        <Navigation currentUserId={currentUserId} />
  
-       <div className="page-flush max-w-2xl mx-auto px-0 sm:px-4 pb-6 sm:py-6">
+       <div className="page-stagger page-flush max-w-2xl mx-auto px-0 sm:px-4 pb-6 sm:py-6">
          <PageHeader back title="Saved" subtitle={posts.length > 0 ? `${posts.length} saved ${posts.length === 1 ? "post" : "posts"}` : undefined} className="sm:mb-4" />
  
          {features.savedCollections && posts.length > 0 && (
