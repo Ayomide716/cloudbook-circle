@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { playSound } from "@/lib/sounds";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -213,6 +213,16 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
   // Coloured backgrounds are for short text on its own (no photo, video or poll).
   const canUseBackground = imageUrls.length === 0 && !videoUrl && !pollData && content.length <= BACKGROUND_MAX_LENGTH;
   const bgCss = canUseBackground ? backgroundCss(background) : null;
+  // On a colour, the words sit in the middle of the card like a quote: the field grows to fit
+  // them (no box, no fixed height) and steps the type down as the text gets longer.
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    if (!bgCss) { el.style.height = ""; return; }
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [bgCss, content]);
 
   // A second tap can land before React disables the button; the ref blocks it at once.
   const submittingRef = useRef(false);
@@ -486,11 +496,15 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
 
             {/* On a coloured background, the text is big and centred as it will be on the post. */}
             <div
-              className={cn(bgCss && "flex min-h-[230px] items-center rounded-2xl px-5 py-6")}
+              className={cn(bgCss && "flex min-h-[230px] cursor-text items-center justify-center rounded-2xl px-6 py-8 transition-[background-image] duration-300")}
               style={bgCss ? { backgroundImage: bgCss } : undefined}
+              onClick={bgCss ? () => textRef.current?.focus() : undefined}
             >
               <MentionInput
-                placeholder={`What's on your mind, ${currentUser.full_name?.split(' ')[0] || 'there'}? Use @ to mention friends`}
+                ref={textRef}
+                rows={1}
+                wrapperClassName={bgCss ? "w-full" : undefined}
+                placeholder={bgCss ? "Say something" : `What's on your mind, ${currentUser.full_name?.split(' ')[0] || 'there'}? Use @ to mention friends`}
                 value={content}
                 onChange={setContent}
                 rich={features.mentions}
@@ -498,9 +512,12 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
                 onMention={(m) => setMentions((list) => [...list.filter((x) => x.id !== m.id), m])}
                 className={cn(
                   // A little room on the sides so the first letter isn't clipped at the edge.
-                  "resize-none border-0 focus-visible:ring-0 px-1 py-0",
+                  "resize-none rounded-none border-0 px-1 py-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0",
                   bgCss
-                    ? "min-h-[80px] w-full bg-transparent text-center text-2xl font-bold text-white placeholder:text-white/70"
+                    ? cn(
+                        "min-h-0 w-full overflow-hidden bg-transparent text-center font-display font-medium leading-snug text-white caret-white drop-shadow-sm placeholder:text-white/60",
+                        content.length > 90 ? "text-[22px]" : "text-[26px]"
+                      )
                     : imageUrls.length || videoUrl || pollData
                       ? "min-h-[56px] text-lg placeholder:text-muted-foreground/60" // the attachment sits right under the words
                       : "min-h-[120px] max-sm:min-h-[22dvh] text-lg placeholder:text-muted-foreground/60"
@@ -519,7 +536,7 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
                   aria-checked={!background}
                   aria-label="No background"
                   onClick={() => setBackground(null)}
-                  className={cn("flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border text-xs font-bold", !background ? "border-primary ring-2 ring-primary" : "border-border")}
+                  className={cn("press flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-border bg-card font-display text-[13px] font-medium", !background && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
                 >
                   Aa
                 </button>
@@ -530,8 +547,8 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
                     role="radio"
                     aria-checked={background === bg.key}
                     aria-label={`${bg.label} background`}
-                    onClick={() => setBackground(bg.key)}
-                    className={cn("h-8 w-8 flex-shrink-0 rounded-lg", background === bg.key && "ring-2 ring-primary ring-offset-2 ring-offset-background")}
+                    onClick={() => { setBackground(bg.key); textRef.current?.focus(); }}
+                    className={cn("press h-8 w-8 flex-shrink-0 rounded-full", background === bg.key && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
                     style={{ backgroundImage: bg.css }}
                   />
                 ))}

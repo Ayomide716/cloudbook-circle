@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import BackButton from "@/components/ui/back-button";
 import { Check, Mail } from "@/components/icons";
 import type { LucideIcon } from "@/components/icons";
 import Navigation from "@/components/Navigation";
@@ -36,10 +37,14 @@ export const LegalList = ({ items }: { items: string[] }) => (
 /** Privacy Policy and Terms: a short version first, then numbered sections you can jump to. */
 const LegalPage = ({ icon: Icon, title, updated, summary, sections, contact, other }: LegalPageProps) => {
   const session = useSession();
+  const navigate = useNavigate();
+  // Back where you came from (often the log-in page), or home when opened from a link.
+  const back = () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate(session ? "/menu" : "/auth"));
   return (
     <div className="min-h-screen bg-background">
       <Navigation currentUserId={session?.user.id} />
-      <main className="page-stagger mx-auto max-w-2xl px-4 pb-28 pt-6">
+      <main className="page-stagger mx-auto max-w-2xl px-4 pb-28 pt-3 sm:pt-6">
+        <BackButton onClick={back} />
         <header className="flex flex-col items-center text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary text-foreground">
             <Icon className="h-7 w-7" aria-hidden="true" />

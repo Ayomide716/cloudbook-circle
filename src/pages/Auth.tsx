@@ -65,7 +65,7 @@ const Auth = () => {
         }
       }
     } catch (error) {
-      toast({ title: "Error", description: friendlyError(error), variant: "destructive" });
+      toast({ title: isLogin ? "Couldn't log you in" : "Couldn't create your account", description: friendlyError(error), variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
@@ -204,7 +204,7 @@ const Auth = () => {
                 toast({ title: "Google sign in failed", description: friendlyError(error), variant: "destructive" });
               }
             } catch (error) {
-              toast({ title: "Error", description: friendlyError(error), variant: "destructive" });
+              toast({ title: "Google sign in failed", description: friendlyError(error), variant: "destructive" });
             } finally {
               setIsGoogleLoading(false);
             }
