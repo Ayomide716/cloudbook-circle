@@ -1,42 +1,162 @@
-import { StyleSheet, View } from "react-native";
+import { router } from "expo-router";
+import { useState } from "react";
+import { StyleSheet, TextInput, View } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import { shortTime } from "@shared/time";
+import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
+import { LoadError } from "@/components/LoadError";
+import { PersonRow } from "@/components/PersonRow";
 import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
+import { Sheet } from "@/components/Sheet";
+import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
-import { useToast } from "@/components/Toast";
+import { Ticks } from "@/components/chat/Ticks";
+import { preview, useConversations, useFriends, useInboxTyping, type Conversation } from "@/lib/chats";
+import { haptic } from "@/lib/haptics";
+import { useUserId } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
-import { radius, space } from "@/theme/tokens";
+import { ease, fonts, radius, space, stagger } from "@/theme/tokens";
 
-/** Chats. Conversations arrive in stage 3; this is the page they'll live on. */
+/** Chats: search, then your conversations, newest first; unread in bold with a clay dot. */
 export default function Chats() {
   const { colors } = useTheme();
-  const toast = useToast();
+  const me = useUserId();
+  const chats = useConversations(me);
+  const typing = useInboxTyping(me);
+  const [query, setQuery] = useState("");
+  const [picking, setPicking] = useState(false);
+  const list = (chats.data ?? []).filter(
+    (c) => !query.trim() || (c.person.full_name ?? "").toLowerCase().includes(query.trim().toLowerCase())
+  );
+
   return (
-    <Screen
-      title="Chats"
-      tab="chats"
-      actions={<IconButton icon="PenLine" label="New chat" onPress={() => toast.show("New chats come in stage 3")} />}
-    >
-      <PressableScale
-        scaleTo={0.99}
-        style={[styles.search, { backgroundColor: colors.secondary }]}
-        onPress={() => toast.show("Search comes in stage 3")}
-      >
+    <Screen title="Chats" tab="chats" actions={<IconButton icon="PenLine" label="New chat" onPress={() => setPicking(true)} />}>
+      <View style={[styles.search, { backgroundColor: colors.secondary }]}>
         <Icon name="Search" size={17} color={colors.mutedForeground} />
-        <Text variant="body" tone="muted">
-          Search chats
-        </Text>
-      </PressableScale>
-      <View style={{ height: 24 }} />
-      <EmptyState
-        icon="MessageCircle"
-        title="No chats yet"
-        body="When you message someone, the conversation shows up here."
-        action={{ label: "Start a chat", onPress: () => toast.show("New chats come in stage 3") }}
-      />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search chats"
+          placeholderTextColor={colors.mutedForeground}
+          selectionColor={colors.primary}
+          style={[styles.searchInput, { color: colors.foreground }]}
+          returnKeyType="search"
+        />
+      </View>
+      <View style={{ height: 8 }} />
+      {chats.isLoading ? (
+        <View style={{ paddingHorizontal: space.page, gap: 18, paddingTop: 10 }}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <View key={i} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <Skeleton w={52} h={52} r={26} />
+              <View style={{ gap: 7, flex: 1 }}>
+                <Skeleton w="45%" h={12} />
+                <Skeleton w="75%" h={11} />
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : chats.isError ? (
+        <LoadError onRetry={() => chats.refetch()} />
+      ) : list.length === 0 ? (
+        <EmptyState
+          icon="MessageCircle"
+          title={query ? "No chats match" : "No chats yet"}
+          body={query ? "Try another name." : "When you message someone, the conversation shows up here."}
+          action={query ? undefined : { label: "Start a chat", onPress: () => setPicking(true) }}
+        />
+      ) : (
+        list.map((c, i) => <Row key={c.person.id} c={c} me={me!} index={i} typing={!!typing[c.person.id]} />)
+      )}
+      <NewChat open={picking} onClose={() => setPicking(false)} />
     </Screen>
+  );
+}
+
+function Row({ c, me, index, typing }: { c: Conversation; me: string; index: number; typing: boolean }) {
+  const { colors } = useTheme();
+  const unread = c.unread > 0;
+  const mine = c.last.sender_id === me;
+  return (
+    <Animated.View entering={FadeInDown.delay(stagger(index)).duration(340).easing(ease.out)}>
+      <PressableScale
+        scaleTo={0.985}
+        accessibilityRole="button"
+        accessibilityLabel={`${c.person.full_name}${unread ? `, ${c.unread} unread` : ""}`}
+        onPress={() => {
+          haptic.tick();
+          router.push({ pathname: "/chat/[id]", params: { id: c.person.id } });
+        }}
+        style={styles.row}
+      >
+        <Avatar uri={c.person.avatar_url} name={c.person.full_name} size={52} />
+        <View style={styles.middle}>
+          <Text variant="name" numberOfLines={1} style={unread ? { fontFamily: fonts.sansBold } : undefined}>
+            {c.person.full_name}
+          </Text>
+          <View style={styles.lastRow}>
+            {mine && !c.last.deleted_at && <Ticks read={!!c.last.read} delivered={!!c.last.delivered_at} />}
+            <Text
+              variant="second"
+              numberOfLines={1}
+              style={[
+                { flexShrink: 1 },
+                unread ? { fontFamily: fonts.sansSemiBold, color: colors.foreground } : null,
+                typing ? { color: colors.primary, fontFamily: fonts.sansMedium } : null,
+              ]}
+              tone="muted"
+            >
+              {typing ? "typing…" : preview(c.last, me)}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.right}>
+          <Text variant="second" tone={unread ? "primary" : "muted"} style={{ fontSize: 12 }}>
+            {shortTime(c.last.created_at)}
+          </Text>
+          {unread && (
+            <View style={[styles.badge, { backgroundColor: colors.primary }]}>
+              <Text style={styles.badgeText} color={colors.primaryForeground}>
+                {c.unread > 99 ? "99+" : c.unread}
+              </Text>
+            </View>
+          )}
+        </View>
+      </PressableScale>
+    </Animated.View>
+  );
+}
+
+function NewChat({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const me = useUserId();
+  const friends = useFriends(open ? me : null);
+  return (
+    <Sheet open={open} onClose={onClose} height={0.7}>
+      <Text variant="sectionTitle" style={{ textAlign: "center", marginBottom: 8 }}>
+        New chat
+      </Text>
+      {friends.isLoading ? null : (friends.data ?? []).length === 0 ? (
+        <EmptyState icon="Users" title="No friends yet" body="Once you and someone are friends, you can message them here." />
+      ) : (
+        <Animated.ScrollView>
+          {(friends.data ?? []).map((p) => (
+            <PersonRow
+              key={p.id}
+              name={p.full_name ?? "Someone"}
+              avatar={p.avatar_url}
+              onPress={() => {
+                onClose();
+                router.push({ pathname: "/chat/[id]", params: { id: p.id } });
+              }}
+            />
+          ))}
+        </Animated.ScrollView>
+      )}
+    </Sheet>
   );
 }
 
@@ -50,4 +170,11 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
   },
+  searchInput: { flex: 1, fontFamily: fonts.sans, fontSize: 15, height: "100%" },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page, paddingVertical: 9 },
+  middle: { flex: 1, minWidth: 0, gap: 2 },
+  lastRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  right: { alignItems: "flex-end", gap: 5 },
+  badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
+  badgeText: { fontFamily: "Figtree-Bold", fontSize: 11, lineHeight: 13 },
 });

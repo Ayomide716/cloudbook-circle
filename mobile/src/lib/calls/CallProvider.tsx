@@ -1,0 +1,168 @@
+/**
+ * Calls are app-wide: they ring on every screen and keep going while you move around.
+ * One-to-one voice and video calls, compatible with the web app in both directions.
+ */
+import { router } from "expo-router";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { IncomingCall } from "@/components/call/IncomingCall";
+import { useToast } from "@/components/Toast";
+import { supabase } from "@/lib/supabase";
+import { useMyProfile, useUserId } from "@/lib/session";
+import { pushRing, ring, RING_EVENTS, userCallTopic, type RingEvent } from "./signal";
+import { startRingtone, stopRingtone } from "./ring";
+
+export type CallPeer = { id: string; name: string; avatar?: string | null };
+export type ActiveCall = { peer: CallPeer; isIncoming: boolean; isVoiceOnly: boolean; key: number };
+export type Incoming = CallPeer & { isVoiceOnly: boolean };
+export type CallEndReason = "hangup" | "no-answer" | "failed" | "no-media";
+
+type CallsApi = {
+  startCall: (peer: CallPeer, isVoiceOnly: boolean) => void;
+  active: ActiveCall | null;
+  endCall: (reason: CallEndReason) => void;
+};
+
+const CallsContext = createContext<CallsApi>({ startCall: () => {}, active: null, endCall: () => {} });
+export const useCalls = () => useContext(CallsContext);
+
+const RING_MS = 45_000;
+
+export function CallProvider({ children }: { children: ReactNode }) {
+  const me = useUserId();
+  const profile = useMyProfile().data;
+  const toast = useToast();
+  const [incoming, setIncoming] = useState<Incoming | null>(null);
+  const [active, setActive] = useState<ActiveCall | null>(null);
+  const seq = useRef(0);
+  // The listener is set up once per sign-in; it reads the latest state through refs.
+  const state = useRef({ incoming, active });
+  state.current = { incoming, active };
+
+  const openCallScreen = () => setTimeout(() => router.push("/call"), 0);
+
+  const onRing = useCallback(
+    (event: RingEvent, p: Record<string, unknown>) => {
+      if (!me || p.to !== me) return;
+      const from = String(p.from);
+      const { incoming: inc, active: act } = state.current;
+      switch (event) {
+        case "call-request":
+          if (act || (inc && inc.id !== from)) {
+            ring(from, "call-busy", { from: me });
+            return;
+          }
+          setIncoming({
+            id: from,
+            name: String(p.fromName || "Someone"),
+            avatar: (p.fromAvatar as string | null) ?? null,
+            isVoiceOnly: !!p.isVoiceOnly,
+          });
+          break;
+        case "call-ended":
+          if (inc?.id === from) {
+            toast.show(`Missed call from ${inc.name}`);
+            setIncoming(null);
+          }
+          if (act?.peer.id === from) setActive(null);
+          break;
+        case "call-rejected":
+          if (act?.peer.id === from) {
+            toast.show(`${act.peer.name} declined the call`);
+            setActive(null);
+          }
+          break;
+        case "call-busy":
+          if (act?.peer.id === from) {
+            toast.show(`${act.peer.name} is on another call`);
+            setActive(null);
+          }
+          break;
+      }
+    },
+    [me, toast]
+  );
+
+  useEffect(() => {
+    if (!me) {
+      setIncoming(null);
+      setActive(null);
+      return;
+    }
+    const channel = supabase.channel(userCallTopic(me));
+    for (const event of RING_EVENTS) channel.on("broadcast", { event }, ({ payload }) => onRing(event, payload));
+    channel.subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [me, onRing]);
+
+  // Ring while a call is waiting, and give up after a while.
+  useEffect(() => {
+    if (!incoming) return;
+    startRingtone();
+    const t = setTimeout(() => {
+      toast.show(`Missed call from ${incoming.name}`);
+      setIncoming(null);
+    }, RING_MS);
+    return () => {
+      clearTimeout(t);
+      stopRingtone();
+    };
+  }, [incoming, toast]);
+
+  const startCall = useCallback(
+    (peer: CallPeer, isVoiceOnly: boolean) => {
+      if (!me) return;
+      if (state.current.active) {
+        toast.show("You're already in a call");
+        return;
+      }
+      ring(peer.id, "call-request", {
+        from: me,
+        fromName: profile?.full_name || "Someone",
+        fromAvatar: profile?.avatar_url ?? null,
+        isVoiceOnly,
+      });
+      pushRing(peer.id, "ring", isVoiceOnly);
+      setActive({ peer, isIncoming: false, isVoiceOnly, key: ++seq.current });
+      openCallScreen();
+    },
+    [me, profile, toast]
+  );
+
+  const accept = () => {
+    if (!incoming) return;
+    setActive({ peer: incoming, isIncoming: true, isVoiceOnly: incoming.isVoiceOnly, key: ++seq.current });
+    setIncoming(null);
+    openCallScreen();
+  };
+
+  const decline = () => {
+    if (incoming && me) ring(incoming.id, "call-rejected", { from: me });
+    setIncoming(null);
+  };
+
+  const endCall = useCallback(
+    (reason: CallEndReason) => {
+      const act = state.current.active;
+      if (act && me) {
+        ring(act.peer.id, "call-ended", { from: me });
+        if (!act.isIncoming) pushRing(act.peer.id, "cancel");
+        if (reason === "no-answer") toast.show(`${act.peer.name} didn't answer`);
+        if (reason === "failed") toast.show("Call dropped. The connection was lost.", "error");
+        if (reason === "no-media") toast.show("Ember can't use your microphone. Allow it in Settings to make calls.", "error");
+      }
+      setActive(null);
+    },
+    [me, toast]
+  );
+
+  const api = useMemo(() => ({ startCall, active, endCall }), [startCall, active, endCall]);
+
+  return (
+    <CallsContext.Provider value={api}>
+      {children}
+      {incoming && <IncomingCall call={incoming} onAccept={accept} onDecline={decline} />}
+    </CallsContext.Provider>
+  );
+}

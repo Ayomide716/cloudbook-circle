@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { SplashOverlay } from "@/components/SplashOverlay";
 import { ToastProvider } from "@/components/Toast";
+import { CallProvider } from "@/lib/calls/CallProvider";
 import { queryClient } from "@/lib/query";
 import { SessionProvider, useSession } from "@/lib/session";
 import { preloadSounds } from "@/lib/sounds";
@@ -39,7 +40,9 @@ export default function RootLayout() {
           <QueryClientProvider client={queryClient}>
             <SessionProvider>
               <ToastProvider>
-                <Shell />
+                <CallProvider>
+                  <Shell />
+                </CallProvider>
               </ToastProvider>
             </SessionProvider>
           </QueryClientProvider>
@@ -72,6 +75,11 @@ function Shell() {
               options={{ presentation: "modal", animation: "slide_from_bottom", gestureDirection: "vertical" }}
             />
             <Stack.Screen name="post/[id]" />
+            <Stack.Screen name="chat/[id]" />
+            <Stack.Screen
+              name="call"
+              options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#1B1A17" } }}
+            />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="(auth)" options={{ animation: "fade" }} />

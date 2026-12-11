@@ -1,0 +1,326 @@
+/**
+ * One-to-one chats, on the same messages table and live updates as the web app: the chat list,
+ * a conversation (newest 50, older on scroll), sending words and photos, read ticks and
+ * "typing…" (presence in a room per pair, plus a small inbox channel for the list).
+ */
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Database } from "@webtypes/supabase";
+import { playSound } from "./sounds";
+import { supabase } from "./supabase";
+
+export type Message = Database["public"]["Tables"]["messages"]["Row"] & { _local?: string; _failed?: boolean };
+export type Person = { id: string; full_name: string | null; avatar_url: string | null };
+export type Conversation = { person: Person; last: Message; unread: number };
+
+const between = (me: string, other: string) =>
+  `and(sender_id.eq.${me},receiver_id.eq.${other}),and(sender_id.eq.${other},receiver_id.eq.${me})`;
+
+/** What a message says in the chat list. */
+export function preview(m: Message, me: string) {
+  const who = m.sender_id === me ? "You: " : "";
+  if (m.deleted_at) return "This message was deleted";
+  if (m.image_url && /\.(webm|m4a|ogg|mp3|aac)(\?|$)/i.test(m.image_url)) return `${who}Voice message`;
+  if (m.image_url && !m.content.trim()) return `${who}Photo`;
+  if (m.file) return `${who}File`;
+  return who + (m.content || "Photo");
+}
+
+export function useConversations(me: string | null) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["chats", me],
+    enabled: !!me,
+    queryFn: async (): Promise<Conversation[]> => {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*")
+        .or(`sender_id.eq.${me},receiver_id.eq.${me}`)
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      if (error) throw error;
+      const latest = new Map<string, Message>();
+      const unread = new Map<string, number>();
+      for (const m of data ?? []) {
+        const other = m.sender_id === me ? m.receiver_id : m.sender_id;
+        if (!latest.has(other)) latest.set(other, m);
+        if (m.receiver_id === me && m.sender_id !== me && !m.read) unread.set(other, (unread.get(other) ?? 0) + 1);
+      }
+      const ids = [...latest.keys()];
+      const { data: people } = ids.length
+        ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids)
+        : { data: [] };
+      const byId = new Map((people ?? []).map((p) => [p.id, p]));
+      return ids.flatMap((id) => {
+        const p = byId.get(id);
+        if (!p) return [];
+        const self = id === me;
+        return [
+          {
+            person: self ? { ...p, full_name: `${p.full_name || "You"} (You)` } : p,
+            last: latest.get(id)!,
+            unread: self ? 0 : (unread.get(id) ?? 0),
+          },
+        ];
+      });
+    },
+  });
+  // Any new or changed message refreshes the list (a few close together make one refresh).
+  useEffect(() => {
+    if (!me) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const ch = supabase
+      .channel("native-chat-list")
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => {
+        clearTimeout(t);
+        t = setTimeout(() => qc.invalidateQueries({ queryKey: ["chats", me] }), 250);
+      })
+      .subscribe();
+    return () => {
+      clearTimeout(t);
+      supabase.removeChannel(ch);
+    };
+  }, [me, qc]);
+  return q;
+}
+
+export function usePerson(id: string) {
+  return useQuery({
+    queryKey: ["person", id],
+    queryFn: async () => {
+      const [{ data: p }, { data: status }] = await Promise.all([
+        supabase.from("profiles").select("id, full_name, avatar_url").eq("id", id).maybeSingle(),
+        supabase.from("user_status").select("is_online, last_seen").eq("user_id", id).maybeSingle(),
+      ]);
+      return { person: p as Person | null, status };
+    },
+    refetchInterval: 60_000,
+  });
+}
+
+const PAGE = 50;
+
+/** A conversation, oldest first, kept live. */
+export function useThread(me: string, other: string) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [more, setMore] = useState(false);
+  const loadingOlder = useRef(false);
+
+  const markRead = useCallback(async () => {
+    await supabase.from("messages").update({ read: true }).eq("sender_id", other).eq("receiver_id", me).eq("read", false);
+  }, [me, other]);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    supabase
+      .from("messages")
+      .select("*")
+      .or(between(me, other))
+      .order("created_at", { ascending: false })
+      .limit(PAGE)
+      .then(({ data }) => {
+        if (!alive) return;
+        setMessages((data ?? []).reverse());
+        setMore((data ?? []).length >= PAGE);
+        setLoading(false);
+        markRead();
+      });
+    const ch = supabase
+      .channel(`native-thread-${[me, other].sort().join("-")}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, (payload) => {
+        const m = payload.new as Message;
+        if (!m?.id) return;
+        const ours = (m.sender_id === me && m.receiver_id === other) || (m.sender_id === other && m.receiver_id === me);
+        if (!ours) return;
+        if (payload.eventType === "UPDATE") return setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, ...m } : x)));
+        if (payload.eventType === "INSERT") {
+          setMessages((prev) => {
+            if (prev.some((x) => x.id === m.id)) return prev;
+            // Your own message coming back takes its placeholder's place.
+            const i = prev.findIndex(
+              (x) => x._local && x.sender_id === m.sender_id && x.content === m.content && !!x.image_url === !!m.image_url
+            );
+            if (i >= 0) {
+              const next = [...prev];
+              next[i] = { ...m, _local: undefined };
+              return next;
+            }
+            return [...prev, m];
+          });
+          if (m.sender_id === other) {
+            playSound("receive");
+            supabase
+              .from("messages")
+              .update({ read: true })
+              .eq("id", m.id)
+              .then(() => {});
+          }
+        }
+      })
+      .subscribe();
+    return () => {
+      alive = false;
+      supabase.removeChannel(ch);
+    };
+  }, [me, other, markRead]);
+
+  const loadOlder = useCallback(async () => {
+    if (!more || loadingOlder.current || !messages.length) return;
+    loadingOlder.current = true;
+    const { data } = await supabase
+      .from("messages")
+      .select("*")
+      .or(between(me, other))
+      .lt("created_at", messages[0].created_at ?? new Date().toISOString())
+      .order("created_at", { ascending: false })
+      .limit(PAGE);
+    setMessages((prev) => [...(data ?? []).reverse(), ...prev]);
+    setMore((data ?? []).length >= PAGE);
+    loadingOlder.current = false;
+  }, [me, other, messages, more]);
+
+  /** Shows the message at once, then saves it; a failed one stays with a retry mark. */
+  const send = useCallback(
+    async (fields: { content: string; image_url?: string | null; reply_to?: string | null }, upload?: () => Promise<string>) => {
+      const local = `temp-${Date.now()}`;
+      const draft: Message = {
+        id: local,
+        _local: local,
+        sender_id: me,
+        receiver_id: other,
+        content: fields.content,
+        image_url: fields.image_url ?? null,
+        reply_to: fields.reply_to ?? null,
+        created_at: new Date().toISOString(),
+        read: false,
+        read_at: null,
+        delivered_at: null,
+        deleted_at: null,
+        edited: false,
+        expires_at: null,
+        forwarded: false,
+        file: null,
+        poll: null,
+        event: null,
+        quote: null,
+        view_once: false,
+        view_once_opened_at: null,
+      };
+      setMessages((prev) => [...prev, draft]);
+      try {
+        const image_url = upload ? await upload() : (fields.image_url ?? null);
+        const { data, error } = await supabase
+          .from("messages")
+          .insert({ sender_id: me, receiver_id: other, content: fields.content, image_url, reply_to: fields.reply_to ?? null })
+          .select()
+          .single();
+        if (error) throw error;
+        playSound("send");
+        setMessages((prev) =>
+          prev.some((x) => x.id === data.id) ? prev.filter((x) => x.id !== local) : prev.map((x) => (x.id === local ? data : x))
+        );
+      } catch {
+        setMessages((prev) => prev.map((x) => (x.id === local ? { ...x, _failed: true } : x)));
+        throw new Error("Couldn't send. Check your connection and try again.");
+      }
+    },
+    [me, other]
+  );
+
+  const remove = useCallback(async (id: string) => {
+    setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, deleted_at: new Date().toISOString() } : x)));
+    await supabase.from("messages").update({ deleted_at: new Date().toISOString() }).eq("id", id);
+  }, []);
+
+  return { messages, setMessages, loading, more, loadOlder, send, remove };
+}
+
+/** "typing…": presence in this pair's room (the same room the web uses), and a note to their inbox. */
+export function useTyping(me: string, other: string) {
+  const [theyType, setTheyType] = useState(false);
+  const room = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const inbox = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const typing = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    const ch = supabase.channel(`typing-${[me, other].sort().join("-")}`);
+    room.current = ch;
+    ch.on("presence", { event: "sync" }, () => {
+      const state = ch.presenceState() as Record<string, { userId?: string; isTyping?: boolean; isRecording?: boolean }[]>;
+      setTheyType(Object.values(state).some((list) => list.some((p) => p.userId === other && (p.isTyping || p.isRecording))));
+    }).subscribe((s) => {
+      if (s === "SUBSCRIBED") ch.track({ userId: me, isTyping: false });
+    });
+    inbox.current = supabase.channel(`inbox-${other}`);
+    inbox.current.subscribe();
+    return () => {
+      clearTimeout(timer.current);
+      supabase.removeChannel(ch);
+      if (inbox.current) supabase.removeChannel(inbox.current);
+    };
+  }, [me, other]);
+  const set = (on: boolean) => {
+    typing.current = on;
+    room.current?.track({ userId: me, isTyping: on });
+    inbox.current?.send({ type: "broadcast", event: "typing", payload: { from: me, typing: on } });
+  };
+  /** Call on every keystroke: it sends only when typing starts and when it stops. */
+  const onType = () => {
+    if (!typing.current) set(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => set(false), 2500);
+  };
+  const stop = () => {
+    clearTimeout(timer.current);
+    if (typing.current) set(false);
+  };
+  return { theyType, onType, stop };
+}
+
+/** Who's typing to you, for "typing…" in the chat list. */
+export function useInboxTyping(me: string | null) {
+  const [from, setFrom] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!me) return;
+    const ch = supabase
+      .channel(`inbox-${me}`)
+      .on("broadcast", { event: "typing" }, ({ payload }) => {
+        const p = payload as { from?: string; typing?: boolean };
+        if (!p.from || p.from === me) return;
+        setFrom((m) => {
+          const n = { ...m };
+          if (p.typing) n[p.from!] = Date.now();
+          else delete n[p.from!];
+          return n;
+        });
+      })
+      .subscribe();
+    const sweep = setInterval(() => setFrom((m) => Object.fromEntries(Object.entries(m).filter(([, at]) => Date.now() - at < 6000))), 2000);
+    return () => {
+      clearInterval(sweep);
+      supabase.removeChannel(ch);
+    };
+  }, [me]);
+  return from;
+}
+
+/** Your friends, for starting a new chat. */
+export function useFriends(me: string | null) {
+  return useQuery({
+    queryKey: ["friends", me],
+    enabled: !!me,
+    queryFn: async (): Promise<Person[]> => {
+      const { data } = await supabase
+        .from("friendships")
+        .select("user_id, friend_id")
+        .or(`user_id.eq.${me},friend_id.eq.${me}`)
+        .eq("status", "accepted");
+      const ids = [...new Set((data ?? []).map((f) => (f.user_id === me ? f.friend_id : f.user_id)))];
+      if (!ids.length) return [];
+      const { data: people } = await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids).order("full_name");
+      return people ?? [];
+    },
+  });
+}
