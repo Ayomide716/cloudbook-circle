@@ -88,6 +88,22 @@ jobs:
             rm google-services.json
           fi
 
+      # Over-the-air updates: link the Expo project (made on first run) with the EXPO_TOKEN
+      # secret, so the APK knows where its updates come from. Without the token, or if Expo
+      # can't be reached, the APK is built without updates.
+      - name: Link the Expo project for over-the-air updates
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "No EXPO_TOKEN secret: building without over-the-air updates."; exit 0; fi
+          mv app.config.js app.config.js.off
+          if npx --yes eas-cli@latest init --non-interactive --force; then
+            echo "Expo project: $(node -p "require('./app.json').expo.extra.eas.projectId")"
+          else
+            echo "::warning::Couldn't link the Expo project, so this APK is built without over-the-air updates."
+          fi
+          mv app.config.js.off app.config.js
+
       - name: Make the Android project
         run: npx expo prebuild --platform android --no-install
 

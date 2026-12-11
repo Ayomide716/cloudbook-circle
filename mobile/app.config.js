@@ -1,10 +1,28 @@
-// app.json, plus Firebase when the build has it: the APK workflow writes google-services.json
-// from the GOOGLE_SERVICES_JSON secret. The file is never committed.
+// app.json, plus what each build adds:
+// - Firebase, when the APK workflow wrote google-services.json from the GOOGLE_SERVICES_JSON secret.
+// - Over-the-air updates, when `eas init` (run in the workflow with the EXPO_TOKEN secret) has
+//   put the Expo project's id in app.json. The APK then asks Expo for updates on the
+//   "production" channel, for its runtimeVersion. Bump runtimeVersion in app.json whenever the
+//   native side changes (a new native package, permission or plugin), so an update made for a
+//   newer APK never reaches an older one.
+// Neither file nor id is committed.
 const fs = require("fs");
 const path = require("path");
 
 module.exports = ({ config }) => {
-  const file = path.join(__dirname, "google-services.json");
-  if (!fs.existsSync(file)) return config;
-  return { ...config, android: { ...config.android, googleServicesFile: "./google-services.json" } };
+  const out = { ...config, android: { ...config.android } };
+  if (fs.existsSync(path.join(__dirname, "google-services.json"))) out.android.googleServicesFile = "./google-services.json";
+  const projectId = config.extra?.eas?.projectId;
+  if (projectId) {
+    out.updates = {
+      ...config.updates,
+      url: `https://u.expo.dev/${projectId}`,
+      requestHeaders: { "expo-channel-name": "production" },
+      checkAutomatically: "ON_LOAD",
+      fallbackToCacheTimeout: 0,
+    };
+  } else {
+    out.updates = { ...config.updates, enabled: false };
+  }
+  return out;
 };

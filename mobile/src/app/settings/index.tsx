@@ -21,6 +21,8 @@ import { reportProblem } from "@/lib/sentry";
 import { useMyProfile, useSession, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { signOut } from "@/lib/push";
+import Constants from "expo-constants";
+import * as Updates from "expo-updates";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { useTheme, type ThemePref } from "@/theme/ThemeProvider";
@@ -183,6 +185,8 @@ export default function Settings() {
         />
       </Group>
 
+      <AppVersion />
+
       <Sheet open={deleting} onClose={() => setDeleting(false)} height={0.5}>
         <View style={{ paddingHorizontal: space.page, gap: 12 }}>
           <Text variant="sectionTitle">Delete your account?</Text>
@@ -225,3 +229,14 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
 });
+
+/** "Ember 1.0.0 · update 3f9a2c1" at the bottom: shows which over-the-air update the app is running. */
+function AppVersion() {
+  const update = Updates.isEnabled && !Updates.isEmbeddedLaunch && Updates.updateId ? ` · update ${Updates.updateId.slice(0, 7)}` : "";
+  return (
+    <Text variant="second" tone="muted" style={{ textAlign: "center", paddingVertical: 18 }}>
+      Ember {Constants.expoConfig?.version ?? ""}
+      {update}
+    </Text>
+  );
+}

@@ -1,0 +1,54 @@
+name: Native app update
+
+# Sends the native app's current JavaScript to installed APKs over the air (EAS Update), on the
+# "production" channel. Only APKs with the same runtimeVersion (mobile/app.json) take it, so a
+# change to the native side needs a new APK instead. Run it by hand from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: What changed (shown in Expo's dashboard)
+        required: true
+
+concurrency:
+  group: native-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Publish the update
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_PUBLIC_REVIEW: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Link the Expo project
+        run: |
+          mv app.config.js app.config.js.off
+          npx --yes eas-cli@latest init --non-interactive --force
+          mv app.config.js.off app.config.js
+
+      - name: Publish to the production channel
+        env:
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          # The channel the APKs ask for, pointing at the branch of the same name (made once).
+          npx --yes eas-cli@latest channel:create production --non-interactive || echo "The production channel is already there."
+          npx --yes eas-cli@latest update --branch production --platform android --message "$MESSAGE" --non-interactive

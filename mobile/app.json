@@ -107,6 +107,7 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "runtimeVersion": "1"
   }
 }
