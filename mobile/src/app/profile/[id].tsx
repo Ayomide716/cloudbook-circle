@@ -1,0 +1,367 @@
+import { useQuery } from "@tanstack/react-query";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { router, useLocalSearchParams } from "expo-router";
+import { setStatusBarStyle } from "expo-status-bar";
+import { useState } from "react";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar } from "@/components/Avatar";
+import { BackButton } from "@/components/BackButton";
+import { Button } from "@/components/Button";
+import { Chips } from "@/components/Chips";
+import { EmptyState } from "@/components/EmptyState";
+import { LoadError } from "@/components/LoadError";
+import { CommentsSheet } from "@/components/post/CommentsSheet";
+import { PostCard } from "@/components/post/PostCard";
+import { Sheet } from "@/components/Sheet";
+import { PostSkeleton, Skeleton } from "@/components/Skeleton";
+import { Text } from "@/components/Text";
+import { useToast } from "@/components/Toast";
+import { friendlyError } from "@/lib/errors";
+import { fetchPostsBy, type Post } from "@/lib/feed";
+import { haptic } from "@/lib/haptics";
+import { useFriendActions, useFriendCount, useProfile, useRelation } from "@/lib/people";
+import { useUserId } from "@/lib/session";
+import { supabase } from "@/lib/supabase";
+import { useSystemBars } from "@/lib/system-bars";
+import { Icon, type IconName } from "@/icons/Icon";
+import { useTheme } from "@/theme/ThemeProvider";
+import { fonts, radius, space } from "@/theme/tokens";
+
+const COVER = 230;
+type Tab = "posts" | "photos" | "reels";
+
+/**
+ * A profile: the cover runs under the status bar and stretches when you pull down, the photo
+ * overlaps it, then name, bio and details, the main action, and Posts / Photos / Reels.
+ */
+export default function ProfilePage() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useUserId()!;
+  const { colors, scheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const toast = useToast();
+  const profile = useProfile(id);
+  const relation = useRelation(me, id);
+  const friends = useFriendCount(id);
+  const actions = useFriendActions(me);
+  const [tab, setTab] = useState<Tab>("posts");
+  const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [comments, setComments] = useState<Post | null>(null);
+  const posts = useQuery({ queryKey: ["post-list", "by", id], queryFn: () => fetchPostsBy(id, me) });
+  const reels = useQuery({
+    queryKey: ["profile-reels", id],
+    enabled: tab === "reels",
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("reels")
+        .select("id, thumbnail_url, video_url")
+        .eq("user_id", id)
+        .order("created_at", { ascending: false })
+        .limit(30);
+      return data ?? [];
+    },
+  });
+
+  // Light icons over the cover; once the cover has scrolled away, the page's own.
+  useSystemBars({ icons: "light" });
+  const y = useSharedValue(0);
+  const overCover = useSharedValue(1);
+  const setIcons = (light: boolean) => setStatusBarStyle(light ? "light" : scheme === "dark" ? "light" : "dark", true);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    y.value = e.contentOffset.y;
+    const over = e.contentOffset.y < COVER - insets.top - 20 ? 1 : 0;
+    if (over !== overCover.value) {
+      overCover.value = over;
+      scheduleOnRN(setIcons, over === 1);
+    }
+  });
+  const cover = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: y.value < 0 ? y.value : y.value * 0.4 },
+      { scale: interpolate(y.value, [-200, 0], [1.8, 1], Extrapolation.CLAMP) },
+    ],
+  }));
+  const bar = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [COVER - 120, COVER - 60], [0, 1], Extrapolation.CLAMP) }));
+
+  const p = profile.data;
+  const rel = relation.data?.relation;
+  const rowId = relation.data?.rowId ?? null;
+
+  const run = async (fn: () => Promise<void>, done?: string) => {
+    if (busy) return;
+    setBusy(true);
+    haptic.light();
+    try {
+      await fn();
+      if (done) toast.show(done);
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const photos = (posts.data ?? []).flatMap((x) => x.image_urls).slice(0, 60);
+  const tile = (width - space.page * 2 - 6) / 3;
+
+  if (profile.isError) {
+    return (
+      <View style={[styles.flex, { backgroundColor: colors.background, paddingTop: insets.top + 60 }]}>
+        <LoadError onRetry={() => profile.refetch()} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+        <Animated.View style={[styles.cover, { backgroundColor: colors.secondary }, cover]}>
+          {p?.cover_url ? (
+            <Image source={{ uri: p.cover_url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+          ) : (
+            <LinearGradient colors={["hsl(20, 40%, 62%)", "hsl(15, 52%, 43%)"]} style={StyleSheet.absoluteFill} />
+          )}
+          <LinearGradient colors={["rgba(0,0,0,0.38)", "transparent"]} style={{ height: insets.top + 70 }} />
+        </Animated.View>
+
+        <View style={[styles.body, { backgroundColor: colors.background }]}>
+          <View style={[styles.photo, { borderColor: colors.background, backgroundColor: colors.background }]}>
+            {p ? <Avatar uri={p.avatar_url} name={p.full_name} size={104} /> : <Skeleton w={104} h={104} r={52} />}
+          </View>
+          {p ? (
+            <>
+              <View style={styles.nameRow}>
+                <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={2}>
+                  {p.full_name || "Ember user"}
+                </Text>
+                {p.is_verified && <Icon name="BadgeCheck" size={22} color={colors.primary} solid />}
+              </View>
+              <Text variant="second" tone="muted">
+                {friends.data != null ? `${friends.data} ${friends.data === 1 ? "friend" : "friends"}` : " "}
+              </Text>
+              {!!p.bio && (
+                <Text variant="body" style={{ marginTop: 10 }}>
+                  {p.bio}
+                </Text>
+              )}
+              <View style={styles.details}>
+                {p.work && <Detail icon="Briefcase" text={p.work} />}
+                {p.education && <Detail icon="GraduationCap" text={p.education} />}
+                {p.location && <Detail icon="MapPin" text={`Lives in ${p.location}`} />}
+                {p.hometown && <Detail icon="Home" text={`From ${p.hometown}`} />}
+              </View>
+
+              <View style={styles.actions}>
+                {rel === "self" ? (
+                  <Button label="Edit profile" icon="Pencil" variant="soft" full onPress={() => router.push("/settings/profile")} />
+                ) : rel === "friends" ? (
+                  <>
+                    <Button label="Friends" icon="UserCheck" variant="soft" onPress={() => setMenu(true)} />
+                    <Button
+                      label="Message"
+                      icon="MessageCircle"
+                      variant="ink"
+                      onPress={() => router.push({ pathname: "/chat/[id]", params: { id } })}
+                    />
+                  </>
+                ) : rel === "received" ? (
+                  <>
+                    <Button
+                      label="Confirm"
+                      variant="ink"
+                      loading={busy}
+                      onPress={() => run(() => actions.accept(rowId!, id), "You're friends now")}
+                    />
+                    <Button label="Delete" variant="soft" onPress={() => run(() => actions.remove(rowId!, id))} />
+                  </>
+                ) : rel === "sent" ? (
+                  <>
+                    <Button
+                      label="Cancel request"
+                      icon="UserMinus"
+                      variant="soft"
+                      loading={busy}
+                      onPress={() => run(() => actions.remove(rowId!, id))}
+                    />
+                    <Button
+                      label="Message"
+                      icon="MessageCircle"
+                      variant="outline"
+                      onPress={() => router.push({ pathname: "/chat/[id]", params: { id } })}
+                    />
+                  </>
+                ) : rel === "none" ? (
+                  <>
+                    <Button
+                      label="Add friend"
+                      icon="UserPlus"
+                      variant="ink"
+                      loading={busy}
+                      onPress={() => run(() => actions.request(id), "Friend request sent")}
+                    />
+                    <Button
+                      label="Message"
+                      icon="MessageCircle"
+                      variant="outline"
+                      onPress={() => router.push({ pathname: "/chat/[id]", params: { id } })}
+                    />
+                  </>
+                ) : null}
+              </View>
+            </>
+          ) : (
+            <View style={{ gap: 10, marginTop: 12 }}>
+              <Skeleton w={200} h={22} />
+              <Skeleton w={90} h={12} />
+            </View>
+          )}
+
+          <View style={[styles.tabs, { borderColor: colors.border }]}>
+            <Chips
+              scroll={false}
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: "posts", label: "Posts" },
+                { value: "photos", label: "Photos" },
+                { value: "reels", label: "Reels" },
+              ]}
+            />
+          </View>
+        </View>
+
+        {tab === "posts" &&
+          (posts.isLoading ? (
+            <PostSkeleton />
+          ) : (posts.data ?? []).length === 0 ? (
+            <EmptyState
+              icon="FileText"
+              title="No posts yet"
+              body={rel === "self" ? "What you share shows up here." : "When they share something, it shows up here."}
+            />
+          ) : (
+            posts.data!.map((post) => <PostCard key={post.id} post={post} userId={me} onComments={setComments} />)
+          ))}
+
+        {tab === "photos" &&
+          (photos.length === 0 ? (
+            <EmptyState icon="Images" title="No photos yet" body="Photos from posts show up here." />
+          ) : (
+            <View style={styles.grid}>
+              {photos.map((u, i) => (
+                <Image
+                  key={u + i}
+                  source={{ uri: u }}
+                  style={{ width: tile, height: tile, borderRadius: 6, backgroundColor: colors.secondary }}
+                  contentFit="cover"
+                />
+              ))}
+            </View>
+          ))}
+
+        {tab === "reels" &&
+          (reels.isLoading ? null : (reels.data ?? []).length === 0 ? (
+            <EmptyState icon="Film" title="No reels yet" body="Reels they post show up here." />
+          ) : (
+            <View style={styles.grid}>
+              {reels.data!.map((r) => (
+                <Pressable
+                  key={r.id}
+                  onPress={() => router.push("/(tabs)/reels")}
+                  style={{ width: tile, height: tile * 1.6, borderRadius: 8, overflow: "hidden", backgroundColor: "#000" }}
+                >
+                  {r.thumbnail_url ? <Image source={{ uri: r.thumbnail_url }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+                  <View style={styles.reelPlay}>
+                    <Icon name="Play" size={16} color="#fff" solid />
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ))}
+      </Animated.ScrollView>
+
+      {/* A bar that fades in once the cover has gone, with the name. */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.topBar,
+          { paddingTop: insets.top, height: insets.top + 52, backgroundColor: colors.background, borderColor: colors.border },
+          bar,
+        ]}
+      >
+        <Text variant="name" numberOfLines={1}>
+          {p?.full_name ?? ""}
+        </Text>
+      </Animated.View>
+      <View style={[styles.back, { top: insets.top + 8 }]}>
+        <BackButton glass />
+      </View>
+
+      <Sheet open={menu} onClose={() => setMenu(false)} height={0.24}>
+        <Pressable
+          style={styles.sheetRow}
+          onPress={() => {
+            setMenu(false);
+            run(() => actions.remove(rowId!, id), "Unfriended");
+          }}
+        >
+          <Icon name="UserMinus" size={21} color={colors.destructive} />
+          <Text variant="body" color={colors.destructive}>
+            Unfriend {p?.full_name?.split(" ")[0]}
+          </Text>
+        </Pressable>
+      </Sheet>
+      <CommentsSheet post={comments} userId={me} onClose={() => setComments(null)} />
+    </View>
+  );
+}
+
+function Detail({ icon, text }: { icon: IconName; text: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.detail}>
+      <Icon name={icon} size={17} color={colors.mutedForeground} />
+      <Text variant="second" style={{ flex: 1 }} numberOfLines={1}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  cover: { height: COVER, overflow: "hidden" },
+  body: { paddingHorizontal: space.page, marginTop: -28, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
+  photo: { marginTop: -56, alignSelf: "flex-start", borderWidth: 4, borderRadius: 999 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
+  name: { fontFamily: fonts.serif, fontSize: 26, lineHeight: 32, letterSpacing: -0.3, flexShrink: 1 },
+  details: { gap: 6, marginTop: 12 },
+  detail: { flexDirection: "row", alignItems: "center", gap: 8 },
+  actions: { flexDirection: "row", gap: 10, marginTop: 16 },
+  tabs: {
+    marginTop: 18,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: -space.page,
+    paddingHorizontal: 14,
+  },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 3, paddingHorizontal: space.page, paddingTop: 6 },
+  reelPlay: { position: "absolute", left: 6, bottom: 6 },
+  topBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  back: { position: "absolute", left: 12 },
+  sheetRow: { flexDirection: "row", alignItems: "center", gap: 14, height: 52, paddingHorizontal: 22 },
+});

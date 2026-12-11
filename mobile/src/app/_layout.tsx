@@ -80,6 +80,13 @@ function Shell() {
             />
             <Stack.Screen name="post/[id]" />
             <Stack.Screen name="chat/[id]" />
+            <Stack.Screen name="profile/[id]" />
+            <Stack.Screen name="friends" />
+            <Stack.Screen name="notifications" />
+            <Stack.Screen name="saved" />
+            <Stack.Screen name="search" options={{ animation: "fade" }} />
+            <Stack.Screen name="settings/index" />
+            <Stack.Screen name="settings/profile" />
             <Stack.Screen
               name="story/[userId]"
               options={{ animation: "fade", presentation: "transparentModal", contentStyle: { backgroundColor: "transparent" } }}

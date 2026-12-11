@@ -130,20 +130,26 @@ async function enrich(posts: Post[], userId: string) {
   }
 }
 
-/** One post, for its own page. */
-export async function fetchPost(id: string, userId: string): Promise<Post | null> {
-  const { data: p, error } = await supabase
-    .from("posts")
-    .select("*, profiles:user_id (id, full_name, avatar_url, is_verified)")
-    .eq("id", id)
-    .maybeSingle();
-  if (error) throw error;
-  if (!p) return null;
-  const prof = (
-    p as unknown as { profiles: { id: string; full_name: string | null; avatar_url: string | null; is_verified: boolean | null } | null }
-  ).profiles;
-  const { count } = await supabase.from("comments").select("id", { count: "exact", head: true }).eq("post_id", id);
-  const post: Post = {
+type PostRow = {
+  id: string;
+  content: string | null;
+  image_url: string | null;
+  image_urls: string[] | null;
+  image_previews: string[] | null;
+  video_url: string | null;
+  location: string | null;
+  background: string | null;
+  created_at: string | null;
+  user_id: string;
+  profiles: { id: string; full_name: string | null; avatar_url: string | null; is_verified: boolean | null } | null;
+  comments?: { count: number }[];
+};
+
+const POST_SELECT = "*, profiles:user_id (id, full_name, avatar_url, is_verified), comments (count)";
+
+function rowToPost(p: PostRow): Post {
+  const prof = p.profiles;
+  return {
     id: p.id,
     content: p.content ?? "",
     image_url: p.image_url,
@@ -163,12 +169,52 @@ export async function fetchPost(id: string, userId: string): Promise<Post | null
     poll: null,
     reactions: {},
     myReaction: null,
-    comments: count ?? 0,
+    comments: p.comments?.[0]?.count ?? 0,
     saved: false,
     score: 0,
   };
+}
+
+/** One post, for its own page. */
+export async function fetchPost(id: string, userId: string): Promise<Post | null> {
+  const { data, error } = await supabase.from("posts").select(POST_SELECT).eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const post = rowToPost(data as unknown as PostRow);
   await enrich([post], userId);
   return post;
+}
+
+/** Someone's posts, newest first, for their profile. */
+export async function fetchPostsBy(authorId: string, userId: string, limit = 30): Promise<Post[]> {
+  const { data, error } = await supabase
+    .from("posts")
+    .select(POST_SELECT)
+    .eq("user_id", authorId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  const posts = ((data ?? []) as unknown as PostRow[]).map(rowToPost);
+  await enrich(posts, userId);
+  return posts;
+}
+
+/** The posts you saved, the latest save first. */
+export async function fetchSavedPosts(userId: string): Promise<Post[]> {
+  const { data: saved, error } = await supabase
+    .from("saved_posts")
+    .select("post_id, created_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(60);
+  if (error) throw error;
+  const ids = (saved ?? []).map((s) => s.post_id);
+  if (!ids.length) return [];
+  const { data } = await supabase.from("posts").select(POST_SELECT).in("id", ids);
+  const byId = new Map(((data ?? []) as unknown as PostRow[]).map((r) => [r.id, rowToPost(r)]));
+  const posts = ids.map((id) => byId.get(id)).filter((p): p is Post => !!p);
+  await enrich(posts, userId);
+  return posts;
 }
 
 export const feedKey = (userId: string | null, filter: FeedFilter) => ["feed", userId, filter] as const;
@@ -195,6 +241,9 @@ export function useUpdatePost() {
     qc.setQueriesData<InfiniteData<FeedPage>>({ queryKey: ["feed"] }, (data) =>
       data ? { ...data, pages: data.pages.map((pg) => ({ ...pg, posts: pg.posts.map((p) => (p.id === id ? change(p) : p)) })) } : data
     );
+    // Lists of posts elsewhere (a profile, Saved) and a post's own page.
+    qc.setQueriesData<Post[]>({ queryKey: ["post-list"] }, (list) => list?.map((p) => (p.id === id ? change(p) : p)));
+    qc.setQueryData<Post | null>(["post", id], (p) => (p ? change(p) : p));
   };
 }
 

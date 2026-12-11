@@ -23,12 +23,12 @@ import { PressableScale } from "@/components/PressableScale";
 import { PostSkeleton, StoriesSkeleton } from "@/components/Skeleton";
 import { useBottomSpace, useTabBar } from "@/components/TabBarContext";
 import { Text } from "@/components/Text";
-import { useToast } from "@/components/Toast";
 import { Wordmark } from "@/components/Wordmark";
 import { setPendingPhotos } from "@/lib/compose-store";
 import { useFeed, type Post } from "@/lib/feed";
 import { haptic } from "@/lib/haptics";
 import { pickPhotos } from "@/lib/pick";
+import { useUnreadCount } from "@/lib/notifications";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { onTabReselect } from "@/lib/tab-events";
@@ -48,8 +48,8 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const bottom = useBottomSpace();
   const tabBar = useTabBar();
-  const toast = useToast();
   const userId = useUserId();
+  const unread = useUnreadCount(userId).data ?? 0;
   const me = useMyProfile().data;
   useSystemBars();
   const feed = useFeed(userId, "foryou");
@@ -143,7 +143,7 @@ export default function Home() {
               icon="Users"
               title="Your feed is quiet"
               body="Add a few friends and their posts will show up here."
-              action={{ label: "Find friends", onPress: () => toast.show("Friends come in stage 5") }}
+              action={{ label: "Find friends", onPress: () => router.push("/friends") }}
             />
           }
           onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && feed.fetchNextPage()}
@@ -177,8 +177,8 @@ export default function Home() {
         />
         <Wordmark />
         <View style={styles.actions}>
-          <IconButton icon="Search" label="Search" onPress={() => toast.show("Search comes in stage 5")} />
-          <IconButton icon="Bell" label="Notifications" onPress={() => toast.show("Notifications come in stage 5")} />
+          <IconButton icon="Search" label="Search" onPress={() => router.push("/search")} />
+          <IconButton icon="Bell" label="Notifications" badge={unread} onPress={() => router.push("/notifications")} />
         </View>
       </Animated.View>
 
