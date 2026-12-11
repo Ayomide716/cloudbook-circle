@@ -16,9 +16,16 @@
   // The app reads its theme from here; the frames share this page's storage.
   localStorage.setItem("theme", dark ? "dark" : "light");
   if (dark) document.body.style.background = "#1c1c1e";
-  for (const p of pages) {
+  // s=0|900|1800 scrolls each phone down that far once its page has loaded.
+  const scrolls = (q.get("s") || "").split("|").map(Number);
+  pages.forEach((p, i) => {
     const f = document.createElement("figure");
     f.innerHTML = `<iframe src="${p}"></iframe><figcaption>${p}</figcaption>`;
     document.getElementById("row").appendChild(f);
-  }
+    const y = scrolls[i];
+    if (y) f.querySelector("iframe").addEventListener("load", (e) => {
+      const w = e.target.contentWindow;
+      [2500, 4000, 6000].forEach((t) => setTimeout(() => w.scrollTo(0, y), t));
+    });
+  });
 </script></body></html>
