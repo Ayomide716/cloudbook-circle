@@ -73,9 +73,9 @@ const FriendsSkeleton = lazy(() => import("./components/skeletons/FriendsSkeleto
 
 const queryClient = new QueryClient();
 
-// Page changes as in Android's own apps: a new page slides in from the right, going back slides
-// the page in from the left, and the main tabs fade through in place (a small lift). There is no
-// exit animation, so the next page never waits for the previous one to animate out.
+// Page changes as on an iPhone: a new page glides in from the right on a long, soft curve, going
+// back glides the page in from the left, and the main tabs simply fade (tab bars don't slide).
+// There is no exit animation, so the next page never waits for the previous one to animate out.
 // (Plain CSS, so the animation library isn't needed before the first paint.)
 const TAB_ROOTS = ["/", "/friends", "/groups", "/notifications", "/menu", "/messages"];
 
@@ -86,16 +86,16 @@ const AnimatedPage = ({ children }: { children: React.ReactNode }) => {
   const tabSwipe = (state as { tabSwipe?: "next" | "prev" } | null)?.tabSwipe;
   const motion =
     tabSwipe === "next"
-      ? "motion-safe:slide-in-from-right-[18%] duration-300"
+      ? "motion-safe:slide-in-from-right-[22%] duration-[380ms]"
       : tabSwipe === "prev"
-        ? "motion-safe:slide-in-from-left-[18%] duration-300"
+        ? "motion-safe:slide-in-from-left-[22%] duration-[380ms]"
         : navigationType === "POP"
-      ? "motion-safe:slide-in-from-left-[18%] duration-300"
+      ? "motion-safe:slide-in-from-left-[12%] duration-[380ms]"
       : TAB_ROOTS.includes(pathname)
-        ? "motion-safe:slide-in-from-bottom-2 duration-200"
-        : "motion-safe:slide-in-from-right-[18%] duration-300";
+        ? "duration-150"
+        : "motion-safe:slide-in-from-right-[30%] duration-[420ms]";
   // overflow-x-clip: the sliding page never makes the screen scroll sideways.
-  return <div data-tab-page="" className={`animate-in fade-in-0 overflow-x-clip [animation-timing-function:cubic-bezier(0.2,0,0,1)] ${motion}`}>{children}</div>;
+  return <div data-tab-page="" className={`animate-in fade-in-0 overflow-x-clip [animation-timing-function:cubic-bezier(0.32,0.72,0,1)] ${motion}`}>{children}</div>;
 };
 
 /** Signed-in pages: wait for the session (showing the page skeleton), then render or redirect. */

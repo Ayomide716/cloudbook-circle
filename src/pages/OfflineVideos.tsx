@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Trash2 } from "@/components/icons";
 import Navigation from "@/components/Navigation";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -35,6 +36,7 @@ const SavedVideo = ({ video }: { video: OfflineVideo }) => {
 
 /** Menu → Offline videos: reels saved to the phone, watchable without a connection. */
 const OfflineVideos = () => {
+  const navigate = useNavigate();
   const session = useSession();
   const videos = useOfflineVideos();
   const total = videos.reduce((sum, v) => sum + v.bytes, 0);
@@ -44,7 +46,7 @@ const OfflineVideos = () => {
       <div className="page-stagger page-flush mx-auto max-w-xl space-y-2 px-0 pb-24 sm:space-y-4 sm:px-4 sm:py-6">
         <PageHeader back title="Offline videos" subtitle={videos.length ? `${videos.length} saved · ${mb(total)} on this phone` : undefined} />
         {videos.length === 0 ? (
-          <EmptyState emoji="bookmark" title="No offline videos yet" text="On a reel, tap ⋯ → Save for offline to watch it later without data." />
+          <EmptyState emoji="bookmark" title="No offline videos yet" text="On a reel, tap ⋯ → Save for offline to watch it later without data." action={<Button variant="secondary" className="rounded-full px-5" onClick={() => navigate("/reels")}>Go to reels</Button>} />
         ) : (
           videos.map((v) => <SavedVideo key={v.url} video={v} />)
         )}

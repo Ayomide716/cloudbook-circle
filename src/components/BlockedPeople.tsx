@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { myBlockedPeople, unblockUser } from "@/lib/blocking";
 import { friendlyError } from "@/lib/utils";
+import { RowSkeleton } from "@/components/skeletons/parts";
 
 type Person = Awaited<ReturnType<typeof myBlockedPeople>>[number];
 
@@ -34,7 +35,7 @@ const BlockedPeople = ({ userId }: { userId: string }) => {
         People you block can't see your posts, comment on them, message you or add you as a friend.
       </p>
       {people === null ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <div className="-mx-4" aria-label="Loading">{[0, 1].map((i) => <RowSkeleton key={i} avatar="h-10 w-10" lines={[45]} />)}</div>
       ) : people.length === 0 ? (
         <p className="text-sm">You haven't blocked anyone.</p>
       ) : (

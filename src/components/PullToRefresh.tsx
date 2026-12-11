@@ -10,12 +10,11 @@ interface PullToRefreshProps {
   className?: string;
 }
 
-const RING = 2 * Math.PI * 9; // the indicator's circle (r = 9)
 
 /**
- * Pull down at the top to refresh. A small paper disc follows your finger and its clay ring
- * draws itself in as you pull; once it's full, letting go refreshes and the ring turns slowly
- * until the new posts are in. The page eases back up afterwards.
+ * Pull down at the top to refresh. The Clay dot from the "ember." wordmark follows your finger and
+ * grows as you pull; once a ring appears, letting go refreshes and the dot breathes until the new
+ * posts are in. The page eases back up afterwards.
  */
 const PullToRefresh = ({ onRefresh, children, className }: PullToRefreshProps) => {
   const { containerRef, pullDistance, isRefreshing, pullProgress, dragging } = usePullToRefresh({
@@ -34,23 +33,20 @@ const PullToRefresh = ({ onRefresh, children, className }: PullToRefreshProps) =
         role={isRefreshing ? "status" : undefined}
         aria-label={isRefreshing ? "Refreshing" : undefined}
       >
-        <span
-          className="glass-dock flex h-9 w-9 items-center justify-center rounded-full"
-          style={{ transform: `scale(${0.7 + 0.3 * pullProgress})`, transition: dragging ? "none" : "transform 300ms cubic-bezier(0.22, 1, 0.36, 1)" }}
-        >
-          <svg viewBox="0 0 24 24" className={cn("h-[22px] w-[22px]", isRefreshing && "animate-spin-calm")}>
-            <circle cx="12" cy="12" r="9" fill="none" stroke="hsl(var(--border))" strokeWidth="2.2" />
-            <circle
-              cx="12" cy="12" r="9" fill="none"
-              stroke="hsl(var(--primary))" strokeWidth="2.2" strokeLinecap="round"
-              strokeDasharray={RING}
-              // While refreshing, a quarter arc turns; while pulling, the ring fills with the pull.
-              strokeDashoffset={isRefreshing ? RING * 0.72 : RING * (1 - pullProgress)}
-              transform="rotate(-90 12 12)"
-              style={{ transition: "stroke-dashoffset 160ms linear" }}
-            />
-          </svg>
-          {/* A tiny tap when the ring closes, so you know letting go will refresh. */}
+        {/* The dot from "ember." grows as you pull, gets a ring when letting go will refresh,
+            and breathes while the new posts load. */}
+        <span className="relative flex h-9 w-9 items-center justify-center">
+          <span
+            className={cn("absolute inset-0 rounded-full border-2 border-primary/35 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]", ready || isRefreshing ? "scale-100 opacity-100" : "scale-50 opacity-0", isRefreshing && "animate-ping-calm")}
+          />
+          <span
+            className={cn("block rounded-full bg-primary", isRefreshing && "animate-breathe")}
+            style={{
+              width: 14, height: 14,
+              transform: isRefreshing ? undefined : `scale(${0.3 + 0.7 * Math.min(1, pullProgress)})`,
+              transition: dragging ? "none" : "transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+            }}
+          />
           {ready && !isRefreshing && <span className="sr-only">Release to refresh</span>}
         </span>
       </div>
