@@ -48,10 +48,10 @@ interface Shortcut {
 /** The four at the top of the menu: one tap to the things you open most. */
 const QUICK: { icon: LucideIcon; label: string; path: string; tint: string }[] = [
   // Earthy inks, the same family as Settings' icon tiles.
-  { icon: Users, label: "Friends", path: "/friends", tint: "bg-[#C96442]/12 text-[#B4552D] dark:text-[#E3926B]" },
-  { icon: UsersRound, label: "Groups", path: "/groups", tint: "bg-[#2F7A72]/12 text-[#2F7A72] dark:text-[#79C2B8]" },
-  { icon: Bookmark, label: "Saved", path: "/saved", tint: "bg-[#3F5F95]/12 text-[#3F5F95] dark:text-[#93AEDD]" },
-  { icon: CalendarDays, label: "Events", path: "/events", tint: "bg-[#7D4A86]/12 text-[#7D4A86] dark:text-[#C99BD1]" },
+  { icon: Users, label: "Friends", path: "/friends", tint: "bg-foreground/[0.06] text-foreground dark:bg-foreground/10" },
+  { icon: UsersRound, label: "Groups", path: "/groups", tint: "bg-foreground/[0.06] text-foreground dark:bg-foreground/10" },
+  { icon: Bookmark, label: "Saved", path: "/saved", tint: "bg-foreground/[0.06] text-foreground dark:bg-foreground/10" },
+  { icon: CalendarDays, label: "Events", path: "/events", tint: "bg-foreground/[0.06] text-foreground dark:bg-foreground/10" },
 ];
 
 // The rest, in two short lists. (Home, Reels and Chats are tabs; notifications are the bell.)

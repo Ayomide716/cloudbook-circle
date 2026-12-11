@@ -36,7 +36,7 @@ const ProfileQrDialog = ({ open, onOpenChange, url, name, avatarUrl, onShare }: 
         </Avatar>
         <p className="max-w-[220px] truncate text-base font-bold text-black">{name}</p>
         <QRCodeSVG value={url} size={208} level="M" fgColor="#111111" bgColor="#ffffff" marginSize={1} title={`QR code for ${name}'s Ember profile`} />
-        <p className="text-xs font-semibold tracking-wide text-[#e8552b]">EMBER</p>
+        <p className="text-xs font-semibold tracking-wide text-primary">EMBER</p>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Button variant="secondary" className="h-11 rounded-full" onClick={onShare}>

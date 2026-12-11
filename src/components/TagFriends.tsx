@@ -55,7 +55,7 @@ const TagFriends = ({ userId, value, onChange }: TagFriendsProps) => {
         type="button"
         variant="ghost"
         size="icon"
-        className={cn("h-9 w-9 rounded-full text-sky-600 hover:bg-sky-500/10", value.length > 0 && "bg-sky-500/10")}
+        className={cn("h-9 w-9 rounded-full text-foreground hover:bg-accent", value.length > 0 && "bg-accent text-primary")}
         onClick={() => setOpen(true)}
         aria-label="Tag friends"
       >

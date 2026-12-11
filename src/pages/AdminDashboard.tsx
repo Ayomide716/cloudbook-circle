@@ -183,9 +183,9 @@ const AdminDashboard = () => {
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {[
             { label: "New users today", value: stats.newUsersToday, note: `${stats.totalUsers.toLocaleString()} in total`, icon: Users, tint: "text-primary" },
-            { label: "Active today", value: stats.activeToday, note: "Opened Ember today", icon: Users, tint: "text-emerald-600" },
-            { label: "Posts today", value: stats.postsToday, note: `${stats.totalPosts.toLocaleString()} in total`, icon: FileText, tint: "text-blue-500" },
-            { label: "Open reports", value: reports.filter((r) => r.status === "pending").length, note: `${reports.length} in total`, icon: Flag, tint: "text-orange-500" },
+            { label: "Active today", value: stats.activeToday, note: "Opened Ember today", icon: Users, tint: "text-primary" },
+            { label: "Posts today", value: stats.postsToday, note: `${stats.totalPosts.toLocaleString()} in total`, icon: FileText, tint: "text-primary" },
+            { label: "Open reports", value: reports.filter((r) => r.status === "pending").length, note: `${reports.length} in total`, icon: Flag, tint: "text-primary" },
           ].map((s) => (
             <Card key={s.label} className="rounded-2xl p-3.5">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><s.icon className={`h-4 w-4 ${s.tint}`} aria-hidden="true" />{s.label}</p>
