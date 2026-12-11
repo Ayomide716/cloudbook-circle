@@ -168,7 +168,16 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
   };
 
   const pickedPhotos = async (picked: File[]) => {
-    const files = picked.filter((f) => f.type.startsWith("image/")).slice(0, 10 - imageUrls.length);
+    const photos = picked.filter((f) => f.type.startsWith("image/"));
+    const room = Math.max(0, 10 - imageUrls.length);
+    const files = photos.slice(0, room);
+    // More than a post holds: say so, rather than quietly leaving some out.
+    if (photos.length > room) {
+      toast({
+        title: "Up to 10 photos per post",
+        description: room === 0 ? "This post already has 10." : `Added the first ${room}. Pick fewer to choose which.`,
+      });
+    }
     if (files.length === 0) return;
     if (files.some((f) => f.size > 25 * 1024 * 1024)) {
       toast({ title: "Each photo must be under 25MB", variant: "destructive" });
