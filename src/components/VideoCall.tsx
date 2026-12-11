@@ -505,6 +505,9 @@ const VideoCall = ({
   });
 
   const leaveCall = useEffectEvent(() => cleanup());
+  // Leaving the page mid-call ends the call properly (not just its media), so a page that comes
+  // back from the browser's back/forward cache doesn't show a call that isn't running.
+  const endOnPageHide = useEffectEvent(() => handleEndCall("hangup"));
 
   // Subscribe to signaling channel and set up the call once on mount; tear down on unmount.
   const startCall = useEffectEvent(() => {
@@ -530,8 +533,8 @@ const VideoCall = ({
 
     const readyInterval = setInterval(resendReadyIfNeeded, 2000);
     const connectTimeout = setTimeout(endIfNotConnected, 50000);
-    // Closing the app or the tab mid-call lets go of the microphone too.
-    const onPageHide = () => leaveCall();
+    // Closing the app or the tab mid-call ends the call and lets go of the microphone too.
+    const onPageHide = () => endOnPageHide();
     window.addEventListener("pagehide", onPageHide);
 
     return () => {
