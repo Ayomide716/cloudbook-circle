@@ -2,7 +2,7 @@ import EmptyState from "@/components/EmptyState";
 import PhotoViewer from "@/components/PhotoViewer";
 import { useEffect, useMemo, useState } from "react";
 import { useSingleFlight } from "@/hooks/use-single-flight";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import Navigation from "@/components/Navigation";
@@ -110,6 +110,14 @@ const GroupDetail = () => {
   const [isJoining, setIsJoining] = useState(false);
   const [confirm, setConfirm] = useState<{ kind: "leave" } | { kind: "lastAdmin" } | { kind: "post"; post: GroupPostView } | { kind: "remove"; member: Member } | null>(null);
   const [showAddPeople, setShowAddPeople] = useState(false);
+  // A group you've just made opens with the invite list (step 3 of starting a group).
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("invite") === "1" && isMember) {
+      setShowAddPeople(true);
+      setSearchParams((p) => { p.delete("invite"); return p; }, { replace: true });
+    }
+  }, [searchParams, isMember, setSearchParams]);
   const [section, setSection] = useState<Section>("discussion");
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // The post box stays a one-line prompt until you tap it.
