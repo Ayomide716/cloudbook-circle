@@ -148,6 +148,22 @@ chats.forEach(([who, last, fromMe, min], c) => {
   );
 });
 
+// Two voice notes in the first chat: one from them (not played yet), one from you.
+const origin = typeof window !== "undefined" ? window.location.origin : "";
+[[false, 1, 12, 3], [true, 2, 7, 1]].forEach(([mine, n, secs, min], k) => {
+  messages.push({
+    ...messages[0],
+    id: id(590 + k),
+    sender_id: mine ? ME : P(1),
+    receiver_id: mine ? P(1) : ME,
+    content: `🎤 Voice message (0:${String(secs).padStart(2, "0")})`,
+    image_url: `${origin}/demo/storage/v1/object/public/voice${n}.m4a`,
+    read: !!mine,
+    created_at: ago(min as number),
+    delivered_at: ago(min as number),
+  });
+});
+
 const groups: Row[] = [
   ["Lagos Runners", "Weekend long runs around the island.", false],
   ["Yaba Creatives", "Designers, writers and photographers.", false],
