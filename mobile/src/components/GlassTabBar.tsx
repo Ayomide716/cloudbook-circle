@@ -2,7 +2,14 @@ import { BlurView } from "expo-blur";
 import { useRef, useState, type ComponentRef, type RefObject } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
+import Animated, {
+  interpolate,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withSpring,
+  type SharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptic } from "@/lib/haptics";
 import { emitTabReselect } from "@/lib/tab-events";
@@ -10,14 +17,24 @@ import { Icon, type SolarName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, palette, spring } from "@/theme/tokens";
 import { PressableScale } from "./PressableScale";
-import { TAB_BAR_GAP, TAB_BAR_HEIGHT, TAB_BAR_SLIM_HEIGHT } from "./TabBarContext";
+import {
+  TAB_BAR_GAP,
+  TAB_BAR_HEIGHT,
+  TAB_BAR_SLIM_HEIGHT,
+} from "./TabBarContext";
 import { Text } from "./Text";
 import { CreateMenu } from "./CreateMenu";
 
 export type TabName = "home" | "reels" | "chats" | "menu";
 
 /** The five columns: Create sits in the middle and never takes the highlight. */
-const COLUMNS: (TabName | "create")[] = ["home", "reels", "create", "chats", "menu"];
+const COLUMNS: (TabName | "create")[] = [
+  "home",
+  "reels",
+  "create",
+  "chats",
+  "menu",
+];
 const TABS: Record<TabName, { label: string; icon: SolarName }> = {
   home: { label: "Home", icon: "Home" },
   reels: { label: "Reels", icon: "Film" },
@@ -45,7 +62,15 @@ const landing = (at: number) => {
  * a tick at each tab passed; tapping the open tab scrolls its page to the top. Scrolling down
  * slims it (labels tuck away). Over Reels it turns dark glass.
  */
-export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }: Props) {
+const ROW_PAD = 6;
+
+export function GlassTabBar({
+  active,
+  onSwitch,
+  slim,
+  blurTarget,
+  badges = {},
+}: Props) {
   const theme = useTheme();
   const dark = active === "reels" || theme.scheme === "dark";
   const colors = dark ? palette.dark : palette.light;
@@ -56,13 +81,24 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }:
   const [menuOpen, setMenuOpen] = useState(false);
 
   const activeCol = COLUMNS.indexOf(active);
-  const rowW = useSharedValue(fullW - 12);
+  // The bar's inner row: its width less the 1 px border and the 6 px padding on each side. Every
+  // tab is an equal fifth of it, so the highlight is worked out from the same animated width the
+  // bar uses, and stays centred on its tab while the bar slims or the screen changes size.
+  const inner = useDerivedValue(
+    () => interpolate(slim.value, [0, 1], [fullW, slimW]) - 2 - ROW_PAD * 2,
+    [fullW, slimW],
+  );
   const dragging = useSharedValue(0);
   const dragAt = useSharedValue(activeCol);
-  const pos = useDerivedValue(() => (dragging.value ? dragAt.value : withSpring(activeCol, spring.snappy)), [activeCol]);
+  const pos = useDerivedValue(
+    () =>
+      dragging.value ? dragAt.value : withSpring(activeCol, spring.snappy),
+    [activeCol],
+  );
   const lastOver = useRef(activeCol);
 
-  const columnAt = (x: number) => Math.min(4, Math.max(0, x / (rowW.value / 5) - 0.5));
+  const columnAt = (x: number) =>
+    Math.min(4, Math.max(0, (x - ROW_PAD) / (inner.value / 5) - 0.5));
   const pan = usePanGesture({
     runOnJS: true,
     activeOffsetX: [-8, 8],
@@ -90,12 +126,24 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }:
 
   const bar = useAnimatedStyle(() => ({
     width: interpolate(slim.value, [0, 1], [fullW, slimW]),
-    height: interpolate(slim.value, [0, 1], [TAB_BAR_HEIGHT, TAB_BAR_SLIM_HEIGHT]),
+    height: interpolate(
+      slim.value,
+      [0, 1],
+      [TAB_BAR_HEIGHT, TAB_BAR_SLIM_HEIGHT],
+    ),
   }));
-  const pill = useAnimatedStyle(() => ({
-    width: rowW.value / 5,
-    transform: [{ translateX: pos.value * (rowW.value / 5) }, { scale: withSpring(dragging.value ? 1.08 : 1, spring.snappy) }],
-  }));
+  const pill = useAnimatedStyle(() => {
+    const cell = inner.value / 5;
+    // Clamped, so a spring's overshoot never carries it past the first or last tab.
+    const at = Math.min(4, Math.max(0, pos.value));
+    return {
+      width: cell,
+      transform: [
+        { translateX: ROW_PAD + at * cell },
+        { scale: withSpring(dragging.value ? 1.06 : 1, spring.snappy) },
+      ],
+    };
+  });
   const label = useAnimatedStyle(() => ({
     opacity: 1 - slim.value,
     height: interpolate(slim.value, [0, 1], [12, 0]),
@@ -114,11 +162,22 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }:
 
   return (
     <>
-      <CreateMenu open={menuOpen} onClose={() => setMenuOpen(false)} bottom={insets.bottom + TAB_BAR_GAP + TAB_BAR_HEIGHT + 10} />
-      <View pointerEvents="box-none" style={[styles.dock, { bottom: insets.bottom + TAB_BAR_GAP }]}>
+      <CreateMenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        bottom={insets.bottom + TAB_BAR_GAP + TAB_BAR_HEIGHT + 10}
+      />
+      <View
+        pointerEvents="box-none"
+        style={[styles.dock, { bottom: insets.bottom + TAB_BAR_GAP }]}
+      >
         <Animated.View
           accessibilityRole="tablist"
-          style={[styles.bar, { borderColor: colors.glassBorder, shadowColor: colors.shadow }, bar]}
+          style={[
+            styles.bar,
+            { borderColor: colors.glassBorder, shadowColor: colors.shadow },
+            bar,
+          ]}
         >
           <BlurView
             intensity={dark ? 40 : 50}
@@ -127,19 +186,26 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }:
             blurTarget={blurTarget}
             style={StyleSheet.absoluteFill}
           />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
+          <View
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]}
+          />
           {/* A soft highlight along the top edge, like light on glass. */}
-          <View style={[styles.edge, { backgroundColor: colors.glassPillEdge }]} />
+          <View
+            style={[styles.edge, { backgroundColor: colors.glassPillEdge }]}
+          />
           <GestureDetector gesture={pan}>
-            <View
-              style={styles.row}
-              onLayout={(e) => {
-                rowW.value = e.nativeEvent.layout.width;
-              }}
-            >
-              <View pointerEvents="none" style={styles.pillLane}>
-                <Animated.View style={[styles.pill, { backgroundColor: colors.glassPill, borderColor: colors.glassPillEdge }, pill]} />
-              </View>
+            <View style={styles.row}>
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.pill,
+                  {
+                    backgroundColor: colors.glassPill,
+                    borderColor: colors.glassPillEdge,
+                  },
+                  pill,
+                ]}
+              />
               {COLUMNS.map((col) => {
                 if (col === "create") {
                   return (
@@ -154,8 +220,21 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }:
                           setMenuOpen((o) => !o);
                         }}
                       >
-                        <Animated.View style={[styles.createDot, { backgroundColor: colors.foreground, shadowColor: colors.shadow }, dot]}>
-                          <Icon name="Plus" size={18} color={colors.background} />
+                        <Animated.View
+                          style={[
+                            styles.createDot,
+                            {
+                              backgroundColor: colors.foreground,
+                              shadowColor: colors.shadow,
+                            },
+                            dot,
+                          ]}
+                        >
+                          <Icon
+                            name="Plus"
+                            size={18}
+                            color={colors.background}
+                          />
                         </Animated.View>
                       </PressableScale>
                     </View>
@@ -170,7 +249,9 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }:
                     key={col}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: on }}
-                    accessibilityLabel={badge > 0 ? `${t.label}, ${badge} new` : t.label}
+                    accessibilityLabel={
+                      badge > 0 ? `${t.label}, ${badge} new` : t.label
+                    }
                     scaleTo={0.9}
                     onPress={() => press(col)}
                     style={styles.cell}
@@ -178,7 +259,15 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }:
                     <View>
                       <Icon name={t.icon} size={22} color={tint} solid={on} />
                       {badge > 0 && (
-                        <View style={[styles.badge, { backgroundColor: colors.badge, borderColor: colors.glass }]}>
+                        <View
+                          style={[
+                            styles.badge,
+                            {
+                              backgroundColor: colors.badge,
+                              borderColor: colors.glass,
+                            },
+                          ]}
+                        >
                           <Text style={styles.badgeText} color="#fff">
                             {badge > 9 ? "9+" : badge}
                           </Text>
@@ -186,7 +275,17 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }:
                       )}
                     </View>
                     <Animated.View style={[styles.labelBox, label]}>
-                      <Text style={[styles.label, { fontFamily: on ? fonts.sansSemiBold : fonts.sansMedium }]} color={tint}>
+                      <Text
+                        style={[
+                          styles.label,
+                          {
+                            fontFamily: on
+                              ? fonts.sansSemiBold
+                              : fonts.sansMedium,
+                          },
+                        ]}
+                        color={tint}
+                      >
                         {t.label}
                       </Text>
                     </Animated.View>
@@ -208,23 +307,57 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: "hidden",
     ...Platform.select({
-      ios: { shadowOpacity: 0.22, shadowRadius: 24, shadowOffset: { width: 0, height: 12 } },
+      ios: {
+        shadowOpacity: 0.22,
+        shadowRadius: 24,
+        shadowOffset: { width: 0, height: 12 },
+      },
       default: {},
     }),
   },
-  edge: { position: "absolute", top: 0, left: 24, right: 24, height: StyleSheet.hairlineWidth },
-  row: { flex: 1, flexDirection: "row", paddingHorizontal: 6 },
-  pillLane: { position: "absolute", top: 5, bottom: 5, left: 6, right: 6 },
-  pill: { position: "absolute", top: 0, bottom: 0, left: 0, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
+  edge: {
+    position: "absolute",
+    top: 0,
+    left: 24,
+    right: 24,
+    height: StyleSheet.hairlineWidth,
+  },
+  row: { flex: 1, flexDirection: "row", paddingHorizontal: ROW_PAD },
+  pill: {
+    position: "absolute",
+    top: 5,
+    bottom: 5,
+    left: 0,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   cell: { flex: 1, alignItems: "center", justifyContent: "center" },
   createDot: {
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
-    ...Platform.select({ ios: { shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } }, default: {} }),
+    ...Platform.select({
+      ios: {
+        shadowOpacity: 0.35,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      default: {},
+    }),
   },
   labelBox: { overflow: "hidden", justifyContent: "flex-start" },
   label: { fontSize: 10, lineHeight: 12, letterSpacing: 0.1 },
-  badge: { position: "absolute", top: -6, left: 13, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  badge: {
+    position: "absolute",
+    top: -6,
+    left: 13,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   badgeText: { fontFamily: "Figtree-SemiBold", fontSize: 10, lineHeight: 12 },
 });

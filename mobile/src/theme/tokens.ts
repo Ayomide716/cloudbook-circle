@@ -29,7 +29,7 @@ const light = {
   // The floating tab bar's glass.
   glass: "hsla(40, 34%, 95%, 0.62)",
   glassBorder: "hsla(0, 0%, 100%, 0.55)",
-  glassPill: "hsla(40, 10%, 12%, 0.07)",
+  glassPill: "hsla(28, 24%, 28%, 0.08)", // a warm smoke, never cool
   glassPillEdge: "hsla(0, 0%, 100%, 0.5)",
   shadow: "hsl(25, 30%, 20%)",
 };
@@ -58,15 +58,20 @@ const dark: Colors = {
   scrim: "hsla(0, 0%, 0%, 0.5)",
   glass: "hsla(40, 7%, 10%, 0.58)",
   glassBorder: "hsla(0, 0%, 100%, 0.10)",
-  glassPill: "hsla(0, 0%, 100%, 0.12)",
-  glassPillEdge: "hsla(0, 0%, 100%, 0.12)",
+  glassPill: "hsla(38, 30%, 92%, 0.13)",
+  glassPillEdge: "hsla(38, 30%, 92%, 0.14)",
   shadow: "hsl(0, 0%, 0%)",
 };
 
 export const palette: Record<Scheme, Colors> = { light, dark };
 
 /** The launch screen's colours (also in app.json's splash config). */
-export const launch = { light: "#F6F3ED", dark: "#1B1A17", ink: { light: "#22201C", dark: "#EDE8DF" }, dot: { light: "#B5593A", dark: "#D4866A" } };
+export const launch = {
+  light: "#F6F3ED",
+  dark: "#1B1A17",
+  ink: { light: "#22201C", dark: "#EDE8DF" },
+  dot: { light: "#B5593A", dark: "#D4866A" },
+};
 
 /** Figtree for the interface, Newsreader for titles, quotes and big numbers. One file per weight. */
 export const fonts = {
@@ -79,21 +84,46 @@ export const fonts = {
 };
 
 export const type = {
-  pageTitle: { fontFamily: fonts.serif, fontSize: 28, lineHeight: 34, letterSpacing: -0.3 },
-  sectionTitle: { fontFamily: fonts.serif, fontSize: 20, lineHeight: 26, letterSpacing: -0.1 },
+  pageTitle: {
+    fontFamily: fonts.serif,
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: -0.3,
+  },
+  sectionTitle: {
+    fontFamily: fonts.serif,
+    fontSize: 20,
+    lineHeight: 26,
+    letterSpacing: -0.1,
+  },
   quote: { fontFamily: fonts.serif, fontSize: 26, lineHeight: 32 },
   body: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22 },
   name: { fontFamily: fonts.sansSemiBold, fontSize: 15, lineHeight: 20 },
   button: { fontFamily: fonts.sansSemiBold, fontSize: 15, lineHeight: 20 },
   second: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 18 },
   chip: { fontFamily: fonts.sansSemiBold, fontSize: 13, lineHeight: 17 },
-  label: { fontFamily: fonts.sansMedium, fontSize: 10, lineHeight: 12, letterSpacing: 0.1 },
+  label: {
+    fontFamily: fonts.sansMedium,
+    fontSize: 10,
+    lineHeight: 12,
+    letterSpacing: 0.1,
+  },
 } as const;
 
 export type TypeVariant = keyof typeof type;
 
 /** A 4 px grid. */
-export const space = { xs: 4, sm: 8, md: 12, page: 16, lg: 20, xl: 24, xxl: 32, cardGap: 10, cardPad: 16 };
+export const space = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  page: 16,
+  lg: 20,
+  xl: 24,
+  xxl: 32,
+  cardGap: 10,
+  cardPad: 16,
+};
 
 export const radius = { field: 12, card: 16, sheet: 22, tile: 22, round: 999 };
 
