@@ -477,9 +477,9 @@ const Events = () => {
 
                     <div className="flex gap-2">
                       <Button
-                        variant={status === "going" ? "default" : "outline"}
+                        variant={status === "going" ? "default" : "secondary"}
                         size="sm"
-                        className="flex-1 gap-1.5"
+                        className="flex-1 gap-1.5 rounded-full"
                         aria-pressed={status === "going"}
                         disabled={rsvpBusy === event.id}
                         onClick={() => handleRSVP(event.id, "going")}
@@ -488,9 +488,9 @@ const Events = () => {
                         Going
                       </Button>
                       <Button
-                        variant={status === "interested" ? "default" : "outline"}
+                        variant={status === "interested" ? "default" : "secondary"}
                         size="sm"
-                        className="flex-1 gap-1.5"
+                        className="flex-1 gap-1.5 rounded-full"
                         aria-pressed={status === "interested"}
                         disabled={rsvpBusy === event.id}
                         onClick={() => handleRSVP(event.id, "interested")}
