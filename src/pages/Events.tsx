@@ -412,7 +412,7 @@ const Events = () => {
                         <div className="gradient-brand text-primary-foreground text-[11px] font-semibold uppercase py-0.5">
                           {format(startDate, "MMM")}
                         </div>
-                        <div className="text-2xl font-bold leading-tight py-1">{format(startDate, "d")}</div>
+                        <div className="font-display text-[26px] font-medium leading-tight py-1">{format(startDate, "d")}</div>
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">

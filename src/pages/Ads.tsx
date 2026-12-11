@@ -411,7 +411,7 @@ const Ads = () => {
                 <Card key={pack.credits} className="p-4 sm:p-5 flex flex-col items-center text-center hover:border-primary/50 transition-colors">
                   <Coins className="h-7 w-7 text-primary mb-2" />
                   <h3 className="font-bold">{pack.label}</h3>
-                  <p className="text-2xl font-bold tabular-nums my-2">{fmt(pack.credits)}</p>
+                  <p className="font-display text-[28px] font-medium tabular-nums my-2">{fmt(pack.credits)}</p>
                   <p className="text-xs text-muted-foreground mb-3">credits</p>
                   <Button className="w-full rounded-xl" variant="outline" disabled={busy === `buy-${pack.credits}`} onClick={() => handleBuyCredits(pack.credits)}>
                     Add credits
