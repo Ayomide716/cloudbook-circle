@@ -166,6 +166,12 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
     );
   };
 
+  // The one filled button in the bar.
+  const createDot = (
+    <span className={cn("flex items-center justify-center rounded-full bg-foreground text-background shadow-[0_4px_12px_-4px_hsl(var(--foreground)/0.45)] transition-[width,height] duration-300", slim ? "h-[30px] w-[30px]" : "h-[34px] w-[34px]")}>
+      <Plus className="h-[18px] w-[18px]" strokeWidth={2.2} />
+    </span>
+  );
   return (
     // A floating pill of frosted glass, lifted off the edge and clear of the phone's gesture bar;
     // the page scrolls on underneath it (see .glass-dock in index.css).
@@ -209,8 +215,19 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
         )}
         {tabs.slice(0, 2).map(renderTab)}
 
-        {/* Create, in the middle: a post, a story or a reel. */}
+        {/* Create, in the middle: a post, a story or a reel. On Reels it opens the reel camera
+            straight away, since a reel is what you'd make there. */}
         <div className="flex items-center justify-center">
+          {location.pathname.startsWith("/reels") ? (
+            <motion.button
+              whileTap={{ scale: 0.9 }}
+              aria-label="Create"
+              onClick={() => { haptic(8); navigate("/reels?create=1"); }}
+              className="flex min-h-11 min-w-14 items-center justify-center outline-none"
+            >
+              {createDot}
+            </motion.button>
+          ) : (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <motion.button
@@ -219,10 +236,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
                 // No outline: closing the menu hands focus back here, which drew a box around the button.
                 className="flex min-h-11 min-w-14 items-center justify-center outline-none"
               >
-                {/* The one filled button in the bar. */}
-                <span className={cn("flex items-center justify-center rounded-full bg-foreground text-background shadow-[0_4px_12px_-4px_hsl(var(--foreground)/0.45)] transition-[width,height] duration-300", slim ? "h-[30px] w-[30px]" : "h-[34px] w-[34px]")}>
-                  <Plus className="h-[18px] w-[18px]" strokeWidth={2.2} />
-                </span>
+                {createDot}
               </motion.button>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="center" sideOffset={10} className="w-48 rounded-2xl p-1.5">
@@ -237,6 +251,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          )}
         </div>
 
         {tabs.slice(2).map(renderTab)}
