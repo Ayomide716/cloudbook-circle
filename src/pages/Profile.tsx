@@ -590,7 +590,7 @@ const Profile = () => {
   const personalDetails = (
     <>
               {isOwnProfile && !hasDetails &&
-            <section className="feed-section bento-card flex items-center gap-3 p-4 sm:p-5" aria-label="Add personal details">
+            <section className="profile-section flex items-center gap-3" aria-label="Add personal details">
                   <div className="min-w-0 flex-1">
                     <p className="text-[15px] font-semibold">Tell people about yourself</p>
                     <p className="text-sm text-muted-foreground">Where you live, work and studied, so friends can find you.</p>
@@ -599,24 +599,24 @@ const Profile = () => {
                 </section>
             }
               {hasDetails &&
-            <section className="feed-section bento-card p-4 sm:p-5" aria-labelledby="personal-details">
-                  <div className="flex items-center justify-between mb-3">
-                    <h2 id="personal-details" className="text-[17px] font-bold">Personal details</h2>
+            <section className="profile-section" aria-labelledby="personal-details">
+                  <div className="mb-3 flex items-baseline justify-between">
+                    <h2 id="personal-details" className="profile-section-title">About</h2>
                     {isOwnProfile &&
-                <button type="button" onClick={() => setIsEditingProfile(true)} className="text-[15px] text-primary font-medium hover:underline">Edit</button>
+                <button type="button" onClick={() => setIsEditingProfile(true)} className="text-[14px] font-medium text-muted-foreground hover:text-foreground">Edit</button>
                 }
                   </div>
-                  <ul className="space-y-3.5">
+                  <ul className="space-y-3">
                     {infoItems.map((item) =>
-                <li key={`${item.prefix ?? ""}${item.label}`} className="flex items-center gap-3 text-[15px]">
-                        <item.icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <li key={`${item.prefix ?? ""}${item.label}`} className="flex items-center gap-3 text-[15px] leading-snug">
+                        <item.icon className="h-[18px] w-[18px] shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
                         {item.href ?
                   <a href={item.href} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline truncate">
                             {displayUrl(item.href)}
                           </a> :
                   <span className="min-w-0 [overflow-wrap:anywhere]">
-                            {item.prefix && <>{item.prefix} </>}
-                            {item.prefix ? <strong className="font-semibold">{item.label}</strong> : item.label}
+                            {item.prefix && <span className="text-muted-foreground">{item.prefix} </span>}
+                            <span className="text-foreground">{item.label}</span>
                           </span>
                   }
                       </li>
@@ -840,8 +840,8 @@ const Profile = () => {
         {/* ─── Tabs: Facebook's pill chips (All, Photos, Videos …), sticky under the top bar ─── */}
         {/* Phones: the tabs are the bottom row of the header's sheet (a thin line above them, a
             rounded bottom), not a separate box after a gap. */}
-        <nav aria-label="Profile sections" className="sticky top-0 md:top-[var(--nav-height)] z-30 mb-2 sm:mb-5 max-sm:!bg-card max-sm:rounded-b-3xl max-sm:border-t max-sm:border-border/60 sm:border-b sm:border-border bg-card/95 sm:bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-card/85 sm:supports-[backdrop-filter]:bg-background/80">
-          <div className="flex gap-1.5 overflow-x-auto scrollbar-hide px-3 sm:px-0 py-2">
+        <nav aria-label="Profile sections" className="sticky top-0 md:top-[var(--nav-height)] z-30 sm:mb-5 border-b border-border bg-background/90 backdrop-blur-xl backdrop-saturate-150">
+          <div className="flex gap-6 overflow-x-auto scrollbar-hide px-4 sm:px-0">
             {/* Only sections with something in them (yours keeps Albums, to make one). */}
             {(["posts", "photos", "videos", "reels", "albums", "about", "qa"] as const).filter((tab) =>
               tab === "posts" || tab === "about" ||
@@ -858,8 +858,8 @@ const Profile = () => {
                   onClick={() => setActiveTab(tab)}
                   aria-current={activeTab === tab ? "page" : undefined}
                   className={cn(
-                    "shrink-0 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors",
-                    activeTab === tab ? "bg-foreground text-background" : "text-foreground hover:bg-secondary"
+                    "h-11 shrink-0 whitespace-nowrap text-[15px] transition-colors",
+                    activeTab === tab ? "font-semibold text-foreground shadow-[inset_0_-2px_0_hsl(var(--foreground))]" : "font-medium text-muted-foreground hover:text-foreground"
                   )}>
                   {{ posts: "Posts", photos: "Photos", videos: "Videos", reels: "Reels", albums: "Albums", about: "About", qa: "Q&A" }[tab]}
                   {count !== null && count > 0 && <span className="ml-1 font-normal opacity-60">{count}</span>}
@@ -873,71 +873,59 @@ const Profile = () => {
         {activeTab === "posts" &&
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 sm:gap-5">
             {/* Left column — Info + Timeline */}
-            <div className="lg:col-span-1 space-y-2 sm:space-y-5">
+            <div className="lg:col-span-1 sm:space-y-5">
               {/* Personal details, as on Facebook: "Lives in Lagos", "From Ibadan", … */}
               {/* Only "Joined" isn't worth a card: others see nothing, you get a nudge to add details. */}
               {personalDetails}
 
               {/* Photos grid card */}
               {photoPosts.length > 0 &&
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...spring, delay: 0.15 }}
-              className="feed-section bento-card p-4 sm:p-5">
-              
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-[17px] font-bold">Photos</h3>
-                    <button onClick={() => setActiveTab("photos")} className="text-xs text-primary font-medium hover:underline">
-                      See All
+            <section className="profile-section" aria-labelledby="profile-photos">
+                  <div className="mb-3 flex items-baseline justify-between">
+                    <h3 id="profile-photos" className="profile-section-title">Photos</h3>
+                    <button type="button" onClick={() => setActiveTab("photos")} className="text-[14px] font-medium text-muted-foreground hover:text-foreground">
+                      See all
                     </button>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5 rounded-xl overflow-hidden">
-                    {photoPosts.slice(0, 9).map((p) =>
-                <motion.button key={p.id} whileHover={{ scale: 1.05 }} onClick={() => navigate(`/post/${p.id}`)} className="aspect-square overflow-hidden rounded-lg" aria-label="Open photo post">
-                        <img src={postImages(p)[0]} alt="" loading="lazy" className="w-full h-full object-cover" />
-                      </motion.button>
+                  <div className="grid grid-cols-3 gap-1">
+                    {photoPosts.slice(0, 6).map((p) =>
+                <button key={p.id} type="button" onClick={() => navigate(`/post/${p.id}`)} className="press aspect-square overflow-hidden rounded-[10px] bg-muted" aria-label="Open photo post">
+                        <img src={postImages(p)[0]} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      </button>
                 )}
                   </div>
-                </motion.div>
+                </section>
             }
 
               {/* Achievements card */}
 
               {/* Mutual friends card */}
               {!isOwnProfile && mutualFriends.length > 0 &&
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...spring, delay: 0.18 }}
-              className="feed-section bento-card p-4 sm:p-5">
-              
-                  <h3 className="text-[17px] font-bold mb-3">
-                    Mutual Friends · {mutualFriends.length}
+            <section className="profile-section" aria-labelledby="mutual-friends">
+                  <h3 id="mutual-friends" className="profile-section-title mb-3">
+                    {mutualFriends.length} mutual {mutualFriends.length === 1 ? "friend" : "friends"}
                   </h3>
-                  <div className="space-y-2.5">
+                  <div className="grid grid-cols-3 gap-x-2 gap-y-4">
                     {mutualFriends.slice(0, 6).map((friend) =>
-                <div
+                <button
                   key={friend.id}
+                  type="button"
                   onClick={() => navigate(`/profile/${friend.id}`)}
-                  className="flex items-center gap-3 p-2 -mx-2 rounded-xl hover:bg-accent/10 cursor-pointer transition-colors">
-                  
-                        <Avatar className="h-9 w-9">
-                          <AvatarImage src={friend.avatar_url || undefined} />
-                          <AvatarFallback className="gradient-brand-soft text-xs font-semibold">
+                  className="press flex min-w-0 flex-col items-center gap-1.5 text-center">
+                        <Avatar className="h-14 w-14">
+                          <AvatarImage src={friend.avatar_url || undefined} alt="" />
+                          <AvatarFallback className="bg-secondary text-sm font-medium">
                             {friend.full_name?.[0]?.toUpperCase() || "U"}
                           </AvatarFallback>
                         </Avatar>
-                        <span className="text-sm font-medium truncate">{friend.full_name || "User"}</span>
-                      </div>
+                        <span className="w-full truncate text-[13px] text-foreground">{friend.full_name?.split(" ")[0] || "User"}</span>
+                      </button>
                 )}
-                    {mutualFriends.length > 6 &&
-                <p className="text-xs text-muted-foreground text-center pt-1">
-                        +{mutualFriends.length - 6} more
-                      </p>
-                }
                   </div>
-                </motion.div>
+                  {mutualFriends.length > 6 &&
+              <p className="mt-3 text-[13px] text-muted-foreground">and {mutualFriends.length - 6} more</p>
+              }
+                </section>
             }
 
             </div>
