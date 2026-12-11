@@ -1,0 +1,230 @@
+import { BlurView } from "expo-blur";
+import { useRef, useState, type ComponentRef, type RefObject } from "react";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, { interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { haptic } from "@/lib/haptics";
+import { emitTabReselect } from "@/lib/tab-events";
+import { Icon, type SolarName } from "@/icons/Icon";
+import { useTheme } from "@/theme/ThemeProvider";
+import { fonts, palette, spring } from "@/theme/tokens";
+import { PressableScale } from "./PressableScale";
+import { TAB_BAR_GAP, TAB_BAR_HEIGHT, TAB_BAR_SLIM_HEIGHT } from "./TabBarContext";
+import { Text } from "./Text";
+import { CreateMenu } from "./CreateMenu";
+
+export type TabName = "home" | "reels" | "chats" | "menu";
+
+/** The five columns: Create sits in the middle and never takes the highlight. */
+const COLUMNS: (TabName | "create")[] = ["home", "reels", "create", "chats", "menu"];
+const TABS: Record<TabName, { label: string; icon: SolarName }> = {
+  home: { label: "Home", icon: "Home" },
+  reels: { label: "Reels", icon: "Film" },
+  chats: { label: "Chats", icon: "MessageCircle" },
+  menu: { label: "Menu", icon: "User" },
+};
+
+type Props = {
+  active: TabName;
+  onSwitch: (tab: TabName) => void;
+  slim: SharedValue<number>;
+  blurTarget: RefObject<ComponentRef<typeof View> | null>;
+  badges?: Partial<Record<TabName, number>>;
+};
+
+const landing = (at: number) => {
+  "worklet";
+  const c = Math.round(at);
+  return c === 2 ? (at < 2 ? 1 : 3) : c;
+};
+
+/**
+ * The tab bar: a frosted glass pill floating 12 px above the gesture bar, with a softer pill
+ * that slides to the open tab (spring.snappy). Drag along the bar to move the highlight, with
+ * a tick at each tab passed; tapping the open tab scrolls its page to the top. Scrolling down
+ * slims it (labels tuck away). Over Reels it turns dark glass.
+ */
+export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }: Props) {
+  const theme = useTheme();
+  const dark = active === "reels" || theme.scheme === "dark";
+  const colors = dark ? palette.dark : palette.light;
+  const insets = useSafeAreaInsets();
+  const { width: screenW } = useWindowDimensions();
+  const fullW = Math.min(screenW - 24, 440);
+  const slimW = Math.min(fullW, 300);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const activeCol = COLUMNS.indexOf(active);
+  const rowW = useSharedValue(fullW - 12);
+  const dragging = useSharedValue(0);
+  const dragAt = useSharedValue(activeCol);
+  const pos = useDerivedValue(() => (dragging.value ? dragAt.value : withSpring(activeCol, spring.snappy)), [activeCol]);
+  const lastOver = useRef(activeCol);
+
+  const columnAt = (x: number) => Math.min(4, Math.max(0, x / (rowW.value / 5) - 0.5));
+  const pan = usePanGesture({
+    runOnJS: true,
+    activeOffsetX: [-8, 8],
+    failOffsetY: [-14, 14],
+    onActivate: (e) => {
+      dragAt.value = columnAt(e.x);
+      dragging.value = 1;
+      lastOver.current = activeCol;
+    },
+    onUpdate: (e) => {
+      const at = columnAt(e.x);
+      dragAt.value = at;
+      const over = landing(at);
+      if (over !== lastOver.current) {
+        lastOver.current = over;
+        haptic.tick();
+      }
+    },
+    onDeactivate: (e) => {
+      const target = COLUMNS[landing(columnAt(e.x))] as TabName;
+      dragging.value = 0;
+      if (target !== active) onSwitch(target);
+    },
+  });
+
+  const bar = useAnimatedStyle(() => ({
+    width: interpolate(slim.value, [0, 1], [fullW, slimW]),
+    height: interpolate(slim.value, [0, 1], [TAB_BAR_HEIGHT, TAB_BAR_SLIM_HEIGHT]),
+  }));
+  const pill = useAnimatedStyle(() => ({
+    width: rowW.value / 5,
+    transform: [{ translateX: pos.value * (rowW.value / 5) }, { scale: withSpring(dragging.value ? 1.08 : 1, spring.snappy) }],
+  }));
+  const label = useAnimatedStyle(() => ({
+    opacity: 1 - slim.value,
+    height: interpolate(slim.value, [0, 1], [12, 0]),
+    marginTop: interpolate(slim.value, [0, 1], [3, 0]),
+  }));
+  const dot = useAnimatedStyle(() => {
+    const s = interpolate(slim.value, [0, 1], [34, 30]);
+    return { width: s, height: s };
+  });
+
+  const press = (tab: TabName) => {
+    haptic.tick();
+    if (tab === active) emitTabReselect(tab);
+    else onSwitch(tab);
+  };
+
+  return (
+    <>
+      <CreateMenu open={menuOpen} onClose={() => setMenuOpen(false)} bottom={insets.bottom + TAB_BAR_GAP + TAB_BAR_HEIGHT + 10} />
+      <View pointerEvents="box-none" style={[styles.dock, { bottom: insets.bottom + TAB_BAR_GAP }]}>
+        <Animated.View
+          accessibilityRole="tablist"
+          style={[styles.bar, { borderColor: colors.glassBorder, shadowColor: colors.shadow }, bar]}
+        >
+          <BlurView
+            intensity={dark ? 40 : 50}
+            tint={dark ? "dark" : "light"}
+            blurMethod="dimezisBlurViewSdk31Plus"
+            blurTarget={blurTarget}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
+          {/* A soft highlight along the top edge, like light on glass. */}
+          <View style={[styles.edge, { backgroundColor: colors.glassPillEdge }]} />
+          <GestureDetector gesture={pan}>
+            <View
+              style={styles.row}
+              onLayout={(e) => {
+                rowW.value = e.nativeEvent.layout.width;
+              }}
+            >
+              <View pointerEvents="none" style={styles.pillLane}>
+                <Animated.View style={[styles.pill, { backgroundColor: colors.glassPill, borderColor: colors.glassPillEdge }, pill]} />
+              </View>
+              {COLUMNS.map((col) => {
+                if (col === "create") {
+                  return (
+                    <View key={col} style={styles.cell}>
+                      <PressableScale
+                        accessibilityRole="button"
+                        accessibilityLabel="Create"
+                        scaleTo={0.9}
+                        hitSlop={6}
+                        onPress={() => {
+                          haptic.tick();
+                          setMenuOpen((o) => !o);
+                        }}
+                      >
+                        <Animated.View style={[styles.createDot, { backgroundColor: colors.foreground, shadowColor: colors.shadow }, dot]}>
+                          <Icon name="Plus" size={18} color={colors.background} />
+                        </Animated.View>
+                      </PressableScale>
+                    </View>
+                  );
+                }
+                const on = col === active;
+                const t = TABS[col];
+                const tint = on ? colors.foreground : colors.mutedForeground;
+                const badge = badges[col] ?? 0;
+                return (
+                  <PressableScale
+                    key={col}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={badge > 0 ? `${t.label}, ${badge} new` : t.label}
+                    scaleTo={0.9}
+                    onPress={() => press(col)}
+                    style={styles.cell}
+                  >
+                    <View>
+                      <Icon name={t.icon} size={22} color={tint} solid={on} />
+                      {badge > 0 && (
+                        <View style={[styles.badge, { backgroundColor: colors.badge, borderColor: colors.glass }]}>
+                          <Text style={styles.badgeText} color="#fff">
+                            {badge > 9 ? "9+" : badge}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <Animated.View style={[styles.labelBox, label]}>
+                      <Text style={[styles.label, { fontFamily: on ? fonts.sansSemiBold : fonts.sansMedium }]} color={tint}>
+                        {t.label}
+                      </Text>
+                    </Animated.View>
+                  </PressableScale>
+                );
+              })}
+            </View>
+          </GestureDetector>
+        </Animated.View>
+      </View>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  dock: { position: "absolute", left: 0, right: 0, alignItems: "center" },
+  bar: {
+    borderRadius: 999,
+    borderWidth: 1,
+    overflow: "hidden",
+    ...Platform.select({
+      ios: { shadowOpacity: 0.22, shadowRadius: 24, shadowOffset: { width: 0, height: 12 } },
+      default: {},
+    }),
+  },
+  edge: { position: "absolute", top: 0, left: 24, right: 24, height: StyleSheet.hairlineWidth },
+  row: { flex: 1, flexDirection: "row", paddingHorizontal: 6 },
+  pillLane: { position: "absolute", top: 5, bottom: 5, left: 6, right: 6 },
+  pill: { position: "absolute", top: 0, bottom: 0, left: 0, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
+  cell: { flex: 1, alignItems: "center", justifyContent: "center" },
+  createDot: {
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    ...Platform.select({ ios: { shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } }, default: {} }),
+  },
+  labelBox: { overflow: "hidden", justifyContent: "flex-start" },
+  label: { fontSize: 10, lineHeight: 12, letterSpacing: 0.1 },
+  badge: { position: "absolute", top: -6, left: 13, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  badgeText: { fontFamily: "Figtree-SemiBold", fontSize: 10, lineHeight: 12 },
+});
