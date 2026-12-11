@@ -6,7 +6,15 @@
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { supabase } from "./supabase";
 
-export type MediaFolder = "post-images" | "post-videos" | "avatars" | "chat-images" | "voice-messages" | "marketplace" | "page-images";
+export type MediaFolder =
+  | "post-images"
+  | "post-videos"
+  | "avatars"
+  | "chat-images"
+  | "voice-messages"
+  | "marketplace"
+  | "page-images"
+  | "watch-videos";
 
 type Ticket = { uploadUrl: string; headers: Record<string, string>; publicUrl: string };
 
@@ -33,6 +41,21 @@ export async function preparePhoto(uri: string, width: number, height: number, m
 }
 
 /** Uploads a local file and resolves with its public address, reporting progress from 0 to 1. */
+/** Up to 3 tries, a second then three seconds apart, so a dropped connection doesn't lose it. */
+async function withRetry<T>(run: () => Promise<T>, tries = 3): Promise<T> {
+  let last: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      return await run();
+    } catch (e) {
+      last = e;
+      if ((e as { final?: boolean }).final) break;
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, i === 0 ? 1000 : 3000));
+    }
+  }
+  throw last;
+}
+
 export async function uploadMedia(
   folder: MediaFolder,
   uri: string,
@@ -48,18 +71,27 @@ export async function uploadMedia(
       ?.replace(/[^a-z0-9]/g, "")
       .slice(0, 5) ||
     "bin";
-  const { data, error } = await supabase.functions.invoke<Ticket>("media-upload", {
-    body: { folder, contentType, size: blob.size, ext },
+  return withRetry(async () => {
+    const { data, error } = await supabase.functions.invoke<Ticket>("media-upload", {
+      body: { folder, contentType, size: blob.size, ext },
+    });
+    if (error || !data?.uploadUrl) throw new Error("Couldn't start the upload. Please try again.");
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", data.uploadUrl);
+      Object.entries(data.headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) return resolve();
+        // A refusal (too big, wrong type) won't change on a second try.
+        const err = new Error(`Upload failed (${xhr.status}).`) as Error & { final?: boolean };
+        err.final = xhr.status >= 400 && xhr.status < 500 && xhr.status !== 408 && xhr.status !== 429;
+        reject(err);
+      };
+      xhr.onerror = () => reject(new Error("Couldn't connect. Check your connection and try again."));
+      xhr.ontimeout = xhr.onerror;
+      xhr.send(blob);
+    });
+    return data.publicUrl;
   });
-  if (error || !data?.uploadUrl) throw new Error("Couldn't start the upload. Please try again.");
-  await new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", data.uploadUrl);
-    Object.entries(data.headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status}).`)));
-    xhr.onerror = () => reject(new Error("Couldn't connect. Check your connection and try again."));
-    xhr.send(blob);
-  });
-  return data.publicUrl;
 }

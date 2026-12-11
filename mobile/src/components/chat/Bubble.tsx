@@ -13,6 +13,7 @@ import { useTheme } from "@/theme/ThemeProvider";
 import { spring } from "@/theme/tokens";
 import { PressableScale } from "../PressableScale";
 import { Text } from "../Text";
+import { ChatVideo } from "./ChatVideo";
 import { Ticks } from "./Ticks";
 import { VoicePlayer } from "./VoicePlayer";
 
@@ -70,9 +71,11 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   const sticker = !m.deleted_at ? stickerOf(m.content) : null;
   const giphySticker = !m.deleted_at && isGiphySticker(m.content) && isGiphyMedia(m.image_url) ? m.image_url : null;
   const bare = !!(sticker || giphySticker);
-  const photo = m.image_url && !isVoice && !m.deleted_at && !bare ? m.image_url : null;
+  const media = m.image_url && !isVoice && !m.deleted_at && !bare ? m.image_url : null;
+  const video = !!media && (m.content.trim() === "🎥 Video" || /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(media));
+  const photo = media && !video ? media : null;
   // "GIF" and the other stand-ins for a picture aren't shown as words under it.
-  const words = photo && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
+  const words = media && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
   const r = 20;
   const shape = mine
     ? { borderTopRightRadius: first ? r : 6, borderBottomRightRadius: last ? 6 : 6, borderTopLeftRadius: r, borderBottomLeftRadius: r }
@@ -104,7 +107,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 backgroundColor: m.deleted_at || bare ? "transparent" : bg,
                 borderWidth: m.deleted_at ? 1 : 0,
                 borderColor: colors.border,
-                padding: bare ? 0 : photo && !words.trim() ? 3 : undefined,
+                padding: bare ? 0 : media && !words.trim() ? 3 : undefined,
               },
             ]}
           >
@@ -138,6 +141,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 cachePolicy="memory-disk"
               />
             )}
+            {video && <ChatVideo uri={media!} />}
             {m.deleted_at ? (
               <Text variant="body" tone="muted" style={{ fontStyle: "italic", fontSize: 14 }}>
                 {mine ? "You deleted this message" : "This message was deleted"}
@@ -155,7 +159,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               </Text>
             ) : null}
             {last && (
-              <View style={[styles.meta, photo && !m.content.trim() ? styles.metaOver : null]}>
+              <View style={[styles.meta, media && !words.trim() ? styles.metaOver : null]}>
                 {m.edited && !m.deleted_at && (
                   <Text style={styles.metaText} color={mine ? "rgba(255,255,255,0.6)" : colors.mutedForeground}>
                     edited
@@ -177,7 +181,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   );
 });
 
-const PLACEHOLDERS = ["GIF", "📷 Photo", "Sent an image"];
+const PLACEHOLDERS = ["GIF", "📷 Photo", "🎥 Video", "Sent an image"];
 
 const styles = StyleSheet.create({
   sticker: { width: 132, height: 132 },

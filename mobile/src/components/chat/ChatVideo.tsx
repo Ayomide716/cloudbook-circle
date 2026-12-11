@@ -1,0 +1,74 @@
+import { useEvent } from "expo";
+import { useVideoPlayer, VideoView } from "expo-video";
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { haptic } from "@/lib/haptics";
+import { Icon } from "@/icons/Icon";
+
+/** A video sent in a chat: its first frame with a play button; a tap plays it with sound, another pauses. */
+export function ChatVideo({ uri }: { uri: string }) {
+  const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
+    p.loop = false;
+  });
+  const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
+  const [ratio, setRatio] = useState(3 / 4);
+  useEffect(() => {
+    const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
+      const size = availableVideoTracks?.[0]?.size;
+      if (size?.width && size?.height) setRatio(Math.min(16 / 9, Math.max(9 / 16, size.width / size.height)));
+    });
+    const end = player.addListener("playToEnd", () => {
+      player.currentTime = 0;
+    });
+    return () => {
+      sub.remove();
+      end.remove();
+    };
+  }, [player]);
+  const width = ratio >= 1 ? 250 : 210;
+  return (
+    <View style={[styles.box, { width, height: width / ratio }]}>
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        nativeControls={false}
+        surfaceType="textureView"
+        pointerEvents="none"
+      />
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        accessibilityRole="button"
+        accessibilityLabel={isPlaying ? "Pause video" : "Play video"}
+        onPress={() => {
+          haptic.tick();
+          if (player.playing) player.pause();
+          else player.play();
+        }}
+      />
+      {!isPlaying && (
+        <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(140)} pointerEvents="none" style={styles.play}>
+          <Icon name="Play" size={24} color="#fff" solid />
+        </Animated.View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { borderRadius: 16, overflow: "hidden", backgroundColor: "#000" },
+  play: {
+    position: "absolute",
+    top: "50%",
+    left: "50%",
+    marginTop: -24,
+    marginLeft: -24,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+});

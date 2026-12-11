@@ -40,7 +40,9 @@ const EXPIRY = [
 ] as const;
 
 type Video = { uri: string; mime: string; url?: string; progress: number; failed?: boolean };
-const VIDEO_MAX_MB = 100;
+// Videos are shrunk to 720p before upload, so a big recording usually ends up well under the
+// 100 MB the server takes; this only turns away files too big to shrink in reasonable time.
+const VIDEO_MAX_MB = 1000;
 const VIDEO_MAX_SECONDS = 180;
 
 /**

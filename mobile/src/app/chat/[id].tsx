@@ -20,7 +20,8 @@ import { useCalls } from "@/lib/calls/CallProvider";
 import { usePerson, useThread, useTyping, type Message } from "@/lib/chats";
 import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadMedia } from "@/lib/media";
-import { pickPhotos } from "@/lib/pick";
+import { pickMedia } from "@/lib/pick";
+import { compressVideo } from "../../../modules/ember-media";
 import { GIPHY_STICKER, stickerMessage } from "@/lib/stickers";
 import { useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
@@ -148,9 +149,19 @@ export default function Chat() {
   };
 
   const sendPhotos = async () => {
-    const picked = await pickPhotos(10);
+    const picked = await pickMedia(10);
     if (!picked) return;
     for (const p of picked) {
+      if (p.video) {
+        // Shows in the chat at once; shrunk to 720p, then uploaded.
+        thread
+          .send({ content: "🎥 Video", image_url: p.uri }, async () => {
+            const small = await compressVideo(p.uri);
+            return uploadMedia("chat-images", small, small === p.uri ? (p.mime ?? "video/mp4") : "video/mp4");
+          })
+          .catch((e) => toast.show((e as Error).message, "error"));
+        continue;
+      }
       thread
         .send({ content: "", image_url: p.uri }, async () => {
           const prepared = await preparePhoto(p.uri, p.width, p.height, 1600);
@@ -266,7 +277,7 @@ export default function Chat() {
       )}
 
       <View style={[styles.composer, { paddingBottom: panel ? 8 : Math.max(insets.bottom, 8), borderColor: colors.border }]}>
-        <IconButton icon="ImagePlus" label="Send photos" variant="plain" onPress={sendPhotos} />
+        <IconButton icon="ImagePlus" label="Send photos or videos" variant="plain" onPress={sendPhotos} />
         <IconButton
           icon={panel ? "Keyboard" : "Smile"}
           label={panel ? "Show keyboard" : "Stickers and GIFs"}
