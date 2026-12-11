@@ -55,6 +55,8 @@ const landing = (at: number) => {
  * a tick at each tab passed; tapping the open tab scrolls its page to the top. Scrolling down
  * slims it (labels tuck away). Over Reels it turns dark glass.
  */
+const ROW_PAD = 6;
+
 export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, me }: Props) {
   const theme = useTheme();
   const dark = active === "reels" || theme.scheme === "dark";
@@ -66,13 +68,16 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
   const [menuOpen, setMenuOpen] = useState(false);
 
   const activeCol = COLUMNS.indexOf(active);
-  const rowW = useSharedValue(fullW - 12);
+  // The bar's inner row: its width less the 1 px border and the 6 px padding on each side. Every
+  // tab is an equal fifth of it, so the highlight is worked out from the same animated width the
+  // bar uses, and stays centred on its tab while the bar slims or the screen changes size.
+  const inner = useDerivedValue(() => interpolate(slim.value, [0, 1], [fullW, slimW]) - 2 - ROW_PAD * 2, [fullW, slimW]);
   const dragging = useSharedValue(0);
   const dragAt = useSharedValue(activeCol);
   const pos = useDerivedValue(() => (dragging.value ? dragAt.value : withSpring(activeCol, spring.snappy)), [activeCol]);
   const lastOver = useRef(activeCol);
 
-  const columnAt = (x: number) => Math.min(4, Math.max(0, x / (rowW.value / 5) - 0.5));
+  const columnAt = (x: number) => Math.min(4, Math.max(0, (x - ROW_PAD) / (inner.value / 5) - 0.5));
   const pan = usePanGesture({
     runOnJS: true,
     activeOffsetX: [-8, 8],
@@ -102,10 +107,15 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
     width: interpolate(slim.value, [0, 1], [fullW, slimW]),
     height: interpolate(slim.value, [0, 1], [TAB_BAR_HEIGHT, TAB_BAR_SLIM_HEIGHT]),
   }));
-  const pill = useAnimatedStyle(() => ({
-    width: rowW.value / 5,
-    transform: [{ translateX: pos.value * (rowW.value / 5) }, { scale: withSpring(dragging.value ? 1.08 : 1, spring.snappy) }],
-  }));
+  const pill = useAnimatedStyle(() => {
+    const cell = inner.value / 5;
+    // Clamped, so a spring's overshoot never carries it past the first or last tab.
+    const at = Math.min(4, Math.max(0, pos.value));
+    return {
+      width: cell,
+      transform: [{ translateX: ROW_PAD + at * cell }, { scale: withSpring(dragging.value ? 1.06 : 1, spring.snappy) }],
+    };
+  });
   const label = useAnimatedStyle(() => ({
     opacity: 1 - slim.value,
     height: interpolate(slim.value, [0, 1], [12, 0]),
@@ -141,15 +151,11 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
           {/* A soft highlight along the top edge, like light on glass. */}
           <View style={[styles.edge, { backgroundColor: colors.glassPillEdge }]} />
           <GestureDetector gesture={pan}>
-            <View
-              style={styles.row}
-              onLayout={(e) => {
-                rowW.value = e.nativeEvent.layout.width;
-              }}
-            >
-              <View pointerEvents="none" style={styles.pillLane}>
-                <Animated.View style={[styles.pill, { backgroundColor: colors.glassPill, borderColor: colors.glassPillEdge }, pill]} />
-              </View>
+            <View style={styles.row}>
+              <Animated.View
+                pointerEvents="none"
+                style={[styles.pill, { backgroundColor: colors.glassPill, borderColor: colors.glassPillEdge }, pill]}
+              />
               {COLUMNS.map((col) => {
                 if (col === "create") {
                   return (
@@ -227,9 +233,8 @@ const styles = StyleSheet.create({
     }),
   },
   edge: { position: "absolute", top: 0, left: 24, right: 24, height: StyleSheet.hairlineWidth },
-  row: { flex: 1, flexDirection: "row", paddingHorizontal: 6 },
-  pillLane: { position: "absolute", top: 5, bottom: 5, left: 6, right: 6 },
-  pill: { position: "absolute", top: 0, bottom: 0, left: 0, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
+  row: { flex: 1, flexDirection: "row", paddingHorizontal: ROW_PAD },
+  pill: { position: "absolute", top: 5, bottom: 5, left: 0, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
   cell: { flex: 1, alignItems: "center", justifyContent: "center" },
   createDot: {
     borderRadius: 999,
