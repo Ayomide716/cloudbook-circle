@@ -2,8 +2,11 @@ name: Native app update
 
 # Sends the native app's current JavaScript to installed APKs over the air (EAS Update), on the
 # "production" channel. Only APKs with the same runtimeVersion (mobile/app.json) take it, so a
-# change to the native side needs a new APK instead. Run it by hand from the Actions tab.
+# change to the native side needs a new APK instead. Run it by hand from the Actions tab, or push
+# a tag that starts with "native-update-" (works from any branch; the tag's message is the note).
 on:
+  push:
+    tags: ["native-update-*"]
   workflow_dispatch:
     inputs:
       message:
@@ -48,7 +51,10 @@ jobs:
       - name: Publish to the production channel
         env:
           MESSAGE: ${{ inputs.message }}
+          TAG: ${{ github.ref_name }}
         run: |
+          if [ -z "$MESSAGE" ]; then MESSAGE="$(git tag -l --format='%(contents:subject)' "$TAG")"; fi
+          if [ -z "$MESSAGE" ]; then MESSAGE="$TAG"; fi
           # The channel the APKs ask for, pointing at the branch of the same name (made once).
           npx --yes eas-cli@latest channel:create production --non-interactive || echo "The production channel is already there."
           npx --yes eas-cli@latest update --branch production --platform android --message "$MESSAGE" --non-interactive
