@@ -369,7 +369,7 @@ const Friends = () => {
     }
 
     toast({
-      title: "Friend request sent!",
+      title: "Friend request sent", variant: "success",
       description: "Tap Undo to cancel.",
       action: (
         <ToastAction

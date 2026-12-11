@@ -314,7 +314,7 @@ const Watch = () => {
       });
       if (error) throw error;
 
-      toast({ title: "Video uploaded!" });
+      toast({ title: "Video uploaded", variant: "success" });
       setShowUpload(false);
       setUploadTitle("");
       setUploadDesc("");

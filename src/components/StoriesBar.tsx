@@ -276,7 +276,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
       return;
     }
     setWritingText(false);
-    toast({ title: "Story shared" });
+    toast({ title: "Story shared", variant: "success" });
     loadStories();
   };
   const editorDone = async ({ file, overlay }: { file: File; overlay: StoryOverlay | null }) => {

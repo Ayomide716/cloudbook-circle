@@ -277,7 +277,7 @@ export default function Reels() {
     // No share sheet (most desktop browsers): copy the link.
     try {
       await navigator.clipboard.writeText(url);
-      toast({ title: "Link copied!" });
+      toast({ title: "Link copied", variant: "success" });
     } catch {
       toast({ title: "Couldn't copy the link", description: url });
     }

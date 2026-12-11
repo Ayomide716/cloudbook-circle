@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, Film, Loader2, Pause, Play, X } from "@/components/icons";
 import DarkStatusBar from "@/components/DarkStatusBar";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
@@ -326,7 +325,7 @@ const ReelComposer = ({ userId, onClose, onPost }: ReelComposerProps) => {
                   </span>
                 </div>
               ) : (
-                <div className="pointer-events-none absolute inset-y-[-2px] w-11 -translate-x-1/2 rounded-lg border-[3px] border-white shadow-[0_0_0_9999px_rgb(0_0_0/0.0)]" style={{ left: pct(coverAt) }}>
+                <div className="pointer-events-none absolute inset-y-[-2px] w-11 -translate-x-1/2 rounded-lg border-[3px] border-white shadow-[0_0_0_9999px_rgb(0_0_0/0.0)]" style={{ left: `clamp(22px, ${pct(coverAt)}, calc(100% - 22px))` }}>
                   {frames.length > 0 && <div className="h-full w-full rounded-[5px] bg-cover bg-center" style={{ backgroundImage: `url(${frames[Math.min(FRAMES - 1, Math.floor((coverAt / duration) * FRAMES))]})` }} />}
                 </div>
               )}
@@ -353,14 +352,14 @@ const ReelComposer = ({ userId, onClose, onPost }: ReelComposerProps) => {
       {step === "details" && (
         <div className="flex flex-1 flex-col">
           <div className="flex gap-4 border-b border-border/60 p-4">
-            <Textarea
+            <textarea
               aria-label="Caption"
               autoFocus
               maxLength={300}
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               placeholder="Describe your reel"
-              className="min-h-[128px] flex-1 resize-none border-0 bg-transparent p-0 text-[16px] shadow-none focus-visible:ring-0"
+              className="min-h-[128px] flex-1 resize-none bg-transparent text-[16px] leading-relaxed outline-none placeholder:text-muted-foreground"
             />
             <button type="button" onClick={() => { setTool("cover"); backToEdit(); }} className="relative h-[128px] w-[72px] shrink-0 overflow-hidden rounded-xl bg-muted" aria-label="Change cover">
               {coverUrl && <img src={coverUrl} alt="" className="h-full w-full object-cover" />}
