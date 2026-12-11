@@ -8,8 +8,8 @@ import { useSearchParams } from "react-router-dom";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogFooter, fullScreenOnPhones } from "@/components/ui/dialog";
-import { Plus, X, Loader2, ChevronLeft, ChevronRight, Pause, Play, Trash2, Volume2, VolumeX, User, ImagePlus, Type, BarChart3 } from "@/components/icons";
+import { Dialog, DialogContent, DialogFooter, DialogTitle, fullScreenOnPhones } from "@/components/ui/dialog";
+import { Plus, X, Loader2, ChevronLeft, ChevronRight, Play, Trash2, Volume2, VolumeX, User, ImagePlus, Type, BarChart3 } from "@/components/icons";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -586,7 +586,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
       <Dialog open={isCreating} onOpenChange={setIsCreating}>
         <DialogContent hideHandle className={`sm:max-w-md ${fullScreenOnPhones}`}>
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Create story</h2>
+            <DialogTitle>New story</DialogTitle>
             {/* A photo or a text story goes through the editor (text, drawing, stickers). */}
             {!storyVideo && (storyImage ? (
               <div className="relative mx-auto w-40 overflow-hidden rounded-2xl bg-black">
@@ -599,26 +599,26 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
               <div className="flex h-28 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
             ) : (
               <div className="grid grid-cols-2 gap-2">
-                <label className="flex h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl bg-secondary text-sm font-semibold hover:bg-secondary/80">
+                <label className="press flex h-36 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-3xl bg-secondary text-sm font-semibold hover:bg-secondary/80">
                   <ImagePlus className="h-7 w-7" />
                   Photo
                   <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) openEditor(f); }} />
                 </label>
-                <button type="button" onClick={() => openEditor(null)} className="flex h-28 flex-col items-center justify-center gap-2 rounded-2xl text-sm font-semibold text-white" style={{ background: STORY_BACKGROUNDS[0] }}>
+                <button type="button" onClick={() => openEditor(null)} className="press flex h-36 flex-col items-center justify-center gap-2.5 rounded-3xl text-sm font-semibold text-white" style={{ background: STORY_BACKGROUNDS[0] }}>
                   <Type className="h-7 w-7" />
                   Text
                 </button>
               </div>
             ))}
             {!storyImage && (
-              <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-3 rounded-2xl border p-3">
                 {!storyVideo && <p className="text-sm text-muted-foreground">Or a video (up to {STORY_MAX_SECONDS} seconds)</p>}
                 <div className={storyVideo ? "w-full" : undefined}>
                   <VideoUpload bucket="post-videos" userId={currentUserId} currentVideo={storyVideo} onUploadComplete={setStoryVideo} label="" maxSeconds={STORY_MAX_SECONDS} />
                 </div>
               </div>
             )}
-            <Input placeholder="Add a caption..." value={storyCaption} onChange={(e) => setStoryCaption(e.target.value)} />
+            <Input className="h-11 rounded-xl" placeholder="Add a caption" value={storyCaption} onChange={(e) => setStoryCaption(e.target.value)} />
             {features.closeFriends && (
               <div className="space-y-2">
                 <p className="text-sm font-medium">Who can see it</p>
@@ -631,7 +631,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
                       aria-checked={storyAudience === value}
                       onClick={() => setStoryAudience(value)}
                       className={cn(
-                        "rounded-xl border p-3 text-left transition-colors",
+                        "press rounded-2xl border p-3 text-left transition-colors",
                         storyAudience === value ? (value === "close_friends" ? "border-green-500 bg-green-500/10" : "border-foreground bg-secondary") : "border-border hover:bg-secondary/60"
                       )}
                     >
@@ -647,8 +647,8 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
               </div>
             )}
             <DialogFooter>
-              <Button variant="outline" onClick={() => setIsCreating(false)}>Cancel</Button>
-              <Button onClick={handleCreateStory} disabled={!storyImage && !storyVideo}>Share Story</Button>
+              <Button variant="ghost" className="rounded-full" onClick={() => setIsCreating(false)}>Cancel</Button>
+              <Button className="rounded-full px-6" onClick={handleCreateStory} disabled={!storyImage && !storyVideo}>Share story</Button>
             </DialogFooter>
           </div>
         </DialogContent>
@@ -673,7 +673,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
       {viewerOpen && activeGroup && activeStory && createPortal(
         <div
           ref={viewerRef}
-          className="fixed inset-x-0 top-0 bottom-[var(--keyboard-inset,0px)] z-[100] bg-black flex items-center justify-center overflow-hidden"
+          className={cn("fixed inset-x-0 top-0 bottom-[var(--keyboard-inset,0px)] z-[100] bg-black flex items-center justify-center overflow-hidden motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 duration-300", isPaused && held.current && "reel-held")}
           // Pull down to close: the story follows your finger, shrinking a little, and goes back
           // into its ring once you've pulled far enough.
           onTouchStart={(e) => {
@@ -706,11 +706,13 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
           }}
         >
           <DarkStatusBar />
+          {/* A soft shade at the top so the name and bars read on any photo. */}
+          <div className="reel-chrome pointer-events-none absolute inset-x-0 top-0 z-[11] h-36 bg-gradient-to-b from-black/55 to-transparent transition-opacity" aria-hidden="true" />
           {/* Progress bars */}
           {/* Below the phone's status bar (the Android app and installed apps draw under it). */}
-          <div className="absolute top-0 left-0 right-0 z-20 flex gap-0.5 px-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] sm:pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:px-4">
+          <div className="reel-chrome transition-opacity absolute top-0 left-0 right-0 z-20 flex gap-1 px-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] sm:pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:px-4">
             {activeGroup.stories.map((_, i) => (
-              <div key={i} className="flex-1 h-[3px] bg-white/30 rounded-full overflow-hidden">
+              <div key={i} className="flex-1 h-[2.5px] bg-white/30 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-white rounded-full transition-all duration-100 ease-linear"
                   style={{
@@ -722,15 +724,15 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
           </div>
 
           {/* Header */}
-          <div className="absolute top-[calc(env(safe-area-inset-top,0px)+1.25rem)] sm:top-[calc(env(safe-area-inset-top,0px)+1.75rem)] left-0 right-0 z-20 flex items-center justify-between px-3 sm:px-5">
+          <div className="reel-chrome transition-opacity absolute top-[calc(env(safe-area-inset-top,0px)+1.25rem)] sm:top-[calc(env(safe-area-inset-top,0px)+1.75rem)] left-0 right-0 z-20 flex items-center justify-between px-3 sm:px-5">
             <div className="flex items-center gap-2.5">
-              <Avatar className="h-9 w-9 border-2 border-white/60">
-                <AvatarImage src={activeGroup.profile.avatar_url || undefined} />
-                <AvatarFallback className="text-xs">{activeGroup.profile.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
+              <Avatar className="h-9 w-9 ring-1 ring-white/40">
+                <AvatarImage src={activeGroup.profile.avatar_url || undefined} className="object-cover" />
+                <AvatarFallback className="bg-white/15 text-sm font-medium text-white">{activeGroup.profile.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
               </Avatar>
               <div>
-                <p className="text-white text-sm font-semibold">{activeGroup.userId === currentUserId ? "Your Story" : activeGroup.profile.full_name || "User"}</p>
-                <p className="flex items-center gap-1.5 text-white/60 text-[10px]">
+                <p className="text-white text-[15px] font-semibold leading-tight [text-shadow:0_1px_2px_rgb(0_0_0/0.3)]">{activeGroup.userId === currentUserId ? "Your Story" : activeGroup.profile.full_name || "User"}</p>
+                <p className="mt-0.5 flex items-center gap-1.5 text-white/70 text-xs">
                   {formatDistanceToNow(new Date(activeStory.created_at), { addSuffix: true })}
                   {activeStory.audience === "close_friends" && (
                     <span className="rounded-full bg-green-500 px-1.5 py-px text-[10px] font-semibold text-white">Close friends</span>
@@ -755,9 +757,6 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
                   {storyMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                 </Button>
               )}
-              <Button variant="ghost" size="icon" className="tap-target text-white hover:bg-white/20 h-10 w-10 rounded-full [&_svg]:size-5" onClick={() => setIsPaused(p => !p)} aria-label={isPaused ? "Play" : "Pause"}>
-                {isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-              </Button>
               <Button variant="ghost" size="icon" className="tap-target text-white hover:bg-white/20 h-10 w-10 rounded-full [&_svg]:size-5" onClick={() => closeViewer()} aria-label="Close">
                 <X className="h-5 w-5" />
               </Button>
@@ -803,8 +802,8 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
           {/* Caption */}
           {/* Caption: centred just above the reply bar, as on WhatsApp. */}
           {activeStory.caption && (
-            <div className="absolute bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] left-0 right-0 z-20 text-center px-6">
-              <p className="text-white text-[15px] leading-snug bg-black/45 inline-block px-4 py-2 rounded-2xl">{activeStory.caption}</p>
+            <div className="reel-chrome transition-opacity absolute bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] left-0 right-0 z-20 text-center px-6">
+              <p className="select-text text-white text-[15px] leading-snug bg-black/40 backdrop-blur-md inline-block px-4 py-2 rounded-2xl">{activeStory.caption}</p>
             </div>
           )}
 
@@ -821,7 +820,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
           {seekFlash && <SeekFlash key={seekFlash.n} side={seekFlash.side} />}
           {/* Paused with a tap: a play sign in the middle (tap again to carry on). */}
           {isPaused && !held.current && !confirmDelete && !replying && (
-            <span className="pointer-events-none absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white">
+            <span className="pointer-events-none absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:fade-in-0 duration-200">
               <Play className="ml-1 h-8 w-8 fill-white" />
             </span>
           )}
@@ -842,12 +841,12 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
 
           {/* Your own story: who has seen it */}
           {activeGroup.userId === currentUserId && (
-            <StoryViewers storyId={activeStory.id} ownerId={currentUserId} onOpenChange={(o) => setIsPaused(o)} />
+            <div className="reel-chrome transition-opacity"><StoryViewers storyId={activeStory.id} ownerId={currentUserId} onOpenChange={(o) => setIsPaused(o)} /></div>
           )}
 
           {/* Reply and faces (not your own story), as on WhatsApp */}
           {activeGroup.userId !== currentUserId && (
-            <StoryReplyBar key={`reply-${activeStory.id}`} onReply={handleSendReply} onReact={handleReaction} onPause={(p) => { setIsPaused(p); setReplying(p); }} />
+            <div className="reel-chrome transition-opacity"><StoryReplyBar key={`reply-${activeStory.id}`} onReply={handleSendReply} onReact={handleReaction} onPause={(p) => { setIsPaused(p); setReplying(p); }} /></div>
           )}
         </div>,
         document.body

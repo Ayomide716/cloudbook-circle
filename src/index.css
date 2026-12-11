@@ -134,6 +134,8 @@
     text-rendering: optimizeLegibility;
     letter-spacing: -0.006em;
     -webkit-tap-highlight-color: transparent;
+    /* Taps land at once: no double-tap-to-zoom wait. */
+    touch-action: manipulation;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -632,14 +634,46 @@
   animation: image-shimmer 1.5s ease-in-out infinite;
 }
 /* Apps don't show scrollbars (the Android app and the installed app; the website keeps them). */
-.app-shell,
-.app-shell * {
+/* Ember is a phone app first: no scrollbar shows anywhere, on the website too. Scrolling still
+   works with a finger, a wheel, a trackpad or the keyboard. */
+html,
+body,
+* {
   scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.app-shell ::-webkit-scrollbar {
+::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
+}
+/* No rubber-band bounce or pull-to-refresh on the page itself, so the app sits still like a
+   native one. Inner lists still scroll with their own momentum. */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+/* Phones and tablets get the same native manners as the Android app: no grey flash on tap,
+   no long-press menu, no stray text selection (typing and .select-text still work). */
+@media (pointer: coarse) {
+  html,
+  html * {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  html :is(input, textarea, [contenteditable="true"], .select-text, .select-text *) {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+  html :is(img, a, video) {
+    -webkit-user-drag: none;
+  }
+  html :focus:not(:focus-visible) {
+    outline: none;
+  }
 }
 
 /* Touch screens: small icon buttons (24–32 px) get an invisible 44 px tap area, as Apple and

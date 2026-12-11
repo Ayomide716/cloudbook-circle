@@ -10,6 +10,7 @@ import { captureReferral } from "./lib/referral";
 import { installBrokenImageFallback } from "./lib/broken-images";
 import { installTapOrigin } from "./lib/tap-origin";
 import { installRipple } from "./lib/ripple";
+import { installTapTicks } from "./lib/haptics";
 import { installOfflineQueue } from "./lib/offline-queue";
 import { prepareDbUpdates } from "./lib/db-updates";
 
@@ -40,6 +41,8 @@ installBrokenImageFallback();
 installTapOrigin();
 // Android's touch ripple on buttons and rows.
 installRipple();
+// Tabs, chips, radios and menu items tick under your finger.
+installTapTicks();
 // Comments and reactions made offline are sent once you're back online.
 installOfflineQueue();
 
