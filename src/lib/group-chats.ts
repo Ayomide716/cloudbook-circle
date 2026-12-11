@@ -108,8 +108,9 @@ export function useGroupChats(userId: string | null) {
           unread: msgs.filter((m) => m.user_id !== userId && m.created_at > since).length,
         };
       });
-    // Community groups with no chat yet stay off the Chats list (they're on the Groups tab).
-    const chats = list.filter((c) => c.group.is_chat === true || c.lastMessage);
+    // Every group you're in is on the Chats list, community groups too: it's the same chat
+    // (and the same screen) as the group's Chat tab, so it's found in one place.
+    const chats = list;
     setGroups(chats);
     saveChatList(`g:${userId}`, chats);
 

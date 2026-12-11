@@ -146,6 +146,8 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
     image: string | null;
     video: boolean;
     failed: boolean;
+    /** The post went up but its poll didn't, so the post was taken back down. */
+    pollFailed?: boolean;
     draft: { content: string; imageUrls: string[]; videoUrl: string; pollData: { question: string; options: string[] } | null; postExpiry: string | null; location: string; showLocation: boolean };
   } | null>(null);
 
@@ -219,12 +221,18 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
         if (!tagError) rememberPostTags(postData.id, tags);
       }
       if (postData && poll) {
-        await supabase.from("polls").insert({
+        // A post and its poll are one thing: if the poll doesn't save, take the post back down
+        // (so no poll-less post sits in the feed) and report it as failed, draft kept.
+        const { error: pollError } = await supabase.from("polls").insert({
           post_id: postData.id,
           question: poll.question,
           options: poll.options,
           user_id: currentUser.id,
         });
+        if (pollError) {
+          await supabase.from("posts").delete().eq("id", postData.id).eq("user_id", currentUser.id);
+          throw Object.assign(new Error("poll"), { poll: true });
+        }
       }
     };
 
@@ -263,17 +271,19 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
     setShowDialog(false);
 
     let failed = false;
+    let pollFailed = false;
     try {
       await save(finalVideoUrl);
-    } catch {
+    } catch (err) {
       failed = true;
+      pollFailed = !!(err as { poll?: boolean }).poll;
     }
 
     setIsLoading(false);
     submittingRef.current = false;
 
     if (failed) {
-      setPending((p) => (p ? { ...p, failed: true } : p));
+      setPending((p) => (p ? { ...p, failed: true, pollFailed } : p));
       return;
     }
 
@@ -339,7 +349,7 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
             </Avatar>
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-semibold">{pending.failed ? "Couldn't post" : "Posting…"}</p>
-              <p className="truncate text-[13px] text-muted-foreground">{pending.failed ? "Check your connection and try again." : pending.content || (pending.video ? "Video" : "Photo")}</p>
+              <p className="truncate text-[13px] text-muted-foreground">{pending.failed ? (pending.pollFailed ? "The poll didn't save. Try again." : "Check your connection and try again.") : pending.content || (pending.video ? "Video" : "Photo")}</p>
             </div>
             {pending.image && <img src={pending.image} alt="" className="h-11 w-11 flex-shrink-0 rounded-lg object-cover" />}
             {pending.failed && (

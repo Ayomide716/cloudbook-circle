@@ -14,7 +14,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Loader2, UserPlus, Users, ArrowLeft, Pencil, Video, Phone, Radio, Globe, Lock, Clock, MoreHorizontal, ShieldCheck, ShieldOff, UserMinus, VolumeX, Volume2, CalendarDays, MapPin, Info, Images, ImagePlus, ChevronRight, Shield } from "@/components/icons";
+import { Loader2, UserPlus, Users, ArrowLeft, Pencil, Video, Phone, Radio, Globe, Lock, Clock, MoreHorizontal, ShieldCheck, ShieldOff, UserMinus, VolumeX, Volume2, CalendarDays, MapPin, Info, Images, ImagePlus, ChevronRight, Shield, MessageCircle } from "@/components/icons";
 import { m as motion } from "framer-motion";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { format, formatDistanceToNow } from "date-fns";
@@ -22,6 +22,8 @@ import ImageUpload from "@/components/ImageUpload";
 import { useEffectEvent } from "@/hooks/use-effect-event";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import GroupConversation from "@/components/groups/GroupConversation";
+import { createPortal } from "react-dom";
+import { useIsMobile } from "@/hooks/use-mobile";
 import GroupPostCard, { type GroupPostView } from "@/components/groups/GroupPostCard";
 import AddGroupMembersDialog from "@/components/AddGroupMembersDialog";
 import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuSeparator, ActionMenuTrigger } from "@/components/ui/action-menu";
@@ -108,10 +110,20 @@ const GroupDetail = () => {
   // Non-members can't see the member list, so the count comes from the server.
   const [memberCount, setMemberCount] = useState<number | null>(null);
   const [isJoining, setIsJoining] = useState(false);
-  const [confirm, setConfirm] = useState<{ kind: "leave" } | { kind: "lastAdmin" } | { kind: "post"; post: GroupPostView } | { kind: "remove"; member: Member } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: "leave" } | { kind: "lastAdmin" } | { kind: "lastMember" } | { kind: "post"; post: GroupPostView } | { kind: "remove"; member: Member } | null>(null);
   const [showAddPeople, setShowAddPeople] = useState(false);
   // A group you've just made opens with the invite list (step 3 of starting a group).
   const [searchParams, setSearchParams] = useSearchParams();
+  // Phones open the group's chat on its own screen, as in WhatsApp: its own header, the
+  // messages filling the screen and the box at the bottom, with the tab bar out of the way.
+  // It's a step in the history, so Back (or the phone's back gesture) returns to the group.
+  const isPhone = useIsMobile();
+  const chatOpen = isPhone && searchParams.get("chat") === "1";
+  const openChat = () => setSearchParams((p) => { p.set("chat", "1"); return p; });
+  const closeChat = () => {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else setSearchParams((p) => { p.delete("chat"); return p; }, { replace: true });
+  };
   useEffect(() => {
     if (searchParams.get("invite") === "1" && isMember) {
       setShowAddPeople(true);
@@ -486,6 +498,20 @@ const GroupDetail = () => {
     });
   };
 
+  // Only offered to the group's last member, instead of leaving it empty.
+  const deleteGroup = async () => {
+    if (!groupId) return;
+    let { error } = await supabase.rpc("delete_group_as_last_member", { _group: groupId });
+    // Before the database update, only the creator can delete, straight from the table.
+    if (error?.code === "PGRST202") ({ error } = await supabase.from("groups").delete().eq("id", groupId));
+    if (error) {
+      toast({ title: "Couldn't delete the group", description: friendlyError(error), variant: "destructive" });
+      return;
+    }
+    toast({ title: `${group?.name ?? "The group"} was deleted` });
+    navigate("/groups", { replace: true });
+  };
+
   const handleDeletePost = async (post: GroupPostView) => {
     const { error } = await supabase.from("group_posts").delete().eq("id", post.id);
     if (error) {
@@ -620,6 +646,8 @@ const GroupDetail = () => {
   const me = members.find((m) => m.profiles.id === currentUserId)?.profiles;
   // A group always keeps an admin: its only admin picks another before leaving.
   const lastAdmin = isAdmin && members.length > 1 && members.filter((m) => m.role === "admin").length === 1;
+  // Leaving as the only member would leave an empty group nobody can manage.
+  const lastMember = isMember && members.length === 1 && members[0]?.profiles.id === currentUserId;
   const roleLabel = (m: Member) =>
     m.profiles.id === group.created_by ? "Creator · admin" : m.role === "admin" ? "Admin" : m.role === "moderator" ? "Moderator" : "Member";
   // "3 people asked to join", then their first names.
@@ -722,7 +750,7 @@ const GroupDetail = () => {
                       <ActionMenuItem onSelect={() => startGroupCall(false)}><Video className="mr-2 h-4 w-4" /> Video call the group</ActionMenuItem>
                       <ActionMenuSeparator />
                       {canEdit && <ActionMenuItem onSelect={() => setShowEditModal(true)}><Pencil className="mr-2 h-4 w-4" /> Edit group</ActionMenuItem>}
-                      <ActionMenuItem className="text-destructive focus:text-destructive" onSelect={() => setConfirm(lastAdmin ? { kind: "lastAdmin" } : { kind: "leave" })}>
+                      <ActionMenuItem className="text-destructive focus:text-destructive" onSelect={() => setConfirm(lastMember ? { kind: "lastMember" } : lastAdmin ? { kind: "lastAdmin" } : { kind: "leave" })}>
                         <UserMinus className="mr-2 h-4 w-4" /> Leave group
                       </ActionMenuItem>
                     </>
@@ -744,7 +772,7 @@ const GroupDetail = () => {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setSection(o.value)}
+                  onClick={() => (o.value === "chat" && isPhone && !lockedOut ? openChat() : setSection(o.value))}
                   className={cn(
                     "relative flex h-12 flex-1 items-center justify-center gap-1.5 text-[15px] transition-colors sm:flex-none sm:px-5",
                     active ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground"
@@ -877,7 +905,31 @@ const GroupDetail = () => {
           </div>
         )}
 
-        {section === "chat" && (
+        {section === "chat" && isPhone && (lockedOut ? joinPrompt("the chat") : (
+          // A group made as a chat lands here on phones: one tap opens the chat screen.
+          <button type="button" onClick={openChat} className="feed-section flex w-full items-center gap-3 bg-background px-4 py-4 text-left sm:rounded-2xl">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary"><MessageCircle className="h-5 w-5" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">Open the chat</span>
+              <span className="block truncate text-sm text-muted-foreground">Everyone in the group · {members.length} {members.length === 1 ? "person" : "people"}</span>
+            </span>
+          </button>
+        ))}
+
+        {chatOpen && !lockedOut && createPortal(
+          <div className="fixed inset-0 z-[60] flex flex-col bg-background animate-in fade-in-0 slide-in-from-right-8 duration-200 md:hidden" role="dialog" aria-label={`${group.name} chat`}>
+            <GroupConversation
+              group={{ ...group, created_at: group.created_at ?? new Date().toISOString() }}
+              currentUserId={currentUserId!}
+              onBack={closeChat}
+              onSeen={() => {}}
+              onLeft={() => navigate("/groups", { replace: true })}
+            />
+          </div>,
+          document.body,
+        )}
+
+        {section === "chat" && !isPhone && (
           lockedOut ? joinPrompt("the chat") : (
             // The group's chat, in the same style as Messages, with the group's calls on top.
             <div className="feed-section flex h-[calc(100dvh-10rem-env(safe-area-inset-bottom,0px))] min-h-[380px] flex-col overflow-hidden border-border bg-card sm:rounded-2xl sm:border md:h-[calc(100dvh-22rem)] md:min-h-[420px]">
@@ -1129,13 +1181,16 @@ const GroupDetail = () => {
         open={!!confirm}
         onOpenChange={(open) => !open && setConfirm(null)}
         title={
-          confirm?.kind === "lastAdmin" ? "Choose another admin first"
+          confirm?.kind === "lastMember" ? `Delete ${group.name}?`
+            : confirm?.kind === "lastAdmin" ? "Choose another admin first"
             : confirm?.kind === "leave" ? `Leave ${group.name}?`
             : confirm?.kind === "remove" ? `Remove ${confirm.member.profiles.full_name || "this person"}?`
             : "Delete this post?"
         }
         description={
-          confirm?.kind === "lastAdmin"
+          confirm?.kind === "lastMember"
+            ? "You're the only one left, so leaving would leave it empty. Deleting it removes its posts, photos and events for good."
+            : confirm?.kind === "lastAdmin"
             ? "You're this group's only admin. Make someone else an admin in Members, then you can leave."
             : confirm?.kind === "leave"
             ? group.created_by === currentUserId
@@ -1149,9 +1204,10 @@ const GroupDetail = () => {
                 : "They'll lose access to the group's posts, chat and voice rooms. They can join again if the group is public."
               : "This can't be undone."
         }
-        confirmLabel={confirm?.kind === "lastAdmin" ? "Go to Members" : confirm?.kind === "leave" ? "Leave" : confirm?.kind === "remove" ? "Remove" : "Delete"}
+        confirmLabel={confirm?.kind === "lastMember" ? "Delete group" : confirm?.kind === "lastAdmin" ? "Go to Members" : confirm?.kind === "leave" ? "Leave" : confirm?.kind === "remove" ? "Remove" : "Delete"}
         onConfirm={() => {
-          if (confirm?.kind === "lastAdmin") setSection("members");
+          if (confirm?.kind === "lastMember") void deleteGroup();
+          else if (confirm?.kind === "lastAdmin") setSection("members");
           else if (confirm?.kind === "leave") handleLeaveGroup();
           else if (confirm?.kind === "remove") removeMember(confirm.member);
           else if (confirm?.kind === "post") handleDeletePost(confirm.post);

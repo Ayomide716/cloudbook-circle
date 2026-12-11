@@ -474,7 +474,7 @@
      Navigation adds this class to <body> whenever a dock is shown. */
   .has-dock {
     /* Phones: the floating glass tab bar (62px, 10px off the edge) plus a little air. */
-    padding-bottom: calc(5.4rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(6.75rem + env(safe-area-inset-bottom, 0px));
   }
 
   @screen md {
