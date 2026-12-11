@@ -66,6 +66,13 @@ export default function Reels() {
   const { toast } = useToast();
   const [activeReelId, setActiveReelId] = useState<string | null>(null);
   const [showComments, setShowComments] = useState(false);
+  // How far the comment sheet is being dragged down, so the shrunk video grows back with it.
+  const [sheetDrag, setSheetDrag] = useState<number | null>(null);
+  // While the comment sheet is up, the tab bar steps aside (html[data-immersive] in index.css).
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-immersive", showComments);
+    return () => document.documentElement.removeAttribute("data-immersive");
+  }, [showComments]);
   const [commentText, setCommentText] = useState("");
   const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(null);
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
@@ -449,7 +456,7 @@ export default function Reels() {
       </div>
 
       {/* Phones: For you / Friends on the left, create on the right. Reels is a tab, so no back arrow. */}
-      <div className="md:hidden absolute top-0 left-0 right-0 z-20 flex items-center justify-between pl-4 pr-2 pt-[calc(env(safe-area-inset-top)+0.4rem)]">
+      <div className={cn("md:hidden absolute top-0 left-0 right-0 z-20 flex items-center justify-between pl-4 pr-2 pt-[calc(env(safe-area-inset-top)+0.4rem)] transition-opacity duration-200", showComments && "pointer-events-none opacity-0")}>
         {tabSwitch("phone")}
         <button onClick={() => setShowUpload(true)} className="flex h-11 w-11 items-center justify-center text-white [filter:drop-shadow(0_1px_3px_rgb(0_0_0/0.45))]" aria-label="Create reel">
           <Plus className="h-7 w-7" />
@@ -472,13 +479,16 @@ export default function Reels() {
           <div
             ref={containerRef}
             onScroll={handleScroll}
-            className="h-[calc(100dvh-3.25rem-env(safe-area-inset-bottom,0px))] md:h-[calc(100dvh-57px)] w-full md:w-auto overflow-y-scroll snap-y snap-mandatory scrollbar-hide overscroll-contain"
+            // Full height on phones: the reel runs under the glass tab bar, as on TikTok.
+            className={cn("h-[100dvh] md:h-[calc(100dvh-57px)] w-full md:w-auto snap-y snap-mandatory scrollbar-hide overscroll-contain", showComments ? "overflow-hidden" : "overflow-y-scroll")}
           >
             {shown.map((reel, i) => (
               <ReelCard
                 key={reel.id}
                 reel={reel}
                 isActive={reel.id === activeReelId}
+                commentsOpen={showComments}
+                sheetDrag={sheetDrag}
                 isNext={i === activeIndex + 1 || i === activeIndex + 2}
                 mounted={i >= activeIndex - 1 && i <= activeIndex + 2}
                 isMuted={isMuted}
@@ -517,7 +527,9 @@ export default function Reels() {
       {/* Comments: a sheet you can pull up, with replies folded under each comment. */}
       <CommentsSheet
         open={showComments}
-        onOpenChange={(open) => { setShowComments(open); if (!open) setReplyTo(null); }}
+        onOpenChange={(open) => { setShowComments(open); setSheetDrag(null); if (!open) setReplyTo(null); }}
+        clearOverlay
+        onDragProgress={setSheetDrag}
         title={`${activeReel?.reel_comments.length || 0} ${activeReel?.reel_comments.length === 1 ? "comment" : "comments"}`}
         footer={
           <form onSubmit={(e) => { e.preventDefault(); handleComment(); }} className="flex flex-col gap-1.5">

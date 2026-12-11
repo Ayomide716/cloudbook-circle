@@ -9,13 +9,17 @@ interface CommentsSheetProps {
   children: ReactNode;
   /** The comment box, kept at the bottom of the sheet. */
   footer: ReactNode;
+  /** Over a video (Reels): no dark veil, so the shrunk video above the sheet stays bright. */
+  clearOverlay?: boolean;
+  /** How far the sheet is being dragged down (0 to 1) while a finger is on it; null once let go. */
+  onDragProgress?: (progress: number | null) => void;
 }
 
 /**
  * Comments in a sheet from the bottom, as on TikTok and Instagram: it opens part-way, you pull
  * the top up for the full screen, and swipe it down to close.
  */
-const CommentsSheet = ({ open, onOpenChange, title, children, footer }: CommentsSheetProps) => {
+const CommentsSheet = ({ open, onOpenChange, title, children, footer, clearOverlay, onDragProgress }: CommentsSheetProps) => {
   const [expanded, setExpanded] = useState(false);
   const startY = useRef<number | null>(null);
 
@@ -24,9 +28,12 @@ const CommentsSheet = ({ open, onOpenChange, title, children, footer }: Comments
       open={open}
       onOpenChange={(next) => { onOpenChange(next); if (!next) setExpanded(false); }}
       shouldScaleBackground={false}
+      onDrag={onDragProgress ? (_e, p) => onDragProgress(Math.max(0, Math.min(1, p))) : undefined}
+      onRelease={onDragProgress ? () => onDragProgress(null) : undefined}
     >
       <DrawerContent
         aria-describedby={undefined}
+        overlayClassName={clearOverlay ? "bg-transparent" : undefined}
         className={cn(
           "mt-0 max-h-none transition-[height] duration-300 ease-out",
           expanded ? "h-[calc(96dvh-var(--keyboard-inset,0px))]" : "h-[calc(68dvh-var(--keyboard-inset,0px))]"
