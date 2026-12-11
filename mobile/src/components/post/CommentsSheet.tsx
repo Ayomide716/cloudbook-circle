@@ -21,7 +21,6 @@ import { ease, fonts, radius, space, stagger } from "@/theme/tokens";
 import { openProfile } from "@/lib/nav";
 import { Avatar } from "../Avatar";
 import { MediaPanel } from "../chat/MediaPanel";
-import { EmptyState } from "../EmptyState";
 import { PressableScale } from "../PressableScale";
 import { Sheet } from "../Sheet";
 import { Skeleton } from "../Skeleton";
@@ -305,7 +304,9 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
   const count = data?.length ?? 0;
 
   return (
-    <Sheet open={!!targetId} onClose={onClose} height={0.6} expandTo={0.92}>
+    // Opens at half the screen, like Facebook and TikTok; pull it up for more. With no comments
+    // yet it stays that size when you type, sitting on the keyboard.
+    <Sheet open={!!targetId} onClose={onClose} height={0.5} expandTo={0.92} riseOnKeyboard={count > 0}>
       <View style={[styles.title, { borderColor: colors.border }]}>
         <Text variant="sectionTitle">{count ? `${count} ${count === 1 ? "comment" : "comments"}` : "Comments"}</Text>
         {!reel && rows.topCount > 1 && (
@@ -338,11 +339,12 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
             ))}
           </View>
         ) : count === 0 ? (
-          <EmptyState
-            icon="MessageCircle"
-            title="No comments yet"
-            body={reel ? "Be the first to say something." : "Start the conversation."}
-          />
+          <View style={styles.empty}>
+            <Text variant="name">No comments yet</Text>
+            <Text variant="second" tone="muted">
+              {reel ? "Be the first to say something." : "Start the conversation."}
+            </Text>
+          </View>
         ) : (
           <FlashList
             data={rows.out}
@@ -650,6 +652,7 @@ function CommentReact({ rows, mine, onReact }: { rows: LikeRow[]; mine: string |
 }
 
 const styles = StyleSheet.create({
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 4, padding: space.page },
   meta: { flexDirection: "row", alignItems: "center", gap: 16, marginLeft: 12, marginTop: 4 },
   like: { flexDirection: "row", alignItems: "center", gap: 4 },
   reactWrap: { flexDirection: "row", alignItems: "center", gap: 14 },

@@ -15,6 +15,8 @@ type Props = {
   height?: number | "fit";
   /** If set, the sheet can be pulled up to this share of the screen (and rises to it when the keyboard opens). */
   expandTo?: number;
+  /** With `expandTo`: rise to full when the keyboard opens (default). Off, it stays its size and sits on the keyboard. */
+  riseOnKeyboard?: boolean;
   children: ReactNode;
 };
 
@@ -23,7 +25,7 @@ type Props = {
  * little when pulled past its top, follows the finger down and closes when flung or dragged far
  * enough. With `expandTo` it opens part way and can be pulled up to full, like the big apps.
  */
-export function Sheet({ open, onClose, height = 0.72, expandTo, children }: Props) {
+export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard = true, children }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
@@ -64,12 +66,12 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, children }: Prop
 
   // Typing: rise to full so the field and the latest comments stay in view.
   useEffect(() => {
-    if (!open || !rest) return;
+    if (!open || !rest || !riseOnKeyboard) return;
     const sub = Keyboard.addListener("keyboardDidShow", () => {
       y.value = withSpring(0, spring.soft);
     });
     return () => sub.remove();
-  }, [open, rest, y]);
+  }, [open, rest, riseOnKeyboard, y]);
 
   const pan = usePanGesture({
     runOnJS: false,
