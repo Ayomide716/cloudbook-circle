@@ -765,3 +765,35 @@ html[data-immersive] .app-dock {
 }
 .call-accept { animation: call-accept 1.8s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .call-accept { animation: none; } }
+
+/* Settings: icon tiles tinted with their section's ink, and the sections settling in one after
+   another as the page opens. */
+.settings-tile {
+  display: flex;
+  height: 2rem;
+  width: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--tile, hsl(var(--foreground)));
+  background: color-mix(in srgb, var(--tile, hsl(var(--foreground))) 13%, transparent);
+}
+.dark .settings-tile {
+  color: color-mix(in srgb, var(--tile, hsl(var(--foreground))) 55%, white);
+  background: color-mix(in srgb, var(--tile, hsl(var(--foreground))) 26%, transparent);
+}
+@keyframes settings-rise {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.settings-stagger > * { animation: settings-rise 460ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.settings-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.settings-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.settings-stagger > *:nth-child(4) { animation-delay: 110ms; }
+.settings-stagger > *:nth-child(5) { animation-delay: 140ms; }
+.settings-stagger > *:nth-child(6) { animation-delay: 170ms; }
+.settings-stagger > *:nth-child(7) { animation-delay: 200ms; }
+.settings-stagger > *:nth-child(8) { animation-delay: 225ms; }
+.settings-stagger > *:nth-child(n+9) { animation-delay: 250ms; }
+@media (prefers-reduced-motion: reduce) { .settings-stagger > * { animation: none; } }
