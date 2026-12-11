@@ -31,7 +31,7 @@ export default function PostPage() {
         />
       ) : (
         <View>
-          <PostCard post={q.data} userId={userId} onComments={setComments} />
+          <PostCard post={q.data} userId={userId} onComments={setComments} videoAlwaysActive />
         </View>
       )}
       <CommentsSheet post={comments} userId={userId} onClose={() => setComments(null)} />

@@ -65,7 +65,13 @@ const GLIDE = { stiffness: 260, damping: 30, mass: 1 };
 export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, me }: Props) {
   const theme = useTheme();
   const dark = active === "reels" || theme.scheme === "dark";
-  const colors = dark ? palette.dark : palette.light;
+  const base = dark ? palette.dark : palette.light;
+  // Over Reels the bar sits on moving video, where the blur can't always reach: a deeper glass
+  // and a brighter pill keep the tab you're on clear.
+  const colors =
+    active === "reels"
+      ? { ...base, glass: "hsla(40, 7%, 8%, 0.74)", glassPill: "hsla(38, 30%, 92%, 0.24)", glassPillEdge: "hsla(38, 30%, 92%, 0.26)" }
+      : base;
   const insets = useSafeAreaInsets();
   const { width: screenW } = useWindowDimensions();
   const fullW = Math.min(screenW - 24, 440);

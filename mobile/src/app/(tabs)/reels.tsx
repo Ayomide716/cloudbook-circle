@@ -1,5 +1,4 @@
 import { BlurView } from "expo-blur";
-import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, useWindowDimensions, View, type ListViewToken } from "react-native";
 import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
@@ -14,6 +13,7 @@ import { setReelLike, useReels, useUpdateReel, type Reel } from "@/lib/reels";
 import { useUserId } from "@/lib/session";
 import { Text } from "@/components/Text";
 import { haptic } from "@/lib/haptics";
+import { useScreenActive } from "@/lib/screen-active";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon } from "@/icons/Icon";
 import { fonts, spring } from "@/theme/tokens";
@@ -33,16 +33,12 @@ export default function Reels() {
   const update = useUpdateReel();
   const [feed, setFeed] = useState<Feed>("foryou");
   const [index, setIndex] = useState(0);
-  const [focused, setFocused] = useState(true);
   const [muted, setMuted] = useState(false);
   const [commentsFor, setCommentsFor] = useState<Reel | null>(null);
   useSystemBars({ icons: "light", hideStatusBar: true });
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => setFocused(false);
-    }, [])
-  );
+  // Plays only while Reels is the screen you're on: another tab, a screen on top or Ember in
+  // the background pauses it. (It keeps playing under the comments, as the big apps do.)
+  const focused = useScreenActive("/reels");
   const q = useReels(me, feed);
   const reels = useMemo(() => q.data?.pages.flat() ?? [], [q.data]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: withSpring(feed === "foryou" ? 0 : 84, spring.snappy) }] }), [feed]);
@@ -52,14 +48,19 @@ export default function Reels() {
     if (first?.index != null) setIndex(first.index);
   }).current;
 
+  // One save at a time per reel, so quick taps can't send a like and an unlike out of order.
+  const saving = useRef(new Set<string>());
   const like = useCallback(
     (reel: Reel, on: boolean) => {
-      if (!me) return;
+      if (!me || saving.current.has(reel.id) || reel.liked === on) return;
+      saving.current.add(reel.id);
       update(reel.id, (r) => ({ ...r, liked: on, likes: Math.max(0, r.likes + (on ? 1 : -1)) }));
-      setReelLike(me, reel.id, on).catch((e) => {
-        update(reel.id, (r) => ({ ...r, liked: !on, likes: Math.max(0, r.likes + (on ? -1 : 1)) }));
-        toast.show(friendlyError(e), "error");
-      });
+      setReelLike(me, reel.id, on)
+        .catch((e) => {
+          update(reel.id, (r) => ({ ...r, liked: !on, likes: Math.max(0, r.likes + (on ? -1 : 1)) }));
+          toast.show(friendlyError(e), "error");
+        })
+        .finally(() => saving.current.delete(reel.id));
     },
     [me, update, toast]
   );

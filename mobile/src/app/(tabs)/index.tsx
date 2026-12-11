@@ -18,6 +18,7 @@ import { LoadError } from "@/components/LoadError";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
 import { StoriesRow } from "@/components/stories/StoriesRow";
 import { NewPostsPill } from "@/components/post/NewPostsPill";
+import { VideoFocus } from "@/components/post/FeedVideo";
 import { PostCard } from "@/components/post/PostCard";
 import { PressableScale } from "@/components/PressableScale";
 import { PostSkeleton, StoriesSkeleton } from "@/components/Skeleton";
@@ -31,6 +32,7 @@ import { pickPhotos } from "@/lib/pick";
 import { useUnreadCount } from "@/lib/notifications";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
+import { useScreenActive } from "@/lib/screen-active";
 import { onTabReselect } from "@/lib/tab-events";
 import { useSystemBars } from "@/lib/system-bars";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -58,6 +60,13 @@ export default function Home() {
   const shift = useSharedValue(0);
   const y = useSharedValue(0);
   const list = useRef<FlashListRef<Post>>(null);
+  // The video post most in view plays by itself (muted) while Home is on screen.
+  const onScreen = useScreenActive("/");
+  const [inView, setInView] = useState<string | null>(null);
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { item: Post; isViewable: boolean }[] }) => {
+    const v = viewableItems.find((t) => t.isViewable && t.item?.video_url);
+    setInView(v ? v.item.id : null);
+  }).current;
 
   useEffect(
     () =>
@@ -132,38 +141,42 @@ export default function Home() {
           <LoadError onRetry={() => feed.refetch()} />
         </View>
       ) : (
-        <AnimatedFlashList
-          ref={list}
-          data={feed.data ?? []}
-          keyExtractor={(p) => p.id}
-          renderItem={({ item }) => <PostCard post={item} userId={userId!} onComments={setCommentsFor} />}
-          ListHeaderComponent={header}
-          ListEmptyComponent={
-            <EmptyState
-              icon="Users"
-              title="Your feed is quiet"
-              body="Add a few friends and their posts will show up here."
-              action={{ label: "Find friends", onPress: () => router.push("/friends") }}
-            />
-          }
-          onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && feed.fetchNextPage()}
-          onEndReachedThreshold={0.6}
-          ListFooterComponent={feed.isFetchingNextPage ? <PostSkeleton /> : null}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingTop: insets.top + TOP_BAR, paddingBottom: bottom }}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={refresh}
-              progressViewOffset={insets.top + TOP_BAR}
-              tintColor={colors.mutedForeground}
-              colors={[colors.primary]}
-              progressBackgroundColor={colors.popover}
-            />
-          }
-        />
+        <VideoFocus.Provider value={onScreen ? inView : null}>
+          <AnimatedFlashList
+            ref={list}
+            onViewableItemsChanged={onViewable}
+            viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+            data={feed.data ?? []}
+            keyExtractor={(p) => p.id}
+            renderItem={({ item }) => <PostCard post={item} userId={userId!} onComments={setCommentsFor} />}
+            ListHeaderComponent={header}
+            ListEmptyComponent={
+              <EmptyState
+                icon="Users"
+                title="Your feed is quiet"
+                body="Add a few friends and their posts will show up here."
+                action={{ label: "Find friends", onPress: () => router.push("/friends") }}
+              />
+            }
+            onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && feed.fetchNextPage()}
+            onEndReachedThreshold={0.6}
+            ListFooterComponent={feed.isFetchingNextPage ? <PostSkeleton /> : null}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingTop: insets.top + TOP_BAR, paddingBottom: bottom }}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={refresh}
+                progressViewOffset={insets.top + TOP_BAR}
+                tintColor={colors.mutedForeground}
+                colors={[colors.primary]}
+                progressBackgroundColor={colors.popover}
+              />
+            }
+          />
+        </VideoFocus.Provider>
       )}
 
       <View style={[styles.statusStrip, { height: insets.top, backgroundColor: colors.background }]} />

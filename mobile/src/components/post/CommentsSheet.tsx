@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FlashList } from "@shopify/flash-list";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { shortTime } from "@shared/time";
@@ -63,6 +63,45 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
       return data as unknown as Comment[];
     },
   });
+
+  // Likes on a post's comments (reels' comments have none yet).
+  const ids = (data ?? []).filter((c) => !c.id.startsWith("temp-")).map((c) => c.id);
+  const likesKey = ["comment-likes", post?.id ?? null, ids.join(",")];
+  const likes = useQuery({
+    queryKey: likesKey,
+    enabled: !!post && ids.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("comment_likes").select("comment_id, user_id").in("comment_id", ids);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const likeBusy = useRef(new Set<string>());
+  const toggleLike = async (commentId: string) => {
+    if (likeBusy.current.has(commentId) || !likes.data) return;
+    likeBusy.current.add(commentId);
+    const mine = likes.data.some((r) => r.comment_id === commentId && r.user_id === userId);
+    const without = (rows: { comment_id: string; user_id: string }[]) =>
+      rows.filter((r) => !(r.comment_id === commentId && r.user_id === userId));
+    qc.setQueryData<{ comment_id: string; user_id: string }[]>(likesKey, (rows) =>
+      mine ? without(rows ?? []) : [...(rows ?? []), { comment_id: commentId, user_id: userId }]
+    );
+    if (mine) haptic.tick();
+    else {
+      haptic.light();
+      playSound("like");
+    }
+    const { error } = mine
+      ? await supabase.from("comment_likes").delete().eq("comment_id", commentId).eq("user_id", userId)
+      : await supabase.from("comment_likes").insert({ comment_id: commentId, user_id: userId });
+    likeBusy.current.delete(commentId);
+    if (error && !(error.code === "23505" && !mine)) {
+      qc.setQueryData<{ comment_id: string; user_id: string }[]>(likesKey, (rows) =>
+        mine ? [...(rows ?? []), { comment_id: commentId, user_id: userId }] : without(rows ?? [])
+      );
+      toast.show(friendlyError(error), "error");
+    }
+  };
 
   const send = async () => {
     const body = text.trim();
@@ -128,9 +167,18 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
                     </Text>
                     <Text variant="body">{item.content}</Text>
                   </View>
-                  <Text variant="second" tone="muted" style={{ marginLeft: 12, marginTop: 3, fontSize: 12 }}>
-                    {item.id.startsWith("temp-") ? "Sending…" : shortTime(item.created_at)}
-                  </Text>
+                  <View style={styles.meta}>
+                    <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
+                      {item.id.startsWith("temp-") ? "Sending…" : shortTime(item.created_at)}
+                    </Text>
+                    {post && likes.data && !item.id.startsWith("temp-") && (
+                      <CommentLike
+                        liked={likes.data.some((r) => r.comment_id === item.id && r.user_id === userId)}
+                        count={likes.data.filter((r) => r.comment_id === item.id).length}
+                        onPress={() => toggleLike(item.id)}
+                      />
+                    )}
+                  </View>
                 </View>
               </Animated.View>
             )}
@@ -163,7 +211,30 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
   );
 }
 
+/** "Like" under a comment, with a small heart and the count once anyone has liked it. */
+function CommentLike({ liked, count, onPress }: { liked: boolean; count: number; onPress: () => void }) {
+  const { colors } = useTheme();
+  const tint = liked ? colors.primary : colors.mutedForeground;
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={liked ? "Unlike comment" : "Like comment"}
+      hitSlop={8}
+      scaleTo={0.9}
+      onPress={onPress}
+      style={styles.like}
+    >
+      <Icon name="Heart" size={13} color={tint} solid={liked} />
+      <Text style={{ fontSize: 12, fontFamily: fonts.sansSemiBold }} color={tint}>
+        {count > 0 ? `${count}` : "Like"}
+      </Text>
+    </PressableScale>
+  );
+}
+
 const styles = StyleSheet.create({
+  meta: { flexDirection: "row", alignItems: "center", gap: 14, marginLeft: 12, marginTop: 3 },
+  like: { flexDirection: "row", alignItems: "center", gap: 4 },
   title: { alignItems: "center", paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   row: { flexDirection: "row", gap: 10, paddingHorizontal: space.page, paddingVertical: 6 },
   bubble: { borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8, alignSelf: "flex-start", maxWidth: "100%" },

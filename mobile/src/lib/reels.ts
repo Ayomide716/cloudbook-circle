@@ -87,5 +87,6 @@ export async function setReelLike(me: string, id: string, like: boolean) {
   const { error } = like
     ? await supabase.from("reel_likes").insert({ reel_id: id, user_id: me })
     : await supabase.from("reel_likes").delete().eq("reel_id", id).eq("user_id", me);
-  if (error) throw error;
+  // Already liked (from the web, or a tap that crossed with this one): that's the state we want.
+  if (error && !(like && error.code === "23505")) throw error;
 }

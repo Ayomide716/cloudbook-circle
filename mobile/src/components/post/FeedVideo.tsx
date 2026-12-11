@@ -1,0 +1,128 @@
+import { useEvent } from "expo";
+import { useVideoPlayer, VideoView } from "expo-video";
+import { createContext, useContext, useEffect, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { haptic } from "@/lib/haptics";
+import { useAppActive } from "@/lib/screen-active";
+import { Icon } from "@/icons/Icon";
+
+/**
+ * Which post's video may play by itself. The feed sets it to the post most in view while the
+ * feed is on screen; `undefined` (a profile, Saved) means none play until tapped.
+ */
+export const VideoFocus = createContext<string | null | undefined>(undefined);
+
+/**
+ * A video in a post. In the feed it plays muted when it's the post in view, like the big apps;
+ * tap for sound, tap again to pause. Elsewhere it waits for a tap. It keeps the video's own shape,
+ * between square-ish portrait (4:5) and wide (16:9).
+ */
+export function FeedVideo({ postId, uri, alwaysActive = false }: { postId: string; uri: string; alwaysActive?: boolean }) {
+  const focus = useContext(VideoFocus);
+  const appActive = useAppActive();
+  const auto = alwaysActive || (focus !== undefined && focus === postId);
+  const [started, setStarted] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(focus !== undefined && !alwaysActive);
+  const [ratio, setRatio] = useState(1);
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = true;
+  });
+  const { status } = useEvent(player, "statusChange", { status: player.status });
+
+  useEffect(() => {
+    const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
+      const size = availableVideoTracks?.[0]?.size;
+      if (size?.width && size?.height) setRatio(Math.min(16 / 9, Math.max(4 / 5, size.width / size.height)));
+    });
+    return () => sub.remove();
+  }, [player]);
+
+  useEffect(() => {
+    player.muted = muted;
+  }, [player, muted]);
+
+  // Plays while it's the one in view (or you started it), unless you paused it.
+  const playing = appActive && (auto || started) && !paused && (focus === undefined || alwaysActive || focus === postId);
+  useEffect(() => {
+    if (playing) player.play();
+    else player.pause();
+  }, [player, playing]);
+
+  // Scrolled away: forget the pause, so it plays again when it comes back.
+  useEffect(() => {
+    if (focus !== undefined && focus !== postId && !alwaysActive) setPaused(false);
+  }, [focus, postId, alwaysActive]);
+
+  const tap = () => {
+    haptic.tick();
+    if (!auto && !started) {
+      setStarted(true);
+      setMuted(false);
+      return;
+    }
+    if (muted) {
+      setMuted(false);
+      setPaused(false);
+      return;
+    }
+    setPaused((p) => !p);
+  };
+
+  return (
+    <View style={[styles.box, { aspectRatio: ratio }]}>
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="contain"
+        nativeControls={false}
+        surfaceType="textureView"
+        pointerEvents="none"
+      />
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={tap}
+        accessibilityRole="button"
+        accessibilityLabel={!playing ? "Play video" : muted ? "Turn sound on" : "Pause video"}
+      />
+      {!playing && status !== "loading" && (
+        <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} pointerEvents="none" style={styles.play}>
+          <Icon name="Play" size={30} color="rgba(255,255,255,0.95)" solid />
+        </Animated.View>
+      )}
+      {playing && (
+        <View pointerEvents="none" style={styles.sound}>
+          <Icon name={muted ? "VolumeX" : "Volume2"} size={15} color="#fff" />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { marginTop: 10, width: "100%", borderRadius: 14, overflow: "hidden", backgroundColor: "#000" },
+  play: {
+    position: "absolute",
+    alignSelf: "center",
+    top: "50%",
+    marginTop: -32,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.38)",
+  },
+  sound: {
+    position: "absolute",
+    right: 10,
+    bottom: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+});

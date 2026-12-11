@@ -39,6 +39,16 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
   const [paused, setPaused] = useState(false);
   const [burst, setBurst] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  // The video's own shape. Tall videos fill the screen; anything wider (square, landscape)
+  // shows whole on a soft blur of itself instead of being cropped and blown up.
+  const [ratio, setRatio] = useState<number | null>(null);
+  useEffect(() => {
+    const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
+      const size = availableVideoTracks?.[0]?.size;
+      if (size?.width && size?.height) setRatio(size.width / size.height);
+    });
+    return () => sub.remove();
+  }, [player]);
   const last = useRef(0);
   const { status } = useEvent(player, "statusChange", { status: player.status });
   const { currentTime } = useEvent(player, "timeUpdate", {
@@ -92,15 +102,27 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
   };
 
   const ready = status === "readyToPlay";
+  // Cover only when the video is close to the screen's own shape (about 9:16 to 3:4).
+  const fit: "cover" | "contain" = ratio === null || ratio <= 0.8 ? "cover" : "contain";
 
   return (
     <View style={{ height, backgroundColor: "#000" }}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={tap} accessibilityLabel={paused ? "Play" : "Pause"} accessibilityRole="button">
-        {reel.thumbnail && !ready && <Image source={{ uri: reel.thumbnail }} style={StyleSheet.absoluteFill} contentFit="cover" />}
-        {near && (
-          <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} surfaceType="textureView" />
-        )}
-      </Pressable>
+      {fit === "contain" && reel.thumbnail && (
+        <Image source={{ uri: reel.thumbnail }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} />
+      )}
+      {reel.thumbnail && !ready && <Image source={{ uri: reel.thumbnail }} style={StyleSheet.absoluteFill} contentFit={fit} />}
+      {near && (
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit={fit}
+          nativeControls={false}
+          surfaceType="textureView"
+          pointerEvents="none"
+        />
+      )}
+      {/* The tap layer sits over the video: Android's video view keeps touches to itself otherwise. */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={tap} accessibilityLabel={paused ? "Play" : "Pause"} accessibilityRole="button" />
 
       {paused && (
         <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} pointerEvents="none" style={styles.playGlyph}>

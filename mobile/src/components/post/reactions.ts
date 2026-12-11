@@ -9,3 +9,5 @@ export const REACTIONS = [
 ] as const;
 
 export const reactionImage = (type: string) => REACTIONS.find((r) => r.type === type)?.image ?? REACTIONS[0].image;
+
+export const reactionLabel = (type: string) => REACTIONS.find((r) => r.type === type)?.label ?? "Like";

@@ -1,8 +1,17 @@
 import { Image } from "expo-image";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { FadeIn, FadeOut, ZoomIn, useAnimatedStyle, withSpring } from "react-native-reanimated";
+import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spring } from "@/theme/tokens";
@@ -12,24 +21,34 @@ const FACE = 40;
 const GAP = 6;
 
 /**
- * Hold the heart: the six faces rise in a row above it. Slide across them (each grows under
- * the finger with a tick) and let go to pick one; let go off the row to cancel.
+ * The Like button's two gestures. A tap likes (or takes your reaction back). Hold it and the six
+ * faces rise in a row above it with a soft tick: slide across them (each lifts under the finger)
+ * and let go on one to pick it, or let go elsewhere and the row stays open to tap.
+ * Both run in the gesture system, so a tap is never lost to the hold.
  */
-export function useReactionPicker(onPick: (type: string) => void) {
+export function useReactionPicker(onPick: (type: string) => void, onTap: () => void) {
   const [open, setOpen] = useState(false);
   const [over, setOver] = useState<number | null>(null);
   const overRef = useRef<number | null>(null);
   const originX = useRef(0);
+  // Always call the newest callbacks (the post changes between taps).
+  const pickRef = useRef(onPick);
+  const tapRef = useRef(onTap);
+  pickRef.current = onPick;
+  tapRef.current = onTap;
+  const pressed = useSharedValue(1);
+  const openRef = useRef(false);
+  openRef.current = open;
 
   const at = (x: number) => {
     const i = Math.floor((x - originX.current) / (FACE + GAP));
     return i >= 0 && i < REACTIONS.length ? i : null;
   };
-  const gesture = usePanGesture({
+  const hold = usePanGesture({
     runOnJS: true,
     activateAfterLongPress: 320,
     onActivate: (e) => {
-      haptic.medium();
+      haptic.soft();
       originX.current = e.absoluteX - e.x + 10;
       setOpen(true);
     },
@@ -48,19 +67,35 @@ export function useReactionPicker(onPick: (type: string) => void) {
       // Let go on a face to pick it; let go anywhere else and the row stays open to tap.
       if (i !== null) {
         setOpen(false);
-        haptic.light();
-        onPick(REACTIONS[i].type);
+        pickRef.current(REACTIONS[i].type);
       }
     },
   });
-  return { open, over, gesture, close: () => setOpen(false), pick: onPick };
+  const tap = useTapGesture({
+    runOnJS: true,
+    onBegin: () => {
+      pressed.value = withTiming(0.9, { duration: 90 });
+    },
+    onFinalize: () => {
+      pressed.value = withSpring(1, spring.snappy);
+    },
+    onActivate: () => {
+      if (openRef.current) return setOpen(false);
+      tapRef.current();
+    },
+  });
+  const gesture = useExclusiveGestures(hold, tap);
+  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: pressed.value }] }));
+  return { open, over, gesture, pressStyle, close: () => setOpen(false) };
 }
 
 export function ReactionRow({ over, onPick, onClose }: { over: number | null; onPick: (t: string) => void; onClose: () => void }) {
   const { colors } = useTheme();
   return (
     <Animated.View
-      entering={ZoomIn.springify().stiffness(400).damping(22)}
+      entering={FadeInDown.duration(200)
+        .easing(Easing.out(Easing.cubic))
+        .withInitialValues({ opacity: 0, transform: [{ translateY: 8 }] })}
       exiting={FadeOut.duration(120)}
       style={[styles.row, { backgroundColor: colors.popover, borderColor: colors.border, shadowColor: colors.shadow }]}
     >
@@ -71,7 +106,6 @@ export function ReactionRow({ over, onPick, onClose }: { over: number | null; on
           big={over === i}
           label={r.label}
           onPress={() => {
-            haptic.light();
             onPick(r.type);
             onClose();
           }}
@@ -84,11 +118,11 @@ export function ReactionRow({ over, onPick, onClose }: { over: number | null; on
 
 function Face({ image, big, label, onPress, delay }: { image: number; big: boolean; label: string; onPress: () => void; delay: number }) {
   const st = useAnimatedStyle(
-    () => ({ transform: [{ scale: withSpring(big ? 1.35 : 1, spring.bouncy) }, { translateY: withSpring(big ? -8 : 0, spring.bouncy) }] }),
+    () => ({ transform: [{ scale: withSpring(big ? 1.28 : 1, spring.snappy) }, { translateY: withSpring(big ? -6 : 0, spring.snappy) }] }),
     [big]
   );
   return (
-    <Animated.View entering={FadeIn.delay(delay * 25)} style={st}>
+    <Animated.View entering={FadeIn.delay(delay * 20).duration(160)} style={st}>
       <View accessible accessibilityRole="button" accessibilityLabel={label} onTouchEnd={onPress}>
         <Image source={image} style={{ width: FACE, height: FACE }} />
       </View>

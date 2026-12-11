@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { Image } from "expo-image";
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { Share, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
 import { compactCount, shortTime } from "@shared/time";
@@ -21,16 +21,22 @@ import { PhotoGrid } from "./PhotoGrid";
 import { PollView } from "./PollView";
 import { PostText } from "./PostText";
 import { GestureDetector, ReactionRow, useReactionPicker } from "./ReactionBar";
-import { reactionImage } from "./reactions";
+import { FeedVideo } from "./FeedVideo";
+import { reactionImage, reactionLabel } from "./reactions";
 
-type Props = { post: Post; userId: string; onComments: (post: Post) => void };
+type Props = {
+  post: Post;
+  userId: string;
+  onComments: (post: Post) => void;
+  /** The post's own page: its video plays at once. */ videoAlwaysActive?: boolean;
+};
 
 /**
  * A post: name, place and time; the words (a larger serif when they stand alone, a quote card
  * on a colour); photos; a poll. Under it the reaction and comment counts, then Like, Comment,
  * Share and Save. Like is a tap with a heart pop; hold it for the reaction faces.
  */
-export const PostCard = memo(function PostCard({ post, userId, onComments }: Props) {
+export const PostCard = memo(function PostCard({ post, userId, onComments, videoAlwaysActive = false }: Props) {
   const { colors } = useTheme();
   const toast = useToast();
   const update = useUpdatePost();
@@ -46,28 +52,38 @@ export const PostCard = memo(function PostCard({ post, userId, onComments }: Pro
     .slice(0, 3)
     .map(([t]) => t);
 
+  // The newest post, so quick taps in a row each see the last one's result.
+  const latest = useRef(post);
+  latest.current = post;
+  const busy = useRef(false);
+
   const react = async (type: string) => {
-    const before = post.myReaction;
+    if (busy.current) return;
+    busy.current = true;
+    const snapshot = latest.current;
+    const before = snapshot.myReaction;
     const adding = before !== type;
     update(post.id, (p) => toggleReaction(p, type));
     if (adding) {
-      pop.value = withSequence(withTiming(0.6, { duration: 70 }), withSpring(1, spring.bouncy));
-      setTimeout(haptic.soft, 160);
+      pop.value = withSequence(withTiming(0.7, { duration: 70 }), withSpring(1, spring.snappy));
+      haptic.light();
       playSound("like");
-    }
+    } else haptic.tick();
     try {
       await saveReaction(post.id, userId, before, type);
     } catch (e) {
-      update(post.id, (p) => ({ ...p, reactions: post.reactions, myReaction: before }));
+      update(post.id, (p) => ({ ...p, reactions: snapshot.reactions, myReaction: before }));
       toast.show(friendlyError(e), "error");
+    } finally {
+      busy.current = false;
     }
   };
-  const picker = useReactionPicker(react);
+  const picker = useReactionPicker(react, () => react(latest.current.myReaction ?? "like"));
 
   const likeWithHeart = () => {
     setBurst((b) => b + 1);
-    haptic.light();
-    if (!post.myReaction) react("like");
+    if (!latest.current.myReaction) react("like");
+    else haptic.light();
   };
 
   const save = async () => {
@@ -122,15 +138,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments }: Pro
           {burst > 0 && <HeartBurst key={burst} />}
         </View>
       )}
-      {post.video_url && (
-        <PressableScale
-          scaleTo={0.99}
-          onPress={() => toast.show("Videos play in the feed from stage 4")}
-          style={[styles.video, { backgroundColor: "#000" }]}
-        >
-          <Icon name="Play" size={34} color="#fff" solid />
-        </PressableScale>
-      )}
+      {post.video_url && <FeedVideo postId={post.id} uri={post.video_url} alwaysActive={videoAlwaysActive} />}
       {post.poll && <PollView poll={post.poll} userId={userId} />}
 
       {(total > 0 || post.comments > 0) && (
@@ -163,17 +171,13 @@ export const PostCard = memo(function PostCard({ post, userId, onComments }: Pro
         {picker.open && <ReactionRow over={picker.over} onPick={react} onClose={picker.close} />}
         <GestureDetector gesture={picker.gesture}>
           <View style={styles.action}>
-            <PressableScale
+            <Animated.View
+              accessible
               accessibilityRole="button"
               accessibilityLabel={liked ? "Remove your reaction" : "Like"}
               accessibilityHint="Hold for more reactions"
-              scaleTo={0.9}
-              style={styles.actionInner}
-              onPress={() => {
-                if (picker.open) return picker.close();
-                haptic.light();
-                react(post.myReaction ?? "like");
-              }}
+              onAccessibilityTap={() => react(latest.current.myReaction ?? "like")}
+              style={[styles.actionInner, picker.pressStyle]}
             >
               <Animated.View style={heart}>
                 {post.myReaction && post.myReaction !== "like" ? (
@@ -183,9 +187,9 @@ export const PostCard = memo(function PostCard({ post, userId, onComments }: Pro
                 )}
               </Animated.View>
               <Text variant="chip" color={liked ? colors.primary : colors.foreground}>
-                Like
+                {post.myReaction && post.myReaction !== "like" ? reactionLabel(post.myReaction) : "Like"}
               </Text>
-            </PressableScale>
+            </Animated.View>
           </View>
         </GestureDetector>
         <Action icon="MessageCircle" label="Comment" onPress={() => onComments(post)} />
@@ -234,7 +238,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 10 },
   who: { flex: 1, minWidth: 0 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  video: { marginTop: 10, height: 220, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   counts: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 },
   faces: { flexDirection: "row", alignItems: "center" },
   face: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5 },

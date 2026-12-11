@@ -260,11 +260,12 @@ export async function saveReaction(postId: string, userId: string, before: strin
   if (before === type) {
     const { error } = await supabase.from("reactions").delete().eq("post_id", postId).eq("user_id", userId);
     if (error) throw error;
-  } else if (before) {
-    const { error } = await supabase.from("reactions").update({ reaction_type: type }).eq("post_id", postId).eq("user_id", userId);
-    if (error) throw error;
   } else {
-    const { error } = await supabase.from("reactions").insert({ post_id: postId, user_id: userId, reaction_type: type });
+    // Adding or changing is one "insert or update", so it can't trip over a reaction already
+    // saved (from the web, or before this list loaded it). The web does the same.
+    const { error } = await supabase
+      .from("reactions")
+      .upsert({ post_id: postId, user_id: userId, reaction_type: type }, { onConflict: "post_id,user_id" });
     if (error) throw error;
   }
 }
