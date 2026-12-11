@@ -72,6 +72,7 @@ function Shell() {
               options={{ presentation: "modal", animation: "slide_from_bottom", gestureDirection: "vertical" }}
             />
             <Stack.Screen name="post/[id]" />
+            <Stack.Screen name="chat/[id]" />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="(auth)" options={{ animation: "fade" }} />

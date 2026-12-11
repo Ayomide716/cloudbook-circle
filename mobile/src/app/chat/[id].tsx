@@ -1,0 +1,359 @@
+import * as Clipboard from "expo-clipboard";
+import { router, useLocalSearchParams } from "expo-router";
+import { useMemo, useRef, useState, type ComponentRef } from "react";
+import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from "react-native";
+import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { lastSeen } from "@shared/time";
+import { Avatar } from "@/components/Avatar";
+import { BackButton } from "@/components/BackButton";
+import { Bubble } from "@/components/chat/Bubble";
+import { IconButton } from "@/components/IconButton";
+import { PressableScale } from "@/components/PressableScale";
+import { Sheet } from "@/components/Sheet";
+import { Skeleton } from "@/components/Skeleton";
+import { Text } from "@/components/Text";
+import { useToast } from "@/components/Toast";
+import { usePerson, useThread, useTyping, type Message } from "@/lib/chats";
+import { haptic } from "@/lib/haptics";
+import { preparePhoto, uploadMedia } from "@/lib/media";
+import { pickPhotos } from "@/lib/pick";
+import { useUserId } from "@/lib/session";
+import { useSystemBars } from "@/lib/system-bars";
+import { Icon } from "@/icons/Icon";
+import { useTheme } from "@/theme/ThemeProvider";
+import { fonts, radius, space } from "@/theme/tokens";
+
+type Row = { kind: "msg"; m: Message; first: boolean; last: boolean } | { kind: "day"; label: string; key: string };
+
+const dayLabel = (d: Date) => {
+  const today = new Date();
+  const yest = new Date();
+  yest.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === yest.toDateString()) return "Yesterday";
+  return d.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(d.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}),
+  });
+};
+
+/** A conversation: bubbles grouped by sender, dates as small pills, a composer that grows. */
+export default function Chat() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useUserId()!;
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
+  useSystemBars();
+  const who = usePerson(id).data;
+  const thread = useThread(me, id);
+  const typing = useTyping(me, id);
+  const [text, setText] = useState("");
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [held, setHeld] = useState<Message | null>(null);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+
+  const byId = useMemo(() => new Map(thread.messages.map((m) => [m.id, m])), [thread.messages]);
+  // Newest first, for a list that starts at the bottom.
+  const rows = useMemo(() => {
+    const out: Row[] = [];
+    const ms = thread.messages;
+    for (let i = 0; i < ms.length; i++) {
+      const m = ms[i];
+      const prev = ms[i - 1];
+      const next = ms[i + 1];
+      const d = new Date(m.created_at ?? Date.now());
+      if (!prev || new Date(prev.created_at ?? 0).toDateString() !== d.toDateString())
+        out.push({ kind: "day", label: dayLabel(d), key: `day-${d.toDateString()}` });
+      const near = (a?: Message) =>
+        !!a &&
+        a.sender_id === m.sender_id &&
+        Math.abs(new Date(a.created_at ?? 0).getTime() - d.getTime()) < 5 * 60_000 &&
+        new Date(a.created_at ?? 0).toDateString() === d.toDateString();
+      out.push({ kind: "msg", m, first: !near(prev), last: !near(next) });
+    }
+    return out.reverse();
+  }, [thread.messages]);
+
+  const send = async () => {
+    const body = text.trim();
+    if (!body) return;
+    haptic.light();
+    setText("");
+    const reply = replyTo?.id ?? null;
+    setReplyTo(null);
+    typing.stop();
+    try {
+      await thread.send({ content: body, reply_to: reply });
+    } catch (e) {
+      toast.show((e as Error).message, "error");
+    }
+  };
+
+  const sendPhotos = async () => {
+    const picked = await pickPhotos(10);
+    if (!picked) return;
+    for (const p of picked) {
+      thread
+        .send({ content: "", image_url: p.uri }, async () => {
+          const prepared = await preparePhoto(p.uri, p.width, p.height, 1600);
+          return uploadMedia("chat-images", prepared.uri, "image/webp");
+        })
+        .catch((e) => toast.show((e as Error).message, "error"));
+    }
+  };
+
+  const status = who?.status;
+  const sub = typing.theyType ? "typing…" : status?.is_online ? "Online" : status?.last_seen ? lastSeen(status.last_seen) : "";
+
+  return (
+    <KeyboardAvoidingView style={[styles.flex, { backgroundColor: colors.background }]} behavior="padding">
+      <View style={[styles.head, { paddingTop: insets.top + 6, borderColor: colors.border }]}>
+        <BackButton />
+        <PressableScale scaleTo={0.98} style={styles.who} onPress={() => toast.show("Contact info comes in a later stage")}>
+          <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={38} online={!!status?.is_online} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="name" numberOfLines={1}>
+              {who?.person?.full_name ?? " "}
+            </Text>
+            {!!sub && (
+              <Animated.View key={sub} entering={FadeIn.duration(160)}>
+                <Text variant="second" tone={typing.theyType ? "primary" : "muted"} numberOfLines={1} style={{ fontSize: 12 }}>
+                  {sub}
+                </Text>
+              </Animated.View>
+            )}
+          </View>
+        </PressableScale>
+        <IconButton
+          icon="Phone"
+          label="Voice call"
+          variant="plain"
+          onPress={() => toast.show("Calls come in the next part of this stage")}
+        />
+        <IconButton
+          icon="Video"
+          label="Video call"
+          variant="plain"
+          onPress={() => toast.show("Calls come in the next part of this stage")}
+        />
+      </View>
+
+      {thread.loading ? (
+        <View style={{ flex: 1, justifyContent: "flex-end", padding: 16, gap: 10 }}>
+          <Skeleton w="55%" h={38} r={18} />
+          <Skeleton w="40%" h={38} r={18} style={{ alignSelf: "flex-end" }} />
+          <Skeleton w="62%" h={38} r={18} />
+        </View>
+      ) : (
+        <FlatList
+          inverted
+          data={rows}
+          keyExtractor={(r) => (r.kind === "day" ? r.key : r.m.id)}
+          onEndReached={thread.loadOlder}
+          onEndReachedThreshold={0.4}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          contentContainerStyle={{ paddingVertical: 10 }}
+          ListFooterComponent={
+            !thread.more && thread.messages.length === 0 ? (
+              <View style={styles.hello}>
+                <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={72} />
+                <Text variant="sectionTitle" style={{ marginTop: 10 }}>
+                  {who?.person?.full_name}
+                </Text>
+                <Text variant="second" tone="muted">
+                  Say hello. Your messages show up here.
+                </Text>
+              </View>
+            ) : undefined
+          }
+          renderItem={({ item }) =>
+            item.kind === "day" ? (
+              <View style={styles.dayWrap}>
+                <View style={[styles.day, { backgroundColor: colors.secondary }]}>
+                  <Text variant="second" tone="muted" style={{ fontSize: 12, fontFamily: fonts.sansMedium }}>
+                    {item.label}
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              <Bubble
+                m={item.m}
+                mine={item.m.sender_id === me}
+                first={item.first}
+                last={item.last}
+                quoted={item.m.reply_to ? (byId.get(item.m.reply_to) ?? null) : null}
+                onLongPress={setHeld}
+                onReply={(m) => {
+                  setReplyTo(m);
+                  input.current?.focus();
+                }}
+                onRetry={(m) => {
+                  thread.setMessages((prev) => prev.filter((x) => x.id !== m.id));
+                  thread.send({ content: m.content, reply_to: m.reply_to }).catch((e) => toast.show((e as Error).message, "error"));
+                }}
+              />
+            )
+          }
+        />
+      )}
+
+      {replyTo && (
+        <Animated.View
+          entering={FadeInDown.duration(200)}
+          exiting={FadeOut.duration(120)}
+          style={[styles.replyBar, { borderColor: colors.border, backgroundColor: colors.background }]}
+        >
+          <View style={[styles.replyLine, { backgroundColor: colors.primary }]} />
+          <View style={{ flex: 1 }}>
+            <Text variant="chip" tone="primary">
+              Replying to {replyTo.sender_id === me ? "yourself" : who?.person?.full_name}
+            </Text>
+            <Text variant="second" tone="muted" numberOfLines={1}>
+              {replyTo.content || "Photo"}
+            </Text>
+          </View>
+          <IconButton icon="X" label="Cancel reply" variant="plain" size={30} onPress={() => setReplyTo(null)} />
+        </Animated.View>
+      )}
+
+      <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 8), borderColor: colors.border }]}>
+        <IconButton icon="ImagePlus" label="Send photos" variant="plain" onPress={sendPhotos} />
+        <TextInput
+          ref={input}
+          value={text}
+          onChangeText={(t) => {
+            setText(t);
+            typing.onType();
+          }}
+          placeholder="Message"
+          placeholderTextColor={colors.mutedForeground}
+          selectionColor={colors.primary}
+          multiline
+          style={[styles.input, { backgroundColor: colors.secondary, color: colors.foreground }]}
+        />
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel={text.trim() ? "Send" : "Voice message"}
+          scaleTo={0.88}
+          onPress={text.trim() ? send : () => toast.show("Voice notes come in the next part of this stage")}
+          style={[styles.send, { backgroundColor: colors.foreground }]}
+        >
+          <Icon name={text.trim() ? "Send" : "Mic"} size={19} color={colors.background} />
+        </PressableScale>
+      </View>
+
+      <Sheet open={!!held} onClose={() => setHeld(null)} height={0.36}>
+        {held && (
+          <View style={{ paddingHorizontal: space.page, gap: 4 }}>
+            <Action
+              icon="Forward"
+              label="Reply"
+              onPress={() => {
+                setReplyTo(held);
+                setHeld(null);
+                input.current?.focus();
+              }}
+            />
+            {!!held.content && (
+              <Action
+                icon="Copy"
+                label="Copy"
+                onPress={() => {
+                  Clipboard.setStringAsync(held.content);
+                  setHeld(null);
+                  toast.show("Copied");
+                }}
+              />
+            )}
+            {held.sender_id === me && !held.deleted_at && !held._local && (
+              <Action
+                icon="Trash2"
+                label="Delete for everyone"
+                danger
+                onPress={() => {
+                  haptic.warning();
+                  thread.remove(held.id);
+                  setHeld(null);
+                }}
+              />
+            )}
+          </View>
+        )}
+      </Sheet>
+    </KeyboardAvoidingView>
+  );
+}
+
+function Action({
+  icon,
+  label,
+  onPress,
+  danger,
+}: {
+  icon: "Forward" | "Copy" | "Trash2";
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+}) {
+  const { colors } = useTheme();
+  const c = danger ? colors.destructive : colors.foreground;
+  return (
+    <PressableScale scaleTo={0.98} onPress={onPress} style={styles.action} accessibilityRole="button">
+      <Icon name={icon} size={21} color={c} />
+      <Text variant="body" color={c}>
+        {label}
+      </Text>
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  who: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, marginLeft: 4, minWidth: 0 },
+  dayWrap: { alignItems: "center", marginVertical: 10 },
+  day: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
+  hello: { alignItems: "center", paddingVertical: 40, gap: 2 },
+  replyBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: space.page,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  replyLine: { width: 3, alignSelf: "stretch", borderRadius: 2 },
+  composer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  input: {
+    flex: 1,
+    minHeight: 42,
+    maxHeight: 140,
+    borderRadius: radius.round,
+    paddingHorizontal: 16,
+    paddingTop: 11,
+    paddingBottom: 11,
+    fontFamily: fonts.sans,
+    fontSize: 16,
+  },
+  send: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", marginBottom: 0 },
+  action: { flexDirection: "row", alignItems: "center", gap: 14, height: 52, paddingHorizontal: 6 },
+});
