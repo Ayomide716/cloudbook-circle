@@ -87,6 +87,7 @@ function Shell() {
             <Stack.Screen name="search" options={{ animation: "fade" }} />
             <Stack.Screen name="settings/index" />
             <Stack.Screen name="settings/profile" />
+            <Stack.Screen name="reel-new" options={{ animation: "slide_from_bottom", contentStyle: { backgroundColor: "#000" } }} />
             <Stack.Screen
               name="story/[userId]"
               options={{ animation: "fade", presentation: "transparentModal", contentStyle: { backgroundColor: "transparent" } }}

@@ -4,6 +4,8 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { storyReplyImage } from "@shared/story-reply";
+import { preparePhoto, uploadMedia } from "./media";
+import { pickPhotos } from "./pick";
 import { supabase } from "./supabase";
 
 export type Story = {
@@ -127,4 +129,14 @@ export async function replyToStory(me: string, story: Story, text: string) {
     image_url: storyReplyImage(story.url, story.type),
   });
   if (error) throw error;
+}
+
+/** Picks one photo, uploads it and posts it as your story. False if you picked nothing. */
+export async function pickAndPostPhotoStory(me: string): Promise<boolean> {
+  const picked = await pickPhotos(1);
+  if (!picked?.[0]) return false;
+  const p = await preparePhoto(picked[0].uri, picked[0].width, picked[0].height, 1600);
+  const url = await uploadMedia("post-images", p.uri, "image/webp");
+  await addStory(me, url, "image");
+  return true;
 }

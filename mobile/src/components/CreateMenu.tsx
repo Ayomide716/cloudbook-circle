@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -10,7 +12,11 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
+import { useUserId } from "@/lib/session";
+import { playSound } from "@/lib/sounds";
+import { pickAndPostPhotoStory, storiesKey } from "@/lib/stories";
 import { Icon, type SolarName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, radius } from "@/theme/tokens";
@@ -37,6 +43,20 @@ export function CreateMenu({ open, onClose, bottom }: { open: boolean; onClose: 
   const { colors } = useTheme();
   const toast = useToast();
   const reduce = useReducedMotion();
+  const me = useUserId();
+  const qc = useQueryClient();
+  const addStory = async () => {
+    if (!me) return;
+    try {
+      if (!(await pickAndPostPhotoStory(me))) return;
+      haptic.success();
+      playSound("posted");
+      toast.show("Your story is up for 24 hours");
+      qc.invalidateQueries({ queryKey: storiesKey(me) });
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    }
+  };
   const p = useSharedValue(0);
   // Hidden from touch and from screen readers once it has finished closing.
   const [shown, setShown] = useState(false);
@@ -89,7 +109,9 @@ export function CreateMenu({ open, onClose, bottom }: { open: boolean; onClose: 
             onPress={() => {
               haptic.tick();
               onClose();
-              toast.show(`${it.label} composer comes in a later stage`);
+              if (it.label === "Post") router.push("/compose");
+              else if (it.label === "Reel") router.push("/reel-new");
+              else addStory();
             }}
           >
             <Icon name={it.icon} size={20} color={colors.foreground} />

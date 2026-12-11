@@ -8,6 +8,7 @@ import { lastSeen } from "@shared/time";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { Bubble } from "@/components/chat/Bubble";
+import { VoiceButton, voiceLabel } from "@/components/chat/VoiceButton";
 import { IconButton } from "@/components/IconButton";
 import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
@@ -98,6 +99,16 @@ export default function Chat() {
     } catch (e) {
       toast.show((e as Error).message, "error");
     }
+  };
+
+  const sendVoice = (uri: string, seconds: number) => {
+    const reply = replyTo?.id ?? null;
+    setReplyTo(null);
+    thread
+      .send({ content: voiceLabel(seconds), image_url: uri, reply_to: reply }, () =>
+        uploadMedia("voice-messages", uri, "audio/mp4", undefined, "m4a")
+      )
+      .catch((e) => toast.show((e as Error).message, "error"));
   };
 
   const sendPhotos = async () => {
@@ -233,15 +244,19 @@ export default function Chat() {
           multiline
           style={[styles.input, { backgroundColor: colors.secondary, color: colors.foreground }]}
         />
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={text.trim() ? "Send" : "Voice message"}
-          scaleTo={0.88}
-          onPress={text.trim() ? send : () => toast.show("Voice notes come in the next part of this stage")}
-          style={[styles.send, { backgroundColor: colors.foreground }]}
-        >
-          <Icon name={text.trim() ? "Send" : "Mic"} size={19} color={colors.background} />
-        </PressableScale>
+        {text.trim() ? (
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="Send"
+            scaleTo={0.88}
+            onPress={send}
+            style={[styles.send, { backgroundColor: colors.foreground }]}
+          >
+            <Icon name="Send" size={19} color={colors.background} />
+          </PressableScale>
+        ) : (
+          <VoiceButton onSend={sendVoice} onHint={() => toast.show("Hold the mic to record, let go to send")} />
+        )}
       </View>
 
       <Sheet open={!!held} onClose={() => setHeld(null)} height={0.36}>

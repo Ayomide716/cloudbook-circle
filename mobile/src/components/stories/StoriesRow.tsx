@@ -9,11 +9,9 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
-import { preparePhoto, uploadMedia } from "@/lib/media";
-import { pickPhotos } from "@/lib/pick";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
-import { addStory, storiesKey, useStories, type StoryGroup } from "@/lib/stories";
+import { pickAndPostPhotoStory, storiesKey, useStories, type StoryGroup } from "@/lib/stories";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { space, stagger } from "@/theme/tokens";
@@ -42,13 +40,9 @@ export function StoriesRow() {
 
   const add = async () => {
     if (!me || adding) return;
-    const picked = await pickPhotos(1);
-    if (!picked?.[0]) return;
     setAdding(true);
     try {
-      const p = await preparePhoto(picked[0].uri, picked[0].width, picked[0].height, 1600);
-      const url = await uploadMedia("post-images", p.uri, "image/webp");
-      await addStory(me, url, "image");
+      if (!(await pickAndPostPhotoStory(me))) return;
       haptic.success();
       playSound("posted");
       toast.show("Your story is up for 24 hours");

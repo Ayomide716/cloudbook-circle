@@ -12,6 +12,7 @@ import { spring } from "@/theme/tokens";
 import { PressableScale } from "../PressableScale";
 import { Text } from "../Text";
 import { Ticks } from "./Ticks";
+import { VoicePlayer } from "./VoicePlayer";
 
 type Props = {
   m: Message;
@@ -63,7 +64,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
 
   const bg = mine ? colors.chatSent : colors.chatSurface;
   const fg = mine ? "hsl(39, 28%, 94%)" : colors.foreground;
-  const isVoice = !!m.image_url && /\.(webm|m4a|ogg|mp3|aac)(\?|$)/i.test(m.image_url);
+  const isVoice = !!m.image_url && (m.content.startsWith("🎤") || /\.(webm|m4a|ogg|mp3|aac|mp4a)(\?|#|$)/i.test(m.image_url));
   const photo = m.image_url && !isVoice && !m.deleted_at ? m.image_url : null;
   const r = 20;
   const shape = mine
@@ -126,12 +127,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 {mine ? "You deleted this message" : "This message was deleted"}
               </Text>
             ) : isVoice ? (
-              <View style={styles.voice}>
-                <Icon name="Mic" size={18} color={fg} />
-                <Text variant="body" color={fg}>
-                  Voice message
-                </Text>
-              </View>
+              <VoicePlayer uri={m.image_url!} content={m.content} fg={fg} />
             ) : m.content.trim() ? (
               <Text
                 variant="body"

@@ -37,14 +37,17 @@ export async function uploadMedia(
   folder: MediaFolder,
   uri: string,
   contentType: string,
-  onProgress?: (p: number) => void
+  onProgress?: (p: number) => void,
+  extension?: string
 ): Promise<string> {
   const blob = await (await fetch(uri)).blob();
   const ext =
+    extension ||
     contentType
       .split("/")[1]
       ?.replace(/[^a-z0-9]/g, "")
-      .slice(0, 5) || "bin";
+      .slice(0, 5) ||
+    "bin";
   const { data, error } = await supabase.functions.invoke<Ticket>("media-upload", {
     body: { folder, contentType, size: blob.size, ext },
   });
