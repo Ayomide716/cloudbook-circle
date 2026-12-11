@@ -217,7 +217,7 @@ const Explore = () => {
   if (!currentUser) return (
     <div className="min-h-screen bg-background">
       <Navigation />
-      <div className="page-flush max-w-3xl mx-auto w-full px-0 sm:px-4 pb-6 sm:py-6">
+      <div className="page-stagger page-flush max-w-3xl mx-auto w-full px-0 sm:px-4 pb-6 sm:py-6">
         <PageHeader back title="Explore" className="sm:mb-4">
           <PageSearch value={searchQuery} onChange={updateSearch} placeholder="Search topics, people, content" label="Search posts and people" />
         </PageHeader>
@@ -229,7 +229,7 @@ const Explore = () => {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <Navigation currentUserId={currentUser.id} />
-      <div className="page-flush flex-1 max-w-3xl mx-auto w-full px-0 sm:px-4 pb-6 sm:py-6">
+      <div className="page-stagger page-flush flex-1 max-w-3xl mx-auto w-full px-0 sm:px-4 pb-6 sm:py-6">
         <PageHeader back title="Explore" className="sm:mb-4">
           <PageSearch value={searchQuery} onChange={updateSearch} placeholder="Search topics, people, content" label="Search posts and people" />
         </PageHeader>

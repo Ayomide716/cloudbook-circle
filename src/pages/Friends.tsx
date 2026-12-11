@@ -536,7 +536,7 @@ const Friends = () => {
       <Navigation currentUserId={currentUserId || undefined} />
       
       <PullToRefresh onRefresh={async () => { await loadData(); }}>
-      <div className="page-flush max-w-[1000px] mx-auto px-0 sm:px-4 pb-6 sm:py-6">
+      <div className="page-stagger page-flush max-w-[1000px] mx-auto px-0 sm:px-4 pb-6 sm:py-6">
         <PageHeader back title="Friends" className="sm:mb-4">
           <PageSearch value={searchQuery} onChange={setSearchQuery} placeholder="Search people" />
         </PageHeader>
