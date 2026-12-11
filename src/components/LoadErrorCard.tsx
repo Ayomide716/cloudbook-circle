@@ -15,7 +15,7 @@ const LoadErrorCard = ({ what, onRetry, className }: { what: string; onRetry: ()
         <RefreshCw className="h-5 w-5 text-muted-foreground" />
       </span>
       <div>
-        <p className="text-[15px] font-semibold">Couldn't load {what}</p>
+        <p className="font-display text-[19px] leading-tight">Couldn't load {what}</p>
         <p className="mt-0.5 text-sm text-muted-foreground">Check your connection, then try again.</p>
       </div>
       <Button

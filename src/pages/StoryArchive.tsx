@@ -97,7 +97,7 @@ const StoryArchive = () => {
             {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="aspect-[9/16] rounded-none" />)}
           </div>
         ) : stories.length === 0 ? (
-          <EmptyState emoji="camera" title="No stories yet" text="Stories you share stay here after they disappear from the stories row." />
+          <EmptyState emoji="camera" title="No stories yet" text="Stories you share stay here after they disappear from the stories row." action={<Button variant="secondary" className="rounded-full px-5" onClick={() => navigate("/")}>Share a story</Button>} />
         ) : (
           <div className="grid grid-cols-3 gap-0.5 overflow-hidden sm:gap-1 sm:rounded-xl">
             {stories.map((s) => {
