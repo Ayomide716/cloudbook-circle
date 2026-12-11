@@ -18,6 +18,8 @@ interface ReelComposerProps {
   onClose: () => void;
   /** Post was tapped: the video job's reference (it finishes uploading in the background) and the caption. */
   onPost: (videoRef: string, caption: string | null) => Promise<void> | void;
+  /** Someone who has posted a reel before goes straight to their videos, without the intro screen. */
+  skipIntro?: boolean;
 }
 
 /** Waits for a video element to finish seeking to `t`. */
@@ -87,7 +89,7 @@ function useFilmstrip(src: string | null, duration: number) {
  * bar and a cover picker under it, then a last screen for the caption. The upload starts when
  * you reach the caption, so Post is quick.
  */
-const ReelComposer = ({ userId, onClose, onPost }: ReelComposerProps) => {
+const ReelComposer = ({ userId, onClose, onPost, skipIntro = false }: ReelComposerProps) => {
   const { toast } = useToast();
   const [step, setStep] = useState<Step>("pick");
   const [tool, setTool] = useState<Tool>("trim");
@@ -106,6 +108,22 @@ const ReelComposer = ({ userId, onClose, onPost }: ReelComposerProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const frames = useFilmstrip(src, duration);
   const posted = useRef(false);
+
+  // Posted before: open the phone's video picker at once (the tap on + still counts as the
+  // tap that may open it). Backing out of the picker closes the composer.
+  const [showIntroFallback, setShowIntroFallback] = useState(!skipIntro);
+  useEffect(() => {
+    if (!skipIntro) return;
+    const input = inputRef.current;
+    if (!input) return;
+    const onCancel = () => onClose();
+    input.addEventListener("cancel", onCancel);
+    input.click();
+    // If the phone didn't open its picker, offer the button after a moment so nothing is stuck.
+    const t = window.setTimeout(() => setShowIntroFallback(true), 1200);
+    return () => { input.removeEventListener("cancel", onCancel); window.clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
+  }, []);
 
   // Clean up: the preview address, and an upload nobody posted.
   useEffect(() => () => { if (src) URL.revokeObjectURL(src); }, [src]);
@@ -269,8 +287,8 @@ const ReelComposer = ({ userId, onClose, onPost }: ReelComposerProps) => {
         ) : <span className="w-11" />}
       </div>
 
-      {step === "pick" && (
-        <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
+      {step === "pick" && showIntroFallback && (
+        <div className="flex flex-1 flex-col items-center justify-center px-8 text-center motion-safe:animate-in motion-safe:fade-in-0 duration-300">
           <div className="flex h-20 w-20 items-center justify-center rounded-[28px] bg-white/[0.08]"><Film className="h-9 w-9" /></div>
           <h2 className="mt-6 font-display text-[28px] leading-tight">Make a reel</h2>
           <p className="mt-2 max-w-[18rem] text-[15px] leading-relaxed text-white/60">Pick a video from your phone. Reels are up to {REEL_MAX_SECONDS} seconds, and you can trim longer ones next.</p>

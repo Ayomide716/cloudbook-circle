@@ -32,6 +32,8 @@ import StoryReplyBar from "@/components/stories/StoryReplyBar";
 import DarkStatusBar from "@/components/DarkStatusBar";
 import { MY_STORY_EVENT, setMyStory } from "@/lib/my-story";
 import StoryEditor from "@/components/stories/StoryEditor";
+import AudiencePill from "@/components/stories/AudiencePill";
+import { readStoryAudience, writeStoryAudience, type StoryAudience } from "@/lib/story-audience";
 import TextStoryComposer from "@/components/stories/TextStoryComposer";
 import { TEXT_STORY_COLORS } from "@/lib/text-story";
 import { uploadPhoto } from "@/lib/upload-photo";
@@ -108,7 +110,9 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [storyCaption, setStoryCaption] = useState("");
   // Who sees the story: everyone, or just your close friends (and the list to pick them).
-  const [storyAudience, setStoryAudience] = useState<"everyone" | "close_friends">("everyone");
+  // Asked once: the last pick is remembered on this phone and shown as a small pill.
+  const [storyAudience, setStoryAudienceState] = useState<StoryAudience>(() => readStoryAudience(currentUserId));
+  const setStoryAudience = (next: StoryAudience) => { setStoryAudienceState(next); writeStoryAudience(currentUserId, next); };
   const [editingCloseFriends, setEditingCloseFriends] = useState(false);
   // "Add to story" on your profile opens this dialog (via /?story=1).
   const [searchParams, setSearchParams] = useSearchParams();
@@ -263,7 +267,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
   const openEditor = (file: File | null) => { setIsCreating(false); setEditorPhoto(file); };
   // Text stories are made and shared in one full-screen step, as on WhatsApp.
   const [writingText, setWritingText] = useState(false);
-  const postTextStory = async (file: File, audience: "everyone" | "close_friends") => {
+  const postTextStory = async (file: File, audience: StoryAudience) => {
     try {
       const url = await uploadPhoto("post-images", currentUserId, file);
       const { error } = await supabase.from("stories").insert({
@@ -311,7 +315,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
       });
       if (error) throw error;
     };
-    const done = () => { setIsCreating(false); setStoryImage(""); setStoryVideo(""); setStoryCaption(""); setStoryAudience("everyone"); setStoryOverlay(null); };
+    const done = () => { setIsCreating(false); setStoryImage(""); setStoryVideo(""); setStoryCaption(""); setStoryOverlay(null); };
     // A video still being prepared or uploaded: posted from the background when it's ready.
     if (isVideoJobRef(storyVideo)) {
       postWhenReady(storyVideo, "story", (url) => save(url, "video"));
@@ -640,30 +644,9 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
             )}
             <Input className="h-11 rounded-xl" placeholder="Add a caption" value={storyCaption} onChange={(e) => setStoryCaption(e.target.value)} />
             {features.closeFriends && (
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Who can see it</p>
-                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Who can see your story">
-                  {([["everyone", "Friends", "Everyone who sees your stories"], ["close_friends", "Close friends", "Only people on your list"]] as const).map(([value, title, text]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={storyAudience === value}
-                      onClick={() => setStoryAudience(value)}
-                      className={cn(
-                        "press rounded-2xl border p-3 text-left transition-colors",
-                        storyAudience === value ? (value === "close_friends" ? "border-green-500 bg-green-500/10" : "border-foreground bg-secondary") : "border-border hover:bg-secondary/60"
-                      )}
-                    >
-                      <span className="flex items-center gap-1.5 text-sm font-semibold">
-                        {value === "close_friends" && <span className="h-2.5 w-2.5 rounded-full bg-green-500" aria-hidden="true" />}
-                        {title}
-                      </span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">{text}</span>
-                    </button>
-                  ))}
-                </div>
-                <button type="button" onClick={() => setEditingCloseFriends(true)} className="text-sm font-semibold text-primary hover:underline">Edit close friends</button>
+              <div className="flex items-center justify-between gap-3">
+                <AudiencePill audience={storyAudience} onChange={setStoryAudience} />
+                <button type="button" onClick={() => setEditingCloseFriends(true)} className="text-[13.5px] font-medium text-muted-foreground hover:text-foreground">Edit close friends</button>
               </div>
             )}
             <DialogFooter>
@@ -686,6 +669,8 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
       {writingText && (
         <TextStoryComposer
           closeFriends={features.closeFriends}
+          audience={storyAudience}
+          onAudienceChange={setStoryAudience}
           onCancel={() => { setWritingText(false); setIsCreating(true); }}
           onSend={postTextStory}
         />

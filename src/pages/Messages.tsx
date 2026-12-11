@@ -51,7 +51,7 @@ import { useLiveHealth } from "@/hooks/use-live-health";
 import EnablePushBanner from "@/components/EnablePushBanner";
 import { GIPHY_STICKER, stickerMessage } from "@/lib/stickers";
 import { VIEW_ONCE } from "@/lib/view-once";
-import { THEME_WASH, useSharedTheme } from "@/lib/chat-themes";
+import { THEME_WASH, readThemeCache, useSharedTheme, writeThemeCache } from "@/lib/chat-themes";
 import { isGiphyMedia } from "@/lib/giphy";
 import EmptyState from "@/components/EmptyState";
 import ActiveNow from "@/components/chat/ActiveNow";
@@ -205,9 +205,14 @@ const Messages = () => {
   const [pendingJump, setPendingJump] = useState<{ chatId: string; messageId: string } | null>(null);
   const [groupFocus, setGroupFocus] = useState<string | null>(null);
   const [ownTheme, setChatTheme] = useState("default");
+  // Which chat ownTheme was read for; until then, that chat's theme as kept on this phone.
+  const [ownThemeFor, setOwnThemeFor] = useState<string | null>(null);
   // The theme both of you see (once either of you has picked one), else your own choice.
   const sharedTheme = useSharedTheme(currentUserId, selectedConversation?.id);
-  const chatTheme = sharedTheme ?? ownTheme;
+  const ownThemeNow = selectedConversation && ownThemeFor !== selectedConversation.id
+    ? readThemeCache("own", currentUserId, selectedConversation.id) ?? "default"
+    : ownTheme;
+  const chatTheme = sharedTheme ?? ownThemeNow;
   const [disappearingMinutes, setDisappearingMinutes] = useState<number | null>(null);
   const [showChatSettings, setShowChatSettings] = useState(false);
   // The person's page inside the chat (tap their name or photo).
@@ -253,12 +258,14 @@ const Messages = () => {
 
   const loadChatPrefs = useEffectEvent(async (otherUserId: string) => {
     if (!currentUserId) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("chat_preferences")
       .select("*")
       .eq("user_id", currentUserId)
       .eq("other_user_id", otherUserId)
       .maybeSingle();
+    // Offline or a failed read: keep showing the copy kept on this phone.
+    if (error) return;
     if (data) {
       setChatTheme(data.theme);
       setDisappearingMinutes(data.disappearing_minutes);
@@ -266,6 +273,8 @@ const Messages = () => {
       setChatTheme("default");
       setDisappearingMinutes(null);
     }
+    setOwnThemeFor(otherUserId);
+    writeThemeCache("own", currentUserId, otherUserId, data?.theme ?? null);
   });
 
   // The chat list: the latest messages (not every message ever), and everyone's name and
@@ -1750,7 +1759,11 @@ const Messages = () => {
           onClose={() => setShowChatSettings(false)}
           currentUserId={currentUserId}
           otherUserId={selectedConversation.id}
-          onSettingsChanged={(theme, mins) => { setChatTheme(theme); setDisappearingMinutes(mins); }}
+          onSettingsChanged={(theme, mins) => {
+            setChatTheme(theme);
+            setDisappearingMinutes(mins);
+            if (currentUserId && selectedConversation) { setOwnThemeFor(selectedConversation.id); writeThemeCache("own", currentUserId, selectedConversation.id, theme); }
+          }}
         />
       )}
       {currentUserId && selectedConversation && (

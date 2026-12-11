@@ -76,17 +76,40 @@ const VideoCall = ({
   const remoteReadyRef = useRef(false);
   const setupCompleteRef = useRef(false);
   const hasEndedRef = useRef(false);
+  // Every mic, camera and screen stream this call ever opened, so hanging up can stop all of
+  // them, even one that arrived after the call ended or was replaced along the way.
+  const ownedStreamsRef = useRef(new Set<MediaStream>());
+  // Set once the call is torn down: a stream that arrives after that is stopped at once.
+  const disposedRef = useRef(false);
+  const setupStartedRef = useRef(false);
+  const setupTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const own = useCallback((stream: MediaStream) => {
+    if (disposedRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw new Error("call-ended");
+    }
+    ownedStreamsRef.current.add(stream);
+    return stream;
+  }, []);
 
   const roomId = [currentUserId, remoteUserId].sort().join("-");
   const handleSignalRef = useRef<(msg: SignalMessage) => Promise<void>>();
   const setupCallRef = useRef<() => Promise<void>>();
 
   const cleanup = useCallback(() => {
+    disposedRef.current = true;
+    clearTimeout(setupTimerRef.current);
     if (callTimerRef.current) clearInterval(callTimerRef.current);
     if (statsIntervalRef.current) clearInterval(statsIntervalRef.current);
+    // Stop the microphone, camera and screen share: every track of every stream we opened.
     if (localStreamRef.current) localStreamRef.current.getTracks().forEach((t) => t.stop());
     if (screenStreamRef.current) screenStreamRef.current.getTracks().forEach((t) => t.stop());
-    if (peerConnectionRef.current) peerConnectionRef.current.close();
+    ownedStreamsRef.current.forEach((st) => st.getTracks().forEach((t) => t.stop()));
+    ownedStreamsRef.current.clear();
+    if (peerConnectionRef.current) {
+      peerConnectionRef.current.getSenders().forEach((sender) => sender.track?.stop());
+      peerConnectionRef.current.close();
+    }
     if (signalingChannelRef.current) supabase.removeChannel(signalingChannelRef.current);
     channelReadyRef.current = false;
     peerConnectionRef.current = null;
@@ -195,23 +218,24 @@ const VideoCall = ({
 
   const startLocalStream = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = own(await navigator.mediaDevices.getUserMedia({
         video: !isVoiceOnly ? { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } } : false,
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      }));
       localStreamRef.current = stream;
       setLocalPreview(stream);
       return stream;
     } catch (error) {
+      if (disposedRef.current) throw error;
       // No camera (or it's in use): carry on with sound only.
       console.error("[WebRTC] Failed to get media:", error);
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = own(await navigator.mediaDevices.getUserMedia({ audio: true }));
       localStreamRef.current = stream;
       mediaStateRef.current.video = false;
       setIsVideoEnabled(false);
       return stream;
     }
-  }, [isVoiceOnly]);
+  }, [isVoiceOnly, own]);
 
   const createAndSendOffer = useCallback(async (pc?: RTCPeerConnection) => {
     const peerConn = pc || peerConnectionRef.current;
@@ -268,10 +292,15 @@ const VideoCall = ({
   }, [sendSignal]);
 
   const setupCall = useCallback(async () => {
+    // Once per call: the signalling channel can say "subscribed" again after a reconnect, and a
+    // second run would open a second microphone that nothing ever stops.
+    if (setupStartedRef.current || disposedRef.current) return;
+    setupStartedRef.current = true;
     let stream: MediaStream;
     try {
       stream = await startLocalStream();
     } catch (error) {
+      if (disposedRef.current) return;
       console.error("[WebRTC] No microphone:", error);
       handleEndCall("no-media");
       return;
@@ -279,6 +308,7 @@ const VideoCall = ({
     try {
       console.log("[WebRTC] Setting up call, isIncoming:", isIncoming);
       await loadIceServers();
+      if (disposedRef.current) return;
       const pc = createPeerConnection();
       peerConnectionRef.current = pc;
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
@@ -375,7 +405,7 @@ const VideoCall = ({
     const pc = peerConnectionRef.current;
     if (!pc) return;
     try {
-      const screen = await navigator.mediaDevices.getDisplayMedia({ video: SCREEN_SHARE_VIDEO, audio: true });
+      const screen = own(await navigator.mediaDevices.getDisplayMedia({ video: SCREEN_SHARE_VIDEO, audio: true }));
       screenStreamRef.current = screen;
       const videoTrack = screen.getVideoTracks()[0];
       const sender = pc.getSenders().find((s) => s.track?.kind === "video");
@@ -393,7 +423,7 @@ const VideoCall = ({
     } catch (err) {
       console.log("[WebRTC] Screen share cancelled or failed:", err);
     }
-  }, [sendMediaState]);
+  }, [sendMediaState, own]);
 
   const toggleScreenShare = useCallback(async () => {
     if (isScreenSharing) {
@@ -411,10 +441,10 @@ const VideoCall = ({
     if (!track) return;
     const newFacingMode = facingModeRef.current === "user" ? "environment" : "user";
     try {
-      const newStream = await navigator.mediaDevices.getUserMedia({
+      const newStream = own(await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { exact: newFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
-      });
+      }));
       const newTrack = newStream.getVideoTracks()[0];
       const pc = peerConnectionRef.current;
       if (pc) {
@@ -429,7 +459,7 @@ const VideoCall = ({
     } catch (err) {
       console.log("[WebRTC] Camera switch failed:", err);
     }
-  }, [isVoiceOnly]);
+  }, [isVoiceOnly, own]);
 
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const togglePiP = async () => {
@@ -475,9 +505,14 @@ const VideoCall = ({
   });
 
   const leaveCall = useEffectEvent(() => cleanup());
+  // Leaving the page mid-call ends the call properly (not just its media), so a page that comes
+  // back from the browser's back/forward cache doesn't show a call that isn't running.
+  const endOnPageHide = useEffectEvent(() => handleEndCall("hangup"));
 
   // Subscribe to signaling channel and set up the call once on mount; tear down on unmount.
   const startCall = useEffectEvent(() => {
+    disposedRef.current = false;
+    setupStartedRef.current = false;
     console.log("[WebRTC] Mounting VideoCall, roomId:", roomId, "isIncoming:", isIncoming);
 
     const channel = supabase
@@ -489,7 +524,8 @@ const VideoCall = ({
         if (status === "SUBSCRIBED") {
           console.log("[WebRTC] Signaling channel subscribed");
           channelReadyRef.current = true;
-          setTimeout(() => setupCallRef.current?.(), 500);
+          clearTimeout(setupTimerRef.current);
+          setupTimerRef.current = setTimeout(() => setupCallRef.current?.(), 500);
         }
       });
 
@@ -497,10 +533,14 @@ const VideoCall = ({
 
     const readyInterval = setInterval(resendReadyIfNeeded, 2000);
     const connectTimeout = setTimeout(endIfNotConnected, 50000);
+    // Closing the app or the tab mid-call ends the call and lets go of the microphone too.
+    const onPageHide = () => endOnPageHide();
+    window.addEventListener("pagehide", onPageHide);
 
     return () => {
       clearInterval(readyInterval);
       clearTimeout(connectTimeout);
+      window.removeEventListener("pagehide", onPageHide);
       leaveCall();
     };
   });

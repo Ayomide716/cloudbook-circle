@@ -454,10 +454,11 @@ const Profile = () => {
     navigate(`/messages?user=${userId}`);
   };
 
+  // The same skeleton the app shows while this page's code loads (it draws its own bars, with no
+  // top bar on phones, like the real profile), so nothing jumps when one hands over to the other.
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background">
-        <Navigation currentUserId={currentUserId || undefined} />
         <ProfileSkeleton />
       </div>);
 

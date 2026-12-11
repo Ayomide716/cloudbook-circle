@@ -1,13 +1,16 @@
+import { flushSync } from "react-dom";
+
+type DocWithTransitions = Document & { startViewTransition?: (update: () => void) => unknown };
+
 /**
- * Switch between light and dark with a short cross-fade of the colours, instead of the whole
- * screen flipping at once. Skipped for people who ask for less motion.
+ * Switch between light and dark with one quick cross-fade of the whole screen. The browser
+ * fades a snapshot of the old colours into the new ones on the graphics card (the View
+ * Transitions API), so it stays smooth however long the page is. Where that isn't available,
+ * or for people who ask for less motion, it simply switches.
  */
 export function fadeTheme(change: () => void) {
-  const root = document.documentElement;
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (reduce) return change();
-  root.classList.add("theme-fade");
-  change();
-  window.clearTimeout(Number(root.dataset.themeFadeTimer));
-  root.dataset.themeFadeTimer = String(window.setTimeout(() => root.classList.remove("theme-fade"), 450));
+  const doc = document as DocWithTransitions;
+  if (reduce || typeof doc.startViewTransition !== "function") return change();
+  doc.startViewTransition(() => flushSync(change));
 }
