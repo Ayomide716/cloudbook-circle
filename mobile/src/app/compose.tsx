@@ -1,14 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, LinearTransition, ZoomIn, ZoomOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BACKGROUND_MAX_LENGTH, POST_BACKGROUNDS } from "@shared/post-backgrounds";
 import { Avatar } from "@/components/Avatar";
 import { IconButton } from "@/components/IconButton";
+import { Sheet } from "@/components/Sheet";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
@@ -16,12 +19,13 @@ import { takePendingPhotos, type PickedPhoto } from "@/lib/compose-store";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadMedia } from "@/lib/media";
+import { useFriends, type Friend } from "@/lib/people";
 import { pickPhotos } from "@/lib/pick";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
-import { Icon } from "@/icons/Icon";
+import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, fonts, radius, space, spring } from "@/theme/tokens";
 
@@ -43,7 +47,14 @@ function gradientOf(key: string | null) {
   };
 }
 
-/** The post composer: words, a colour, photos (up to 10), a place and how long it stays up. */
+type Video = { uri: string; mime: string; url?: string; progress: number; failed?: boolean };
+const VIDEO_MAX_MB = 100;
+const VIDEO_MAX_SECONDS = 180;
+
+/**
+ * The post composer: words, a colour, photos (up to 10) or one video, a poll, friends you're
+ * with, a place and how long it stays up. Media uploads while you write.
+ */
 export default function Compose() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -59,7 +70,40 @@ export default function Compose() {
   const [showPlace, setShowPlace] = useState(false);
   const [expiry, setExpiry] = useState(0);
   const [posting, setPosting] = useState(false);
+  const [video, setVideo] = useState<Video | null>(null);
+  const [poll, setPoll] = useState<{ question: string; options: string[] } | null>(null);
+  const [tagged, setTagged] = useState<Friend[]>([]);
+  const [tagging, setTagging] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const videoPlayer = useVideoPlayer(video?.uri ?? null, (p) => {
+    p.loop = true;
+    p.muted = true;
+  });
+  useEffect(() => {
+    if (video) videoPlayer.play();
+  }, [video?.uri, videoPlayer]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const addVideo = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], videoMaxDuration: VIDEO_MAX_SECONDS, quality: 1 });
+    const a = res.canceled ? null : res.assets[0];
+    if (!a) return;
+    if (a.fileSize && a.fileSize > VIDEO_MAX_MB * 1024 * 1024) return toast.show(`Videos can be up to ${VIDEO_MAX_MB} MB`, "error");
+    if (a.duration && a.duration / 1000 > VIDEO_MAX_SECONDS + 1) return toast.show("Videos can be up to 3 minutes", "error");
+    // A video stands alone in a post, as on the web.
+    setPhotos([]);
+    setBg(null);
+    const v: Video = { uri: a.uri, mime: a.mimeType ?? "video/mp4", progress: 0 };
+    setVideo(v);
+    try {
+      const url = await uploadMedia("post-videos", v.uri, v.mime, (progress) =>
+        setVideo((cur) => (cur?.uri === v.uri ? { ...cur, progress } : cur))
+      );
+      setVideo((cur) => (cur?.uri === v.uri ? { ...cur, url, progress: 1 } : cur));
+    } catch (e) {
+      setVideo((cur) => (cur?.uri === v.uri ? { ...cur, failed: true } : cur));
+      toast.show(friendlyError(e), "error");
+    }
+  };
 
   const addPhotos = (picked: PickedPhoto[]) => {
     const room = 10 - photos.length;
@@ -67,6 +111,7 @@ export default function Compose() {
     const fresh: Photo[] = picked.slice(0, room).map((p, i) => ({ ...p, key: `${Date.now()}-${i}`, progress: 0 }));
     setPhotos((cur) => [...cur, ...fresh]);
     setBg(null);
+    setVideo(null);
     // Each photo is shrunk and uploaded straight away; it stays dimmed until it's up.
     fresh.forEach(async (p) => {
       try {
@@ -89,10 +134,18 @@ export default function Compose() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const uploading = photos.some((p) => !p.url && !p.failed);
+  const uploading = photos.some((p) => !p.url && !p.failed) || (!!video && !video.url && !video.failed);
   const ready = photos.filter((p) => p.url);
-  const canPost = !posting && !uploading && (text.trim().length > 0 || ready.length > 0);
-  const onColour = bg && photos.length === 0 && text.length <= BACKGROUND_MAX_LENGTH ? gradientOf(bg) : null;
+  const pollOptions = poll ? poll.options.map((o) => o.trim()).filter(Boolean) : [];
+  const pollReady = !!poll && poll.question.trim().length > 0 && pollOptions.length >= 2;
+  const canPost =
+    !posting &&
+    !uploading &&
+    (!poll || pollReady) &&
+    !(video && !video.url) &&
+    (text.trim().length > 0 || ready.length > 0 || !!video?.url || pollReady);
+  const plain = photos.length === 0 && !video && !poll;
+  const onColour = bg && plain && text.length <= BACKGROUND_MAX_LENGTH ? gradientOf(bg) : null;
 
   const post = async () => {
     if (!canPost) return;
@@ -101,13 +154,15 @@ export default function Compose() {
     const urls = ready.map((p) => p.url!);
     const e = EXPIRY[expiry];
     try {
+      const words = text.trim() || (pollReady ? `📊 ${poll!.question.trim()}` : "");
       const { data, error } = await supabase
         .from("posts")
         .insert({
-          content: text.trim(),
+          content: words,
           user_id: userId,
           image_url: urls[0] ?? null,
           image_urls: urls,
+          video_url: video?.url ?? null,
           ...(onColour ? { background: bg } : {}),
           location: place.trim() || null,
           expires_at: e.ms ? new Date(Date.now() + e.ms).toISOString() : null,
@@ -117,6 +172,18 @@ export default function Compose() {
       if (error) throw error;
       const previews = ready.map((p) => p.preview ?? "");
       if (data && previews.some(Boolean)) await supabase.from("posts").update({ image_previews: previews }).eq("id", data.id);
+      if (data && tagged.length) await supabase.from("post_tags").insert(tagged.map((t) => ({ post_id: data.id, user_id: t.id })));
+      if (data && pollReady) {
+        // A post and its poll are one thing: if the poll doesn't save, the post comes back down
+        // and your draft stays here to try again (the web's rule).
+        const { error: pollError } = await supabase
+          .from("polls")
+          .insert({ post_id: data.id, question: poll!.question.trim(), options: pollOptions, user_id: userId });
+        if (pollError) {
+          await supabase.from("posts").delete().eq("id", data.id).eq("user_id", userId);
+          throw new Error("Your poll didn't save, so the post wasn't shared. Please try again.");
+        }
+      }
       haptic.success();
       playSound("posted");
       await qc.invalidateQueries({ queryKey: ["feed"] });
@@ -154,7 +221,15 @@ export default function Compose() {
         <View style={styles.author}>
           <Avatar uri={me?.avatar_url} name={me?.full_name} size={44} />
           <View style={{ gap: 6 }}>
-            <Text variant="name">{me?.full_name ?? " "}</Text>
+            <Text variant="name" numberOfLines={2}>
+              {me?.full_name ?? " "}
+              {tagged.length > 0 && (
+                <Text variant="body" tone="muted">
+                  {" with "}
+                  {tagged.length <= 2 ? tagged.map((t) => t.full_name ?? "a friend").join(" and ") : `${tagged[0].full_name} and ${tagged.length - 1} others`}
+                </Text>
+              )}
+            </Text>
             <View style={styles.pills}>
               <View style={[styles.pill, { borderColor: colors.border }]}>
                 <Icon name="Globe" size={14} color={colors.mutedForeground} />
@@ -214,12 +289,12 @@ export default function Compose() {
             style={[
               styles.input,
               { color: colors.foreground },
-              photos.length === 0 && text.length < 90 ? { fontFamily: fonts.serif, fontSize: 23, lineHeight: 30 } : null,
+              plain && text.length < 90 ? { fontFamily: fonts.serif, fontSize: 23, lineHeight: 30 } : null,
             ]}
           />
         )}
 
-        {photos.length === 0 && text.length <= BACKGROUND_MAX_LENGTH && (
+        {plain && text.length <= BACKGROUND_MAX_LENGTH && (
           <Animated.View entering={FadeInDown.duration(300).easing(ease.out)}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.swatches}>
               <Swatch selected={!bg} onPress={() => setBg(null)} />
@@ -264,6 +339,25 @@ export default function Compose() {
           </Animated.View>
         )}
 
+        {video && (
+          <Animated.View entering={FadeInDown.springify().stiffness(300).damping(25)} exiting={ZoomOut.duration(160)} style={styles.videoBox}>
+            <VideoView player={videoPlayer} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} pointerEvents="none" />
+            {!video.url && !video.failed && (
+              <View style={[styles.progress, { width: `${Math.max(6, video.progress * 100)}%`, backgroundColor: colors.primary }]} />
+            )}
+            {video.failed && (
+              <View style={[StyleSheet.absoluteFill, styles.center]}>
+                <Icon name="AlertCircle" size={22} color="#fff" />
+              </View>
+            )}
+            <PressableScale accessibilityLabel="Remove video" hitSlop={8} onPress={() => setVideo(null)} style={styles.remove}>
+              <Icon name="X" size={14} color="#fff" />
+            </PressableScale>
+          </Animated.View>
+        )}
+
+        {poll && <PollEditor poll={poll} onChange={setPoll} onRemove={() => setPoll(null)} />}
+
         {showPlace && (
           <Animated.View
             entering={FadeInDown.duration(260).easing(ease.out)}
@@ -283,16 +377,30 @@ export default function Compose() {
       </ScrollView>
 
       <View style={[styles.tools, { borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <Tool
-          icon="Images"
-          label="Photos"
-          onPress={async () => {
-            const picked = await pickPhotos(10 - photos.length);
-            if (picked) addPhotos(picked);
-          }}
-        />
-        <Tool icon="MapPin" label="Place" onPress={() => setShowPlace((s) => !s)} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.toolRow}>
+          <Tool
+            icon="Images"
+            label="Photos"
+            onPress={async () => {
+              const picked = await pickPhotos(10 - photos.length);
+              if (picked) addPhotos(picked);
+            }}
+          />
+          <Tool icon="Video" label="Video" active={!!video} onPress={addVideo} />
+          <Tool
+            icon="BarChart3"
+            label="Poll"
+            active={!!poll}
+            onPress={() => {
+              setBg(null);
+              setPoll((p) => p ?? { question: "", options: ["", ""] });
+            }}
+          />
+          <Tool icon="Users" label={tagged.length ? `With ${tagged.length}` : "Tag friends"} active={tagged.length > 0} onPress={() => setTagging(true)} />
+          <Tool icon="MapPin" label="Place" active={showPlace} onPress={() => setShowPlace((s) => !s)} />
+        </ScrollView>
       </View>
+      <TagSheet open={tagging} me={userId} value={tagged} onChange={setTagged} onClose={() => setTagging(false)} />
     </KeyboardAvoidingView>
   );
 }
@@ -337,7 +445,168 @@ function Swatch({
   );
 }
 
-function Tool({ icon, label, onPress }: { icon: "Images" | "MapPin"; label: string; onPress: () => void }) {
+/** A poll in the post: a question and two to six choices. */
+function PollEditor({
+  poll,
+  onChange,
+  onRemove,
+}: {
+  poll: { question: string; options: string[] };
+  onChange: (p: { question: string; options: string[] }) => void;
+  onRemove: () => void;
+}) {
+  const { colors } = useTheme();
+  const field = [styles.pollField, { backgroundColor: colors.secondary, color: colors.foreground }];
+  return (
+    <Animated.View entering={FadeInDown.duration(260).easing(ease.out)} style={[styles.pollCard, { borderColor: colors.border }]}>
+      <View style={styles.pollHead}>
+        <Icon name="BarChart3" size={18} color={colors.mutedForeground} />
+        <Text variant="name" style={{ flex: 1 }}>
+          Poll
+        </Text>
+        <PressableScale accessibilityLabel="Remove poll" hitSlop={8} onPress={onRemove}>
+          <Icon name="X" size={18} color={colors.mutedForeground} />
+        </PressableScale>
+      </View>
+      <TextInput
+        value={poll.question}
+        onChangeText={(question) => onChange({ ...poll, question })}
+        placeholder="Ask a question"
+        placeholderTextColor={colors.mutedForeground}
+        selectionColor={colors.primary}
+        maxLength={200}
+        style={[field, { fontFamily: fonts.sansMedium }]}
+      />
+      {poll.options.map((o, i) => (
+        <View key={i} style={styles.pollRow}>
+          <TextInput
+            value={o}
+            onChangeText={(v) => onChange({ ...poll, options: poll.options.map((x, j) => (j === i ? v : x)) })}
+            placeholder={`Choice ${i + 1}`}
+            placeholderTextColor={colors.mutedForeground}
+            selectionColor={colors.primary}
+            maxLength={80}
+            style={[field, { flex: 1 }]}
+          />
+          {poll.options.length > 2 && (
+            <PressableScale
+              accessibilityLabel={`Remove choice ${i + 1}`}
+              hitSlop={8}
+              onPress={() => onChange({ ...poll, options: poll.options.filter((_, j) => j !== i) })}
+            >
+              <Icon name="X" size={16} color={colors.mutedForeground} />
+            </PressableScale>
+          )}
+        </View>
+      ))}
+      {poll.options.length < 6 && (
+        <PressableScale
+          accessibilityRole="button"
+          scaleTo={0.97}
+          onPress={() => {
+            haptic.tick();
+            onChange({ ...poll, options: [...poll.options, ""] });
+          }}
+          style={styles.pollAdd}
+        >
+          <Icon name="Plus" size={16} color={colors.primary} />
+          <Text variant="chip" color={colors.primary}>
+            Add a choice
+          </Text>
+        </PressableScale>
+      )}
+    </Animated.View>
+  );
+}
+
+/** Pick the friends you're with: a searchable list with a tick beside each one picked. */
+function TagSheet({
+  open,
+  me,
+  value,
+  onChange,
+  onClose,
+}: {
+  open: boolean;
+  me: string;
+  value: Friend[];
+  onChange: (f: Friend[]) => void;
+  onClose: () => void;
+}) {
+  const { colors } = useTheme();
+  const friends = useFriends(me, open);
+  const [q, setQ] = useState("");
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return (friends.data ?? []).filter((f) => !t || f.full_name?.toLowerCase().includes(t));
+  }, [friends.data, q]);
+  return (
+    <Sheet open={open} onClose={onClose} height={0.7}>
+      <View style={{ paddingHorizontal: space.page, gap: 10, flex: 1 }}>
+        <View style={styles.pollHead}>
+          <Text variant="sectionTitle" style={{ flex: 1 }}>
+            Who are you with?
+          </Text>
+          <PressableScale accessibilityRole="button" onPress={onClose} hitSlop={8}>
+            <Text variant="button" color={colors.primary}>
+              Done
+            </Text>
+          </PressableScale>
+        </View>
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder="Search friends"
+          placeholderTextColor={colors.mutedForeground}
+          style={[styles.pollField, { backgroundColor: colors.secondary, color: colors.foreground }]}
+        />
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
+          {friends.isLoading ? (
+            <Text variant="second" tone="muted" style={{ paddingVertical: 16 }}>
+              Loading your friends…
+            </Text>
+          ) : shown.length === 0 ? (
+            <Text variant="second" tone="muted" style={{ paddingVertical: 16 }}>
+              {q ? "No friends match that name." : "Add friends to tag them in posts."}
+            </Text>
+          ) : (
+            shown.map((f) => {
+              const on = value.some((v) => v.id === f.id);
+              return (
+                <PressableScale
+                  key={f.id}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  scaleTo={0.98}
+                  onPress={() => {
+                    haptic.tick();
+                    onChange(on ? value.filter((v) => v.id !== f.id) : [...value, f]);
+                  }}
+                  style={styles.friendRow}
+                >
+                  <Avatar uri={f.avatar_url} name={f.full_name} size={38} />
+                  <Text variant="name" style={{ flex: 1 }} numberOfLines={1}>
+                    {f.full_name ?? "Ember user"}
+                  </Text>
+                  <View
+                    style={[
+                      styles.tick,
+                      on ? { backgroundColor: colors.primary, borderColor: colors.primary } : { borderColor: colors.border },
+                    ]}
+                  >
+                    {on && <Icon name="Check" size={14} color={colors.primaryForeground} />}
+                  </View>
+                </PressableScale>
+              );
+            })
+          )}
+        </ScrollView>
+      </View>
+    </Sheet>
+  );
+}
+
+function Tool({ icon, label, onPress, active }: { icon: IconName; label: string; onPress: () => void; active?: boolean }) {
   const { colors } = useTheme();
   return (
     <PressableScale
@@ -347,10 +616,12 @@ function Tool({ icon, label, onPress }: { icon: "Images" | "MapPin"; label: stri
         haptic.tick();
         onPress();
       }}
-      style={[styles.tool, { backgroundColor: colors.secondary }]}
+      style={[styles.tool, { backgroundColor: active ? colors.accent : colors.secondary }]}
     >
-      <Icon name={icon} size={20} color={colors.foreground} />
-      <Text variant="chip">{label}</Text>
+      <Icon name={icon} size={20} color={active ? colors.primary : colors.foreground} />
+      <Text variant="chip" color={active ? colors.primary : undefined}>
+        {label}
+      </Text>
     </PressableScale>
   );
 }
@@ -386,6 +657,15 @@ const styles = StyleSheet.create({
   thumb: { width: "31.8%", aspectRatio: 1, borderRadius: 12, overflow: "hidden" },
   progress: { position: "absolute", left: 0, bottom: 0, height: 3 },
   center: { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
+  videoBox: { marginTop: 16, width: "100%", aspectRatio: 4 / 5, borderRadius: 14, overflow: "hidden", backgroundColor: "#000" },
+  pollCard: { marginTop: 16, borderWidth: 1, borderRadius: radius.card, padding: 12, gap: 8 },
+  pollHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
+  pollRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  pollField: { height: 42, borderRadius: 12, paddingHorizontal: 12, fontFamily: fonts.sans, fontSize: 15 },
+  pollAdd: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6 },
+  toolRow: { gap: 8, paddingHorizontal: space.page },
+  friendRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 },
+  tick: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   remove: {
     position: "absolute",
     top: 6,
@@ -407,6 +687,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   placeInput: { flex: 1, fontFamily: fonts.sans, fontSize: 15 },
-  tools: { flexDirection: "row", gap: 8, paddingHorizontal: space.page, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  tools: { paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   tool: { flexDirection: "row", alignItems: "center", gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 999 },
 });

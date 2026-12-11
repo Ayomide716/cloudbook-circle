@@ -177,3 +177,26 @@ export function usePeopleSearch(term: string) {
     },
   });
 }
+
+export type Friend = { id: string; full_name: string | null; avatar_url: string | null };
+
+/** Your friends (accepted both ways), by name: for tagging, inviting and sharing. */
+export function useFriends(me: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ["friends-list", me],
+    enabled: !!me && enabled,
+    queryFn: async (): Promise<Friend[]> => {
+      const { data: rows, error } = await supabase
+        .from("friendships")
+        .select("user_id, friend_id")
+        .eq("status", "accepted")
+        .or(`user_id.eq.${me},friend_id.eq.${me}`);
+      if (error) throw error;
+      const ids = (rows ?? []).map((r) => (r.user_id === me ? r.friend_id : r.user_id));
+      if (!ids.length) return [];
+      const { data, error: e2 } = await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids).order("full_name");
+      if (e2) throw e2;
+      return data ?? [];
+    },
+  });
+}

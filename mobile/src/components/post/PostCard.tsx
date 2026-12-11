@@ -115,6 +115,22 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
             </Text>
             {post.author.verified && <Icon name="BadgeCheck" size={15} color={colors.primary} solid />}
           </View>
+          {!!post.tags?.length && (
+            <Text variant="second" tone="muted" numberOfLines={1}>
+              with{" "}
+              {post.tags.slice(0, 2).map((t, i) => (
+                <Text
+                  key={t.id}
+                  variant="second"
+                  onPress={() => router.push({ pathname: "/profile/[id]", params: { id: t.id } })}
+                >
+                  {i ? " and " : ""}
+                  {t.name}
+                </Text>
+              ))}
+              {post.tags.length > 2 ? ` and ${post.tags.length - 2} more` : ""}
+            </Text>
+          )}
           <Text variant="second" tone="muted" numberOfLines={1}>
             {shortTime(post.created_at)}
             {post.location ? ` · ${post.location}` : ""}

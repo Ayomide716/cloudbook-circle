@@ -22,6 +22,8 @@ export type Post = {
   user_id: string;
   author: { id: string; name: string; avatar: string | null; verified: boolean };
   poll: { id: string; question: string; options: string[] } | null;
+  /** Friends tagged as being with the author. */
+  tags?: { id: string; name: string }[];
   reactions: Record<string, number>;
   myReaction: string | null;
   comments: number;
@@ -106,11 +108,12 @@ async function fetchPage(userId: string, filter: FeedFilter, cursor: { score: nu
 async function enrich(posts: Post[], userId: string) {
   if (posts.length) {
     const ids = posts.map((p) => p.id);
-    const [{ data: extra }, { data: polls }, { data: reacts }, { data: saved }] = await Promise.all([
+    const [{ data: extra }, { data: polls }, { data: reacts }, { data: saved }, { data: tags }] = await Promise.all([
       supabase.from("posts").select("id, image_urls, image_previews, location").in("id", ids),
       supabase.from("polls").select("id, post_id, question, options").in("post_id", ids),
       supabase.from("reactions").select("post_id, user_id, reaction_type").in("post_id", ids),
       supabase.from("saved_posts").select("post_id").eq("user_id", userId).in("post_id", ids),
+      supabase.from("post_tags").select("post_id, user_id, profiles:user_id (full_name)").in("post_id", ids),
     ]);
     const savedIds = new Set((saved ?? []).map((s) => s.post_id));
     for (const p of posts) {
@@ -126,6 +129,12 @@ async function enrich(posts: Post[], userId: string) {
         if (r.user_id === userId) p.myReaction = r.reaction_type;
       }
       p.saved = savedIds.has(p.id);
+      const mine = (tags ?? []).filter((t) => t.post_id === p.id);
+      if (mine.length)
+        p.tags = mine.map((t) => ({
+          id: t.user_id,
+          name: (t.profiles as unknown as { full_name: string | null } | null)?.full_name ?? "a friend",
+        }));
     }
   }
 }
