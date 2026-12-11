@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { GROUP_CATEGORIES } from "@shared/group-categories";
 import { shortTime } from "@shared/time";
+import { openProfile } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
@@ -337,9 +338,11 @@ export default function Groups() {
                     style={[styles.post, { borderColor: colors.border }]}
                   >
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                      <Avatar uri={p.profiles?.avatar_url} name={p.profiles?.full_name} size={36} />
+                      <PressableScale scaleTo={0.94} onPress={() => openProfile(p.user_id)}>
+                        <Avatar uri={p.profiles?.avatar_url} name={p.profiles?.full_name} size={36} />
+                      </PressableScale>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text variant="name" numberOfLines={1}>
+                        <Text variant="name" numberOfLines={1} onPress={() => openProfile(p.user_id)}>
                           {p.profiles?.full_name ?? "Someone"}
                         </Text>
                         <Text variant="second" tone="muted" numberOfLines={1}>

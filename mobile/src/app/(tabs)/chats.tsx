@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { shortTime } from "@shared/time";
+import { openProfile } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
@@ -93,7 +94,9 @@ function Row({ c, me, index, typing }: { c: Conversation; me: string; index: num
         }}
         style={styles.row}
       >
-        <Avatar uri={c.person.avatar_url} name={c.person.full_name} size={52} />
+        <PressableScale scaleTo={0.94} accessibilityLabel={`${c.person.full_name}'s profile`} onPress={() => openProfile(c.person.id)}>
+          <Avatar uri={c.person.avatar_url} name={c.person.full_name} size={52} />
+        </PressableScale>
         <View style={styles.middle}>
           <Text variant="name" numberOfLines={1} style={unread ? { fontFamily: fonts.sansBold } : undefined}>
             {c.person.full_name}

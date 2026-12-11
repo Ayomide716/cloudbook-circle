@@ -14,6 +14,7 @@ import { playSound } from "@/lib/sounds";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { space, spring } from "@/theme/tokens";
+import { openProfile } from "@/lib/nav";
 import { Avatar } from "../Avatar";
 import { PressableScale } from "../PressableScale";
 import { Text } from "../Text";
@@ -152,12 +153,12 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
   return (
     <View style={[styles.card, { borderColor: colors.border }]}>
       <View style={styles.head}>
-        <PressableScale scaleTo={0.96} onPress={() => router.push({ pathname: "/post/[id]", params: { id: post.id } })}>
+        <PressableScale scaleTo={0.96} accessibilityLabel={`${post.author.name}'s profile`} onPress={() => openProfile(post.user_id)}>
           <Avatar uri={post.author.avatar} name={post.author.name} size={40} />
         </PressableScale>
         <View style={styles.who}>
           <View style={styles.nameRow}>
-            <Text variant="name" numberOfLines={1} style={{ flexShrink: 1 }}>
+            <Text variant="name" numberOfLines={1} style={{ flexShrink: 1 }} onPress={() => openProfile(post.user_id)}>
               {post.author.name}
             </Text>
             {post.author.verified && <Icon name="BadgeCheck" size={15} color={colors.primary} solid />}

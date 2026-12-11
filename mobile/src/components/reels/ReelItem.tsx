@@ -6,6 +6,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Pressable, Share, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, useExclusiveGestures, useLongPressGesture, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming, Easing } from "react-native-reanimated";
+import { openProfile } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { HeartBurst } from "@/components/post/HeartBurst";
 import { PressableScale } from "@/components/PressableScale";
@@ -286,12 +287,17 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
       </View>
 
       <View style={[styles.info, { bottom: bottom + 18 }, held && styles.away]}>
-        <View style={styles.author}>
+        <Pressable
+          style={styles.author}
+          accessibilityRole="button"
+          accessibilityLabel={`${reel.author.name}'s profile`}
+          onPress={() => openProfile(reel.author.id)}
+        >
           <Avatar uri={reel.author.avatar} name={reel.author.name} size={34} />
           <Text variant="name" color="#fff" numberOfLines={1} style={{ flexShrink: 1 }}>
             {reel.author.name}
           </Text>
-        </View>
+        </Pressable>
         {!!reel.caption && (
           <Pressable onPress={() => setExpanded((e) => !e)}>
             <Text variant="body" color="rgba(255,255,255,0.92)" numberOfLines={expanded ? 8 : 2}>

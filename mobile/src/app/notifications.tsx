@@ -14,6 +14,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { shortTime } from "@shared/time";
+import { openProfile } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
@@ -235,12 +236,12 @@ function NoteRow({ note, onPress, onClear }: { note: Note; onPress: () => void; 
             accessibilityRole="button"
             accessibilityHint="Swipe left to clear"
           >
-            <View>
+            <PressableScale scaleTo={0.94} disabled={!note.actor} onPress={() => openProfile(note.actor?.id)}>
               <Avatar uri={note.actor?.avatar_url} name={note.actor?.full_name} size={48} />
               <View style={[styles.badge, { backgroundColor: colors.foreground, borderColor: colors.background }]}>
                 <Icon name={badge} size={11} color={colors.background} solid />
               </View>
-            </View>
+            </PressableScale>
             <View style={{ flex: 1 }}>
               <Text variant="body" numberOfLines={3}>
                 {note.content}

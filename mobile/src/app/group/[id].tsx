@@ -8,6 +8,7 @@ import Animated, { FadeInDown, useAnimatedStyle, withSpring } from "react-native
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { categoryLabel } from "@shared/group-categories";
 import { shortTime } from "@shared/time";
+import { openProfile } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { Button } from "@/components/Button";
@@ -353,9 +354,13 @@ export default function GroupPage() {
                   style={[styles.post, { borderColor: colors.border }]}
                 >
                   <View style={styles.author}>
-                    <Avatar uri={p.profiles?.avatar_url} name={p.profiles?.full_name} size={36} />
+                    <PressableScale scaleTo={0.94} onPress={() => openProfile(p.user_id)}>
+                      <Avatar uri={p.profiles?.avatar_url} name={p.profiles?.full_name} size={36} />
+                    </PressableScale>
                     <View style={{ flex: 1 }}>
-                      <Text variant="name">{p.profiles?.full_name ?? "Someone"}</Text>
+                      <Text variant="name" onPress={() => openProfile(p.user_id)}>
+                        {p.profiles?.full_name ?? "Someone"}
+                      </Text>
                       <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
                         {shortTime(p.created_at)}
                       </Text>
@@ -381,8 +386,10 @@ export default function GroupPage() {
                 </Text>
                 {requests.map((r) => (
                   <View key={r.id} style={styles.personRow}>
-                    <Avatar uri={r.avatar_url} name={r.full_name} size={42} />
-                    <Text variant="name" numberOfLines={1} style={{ flex: 1 }}>
+                    <PressableScale scaleTo={0.94} onPress={() => openProfile(r.user_id)}>
+                      <Avatar uri={r.avatar_url} name={r.full_name} size={42} />
+                    </PressableScale>
+                    <Text variant="name" numberOfLines={1} style={{ flex: 1 }} onPress={() => openProfile(r.user_id)}>
                       {r.full_name ?? "Someone"}
                     </Text>
                     <PressableScale

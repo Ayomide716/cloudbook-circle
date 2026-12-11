@@ -216,7 +216,13 @@ export default function Chat() {
           ListFooterComponent={
             !thread.more && thread.messages.length === 0 ? (
               <View style={styles.hello}>
-                <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={72} />
+                <PressableScale
+                  scaleTo={0.95}
+                  accessibilityLabel="Open their profile"
+                  onPress={() => router.push({ pathname: "/profile/[id]", params: { id } })}
+                >
+                  <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={72} />
+                </PressableScale>
                 <Text variant="sectionTitle" style={{ marginTop: 10 }}>
                   {who?.person?.full_name}
                 </Text>

@@ -11,6 +11,7 @@ import Animated, {
   Extrapolation,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { openProfile } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
@@ -117,7 +118,9 @@ export default function Home() {
     <View>
       <StoriesRow />
       <View style={[styles.composer, { borderColor: colors.border }]}>
-        <Avatar uri={me?.avatar_url} name={me?.full_name} size={40} />
+        <PressableScale scaleTo={0.94} accessibilityLabel="Your profile" onPress={() => openProfile(me?.id)}>
+          <Avatar uri={me?.avatar_url} name={me?.full_name} size={40} />
+        </PressableScale>
         <PressableScale scaleTo={0.985} onPress={openComposer} style={[styles.field, { backgroundColor: colors.secondary }]}>
           <Text variant="body" tone="muted">
             What's on your mind?

@@ -1,6 +1,6 @@
 import { useEvent } from "expo";
 import { Image } from "expo-image";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
@@ -20,6 +20,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { shortTime } from "@shared/time";
+import { openProfile } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { Iris, takeStoryOrigin } from "@/components/stories/Iris";
 import { StoryOverlayLayer } from "@/components/stories/StoryOverlayLayer";
@@ -144,7 +145,15 @@ function StoryPage({
   const [reply, setReply] = useState("");
   const [voting, setVoting] = useState(false);
   const [loaded, setLoaded] = useState(story.type === "image" ? false : true);
-  const paused = held || typing || menu || voting || !loaded;
+  // Opening a profile from here leaves the story waiting underneath until you come back.
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, [])
+  );
+  const paused = held || typing || menu || voting || !loaded || !focused;
 
   const player = useVideoPlayer(story.type === "video" ? story.url : null, (p) => {
     p.loop = false;
@@ -301,10 +310,17 @@ function StoryPage({
                 ))}
               </View>
               <View style={styles.head}>
-                <Avatar uri={group.avatar} name={group.name} size={34} />
-                <Text variant="name" color="#fff" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {mine ? "Your story" : group.name}
-                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${group.name}'s profile`}
+                  onPress={() => openProfile(group.userId)}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 }}
+                >
+                  <Avatar uri={group.avatar} name={group.name} size={34} />
+                  <Text variant="name" color="#fff" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    {mine ? "Your story" : group.name}
+                  </Text>
+                </Pressable>
                 <Text variant="second" color="rgba(255,255,255,0.7)">
                   {shortTime(story.createdAt)}
                 </Text>

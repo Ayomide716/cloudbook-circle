@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
-import { router } from "expo-router";
 import { useMemo, useRef, useState, type ComponentRef } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { useConfirm } from "@/components/Confirm";
@@ -19,6 +18,7 @@ import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, fonts, radius, space, stagger } from "@/theme/tokens";
+import { openProfile } from "@/lib/nav";
 import { Avatar } from "../Avatar";
 import { MediaPanel } from "../chat/MediaPanel";
 import { EmptyState } from "../EmptyState";
@@ -233,6 +233,13 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     setEditing(null);
   };
 
+  // The sheet sits above every screen, so it closes first and the profile opens under it.
+  const person = (id: string | null | undefined) => {
+    if (!id) return;
+    onClose();
+    setTimeout(() => openProfile(id), 260);
+  };
+
   const remove = async (c: Comment) => {
     const yes = await confirm({ title: "Delete comment?", body: "This can't be undone.", confirm: "Delete", danger: true });
     if (!yes) return;
@@ -376,15 +383,20 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
                     .easing(ease.out)}
                   style={[styles.row, item.reply && styles.replyRow, item.c.id.startsWith("temp-") && { opacity: 0.6 }]}
                 >
-                  <PressableScale scaleTo={0.94} onPress={() => router.push({ pathname: "/profile/[id]", params: { id: item.c.user_id } })}>
+                  <PressableScale scaleTo={0.94} onPress={() => person(item.c.user_id)}>
                     <Avatar uri={item.c.profiles?.avatar_url} name={item.c.profiles?.full_name} size={item.reply ? 26 : 34} />
                   </PressableScale>
                   <View style={{ flex: 1 }}>
                     <View style={reel ? styles.flat : [styles.bubble, { backgroundColor: colors.secondary }]}>
-                      <Text variant="name" style={{ fontSize: reel ? 13 : 14 }} tone={reel ? "muted" : "default"}>
+                      <Text
+                        variant="name"
+                        style={{ fontSize: reel ? 13 : 14 }}
+                        tone={reel ? "muted" : "default"}
+                        onPress={() => person(item.c.user_id)}
+                      >
                         {item.c.profiles?.full_name ?? "Someone"}
                       </Text>
-                      <CommentBody content={item.c.content} />
+                      <CommentBody content={item.c.content} onPerson={person} />
                     </View>
                     <View style={[styles.meta, reel && { marginLeft: 0 }]}>
                       <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
@@ -530,7 +542,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
 }
 
 /** A comment's words, with @mentions as tappable names; a sticker shows as the sticker. */
-function CommentBody({ content }: { content: string }) {
+function CommentBody({ content, onPerson }: { content: string; onPerson: (id: string) => void }) {
   const { colors } = useTheme();
   const sticker = stickerOf(content);
   const src = sticker ? stickerSource(sticker) : null;
@@ -550,13 +562,7 @@ function CommentBody({ content }: { content: string }) {
     <Text variant="body">
       {parts.map((p, i) =>
         p.id ? (
-          <Text
-            key={i}
-            variant="body"
-            style={{ fontFamily: fonts.sansSemiBold }}
-            color={colors.primary}
-            onPress={() => router.push({ pathname: "/profile/[id]", params: { id: p.id! } })}
-          >
+          <Text key={i} variant="body" style={{ fontFamily: fonts.sansSemiBold }} color={colors.primary} onPress={() => onPerson(p.id!)}>
             {p.text}
           </Text>
         ) : (

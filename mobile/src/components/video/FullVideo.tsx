@@ -1,11 +1,12 @@
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { memo, useEffect, useRef, useState } from "react";
-import { Share, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, Share, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, useLongPressGesture, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { compactCount } from "@shared/time";
+import { openProfile } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
@@ -274,12 +275,12 @@ export const FullVideo = memo(function FullVideo({
       <View pointerEvents="box-none" style={[styles.bottom, { paddingBottom: insets.bottom + 10 }]}>
         {shown && (
           <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(220)}>
-            <View style={styles.author}>
+            <Pressable style={styles.author} accessibilityRole="button" onPress={() => openProfile(post.user_id)}>
               <Avatar uri={post.author.avatar} name={post.author.name} size={30} />
               <Text style={styles.name} numberOfLines={1}>
                 {post.author.name}
               </Text>
-            </View>
+            </Pressable>
             {!!post.content && (
               <Text style={styles.caption} numberOfLines={2}>
                 {post.content}
