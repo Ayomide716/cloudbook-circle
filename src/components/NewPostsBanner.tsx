@@ -43,21 +43,24 @@ const NewPostsBanner = ({ onRefresh, lastFetchTime, currentUserId }: NewPostsBan
   };
 
   return (
-    <AnimatePresence>
-      {newCount > 0 && (
-        <motion.button
-          initial={{ y: -50, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -50, opacity: 0 }}
-          transition={{ type: "spring", stiffness: 300, damping: 25 }}
-          onClick={handleClick}
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2 rounded-full gradient-brand text-primary-foreground text-sm font-semibold shadow-lg hover:shadow-xl transition-shadow"
-        >
-          <ArrowUp className="h-4 w-4" />
-          {newCount} new post{newCount !== 1 ? "s" : ""}
-        </motion.button>
-      )}
-    </AnimatePresence>
+    // Centred by a full-width row, so the pill's own motion never fights a translate.
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4.25rem)] z-40 flex justify-center">
+      <AnimatePresence>
+        {newCount > 0 && (
+          <motion.button
+            initial={{ y: -18, opacity: 0, scale: 0.94 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: -14, opacity: 0, scale: 0.96 }}
+            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            onClick={handleClick}
+            className="glass-dock press pointer-events-auto flex h-9 items-center gap-1.5 rounded-full pl-3 pr-4 text-[14px] font-semibold text-foreground"
+          >
+            <ArrowUp className="h-4 w-4" />
+            {newCount === 1 ? "1 new post" : `${newCount} new posts`}
+          </motion.button>
+        )}
+      </AnimatePresence>
+    </div>
   );
 };
 

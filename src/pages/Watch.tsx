@@ -348,7 +348,7 @@ const Watch = () => {
       <Navigation currentUserId={currentUserId || undefined} />
 
       <div className="flex-1">
-        <div className="page-flush max-w-[1400px] mx-auto px-0 sm:px-4 lg:px-6 pb-6 sm:py-6">
+        <div className="page-stagger page-flush max-w-[1400px] mx-auto px-0 sm:px-4 lg:px-6 pb-6 sm:py-6">
             <Dialog open={showUpload} onOpenChange={(open) => !isUploading && setShowUpload(open)}>
               <DialogContent className="sm:max-w-lg">
                 <DialogHeader>

@@ -39,8 +39,7 @@ const MyStoryAvatar = ({ avatarUrl, name }: MyStoryAvatarProps) => {
             className={cn(
               "block h-full w-full rounded-full",
               has && "p-[2px]",
-              has && (closeFriends ? "bg-green-500 shadow-[0_0_10px_1px_rgb(34_197_94/0.55)]" : "bg-brand shadow-[0_0_10px_1px_hsl(var(--primary)/0.55)]"),
-              has && "motion-safe:animate-story-glow",
+              has && (closeFriends ? "bg-green-500" : "bg-brand"),
             )}
           >
             <Avatar className={cn("h-full w-full", has && "border-2 border-card")}>

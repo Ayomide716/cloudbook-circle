@@ -110,7 +110,7 @@ const PostContent = ({ content }: PostContentProps) => {
     <div className="mt-2.5">
       <p
         ref={textRef}
-        className="text-[15px] leading-[1.45] sm:text-base whitespace-pre-wrap break-words"
+        className="font-serif text-[17px] leading-[1.5] whitespace-pre-wrap break-words"
         // Long posts start folded at 6 lines, as on Facebook.
         style={expanded ? undefined : { display: "-webkit-box", WebkitLineClamp: 6, WebkitBoxOrient: "vertical", overflow: "hidden" }}
       >

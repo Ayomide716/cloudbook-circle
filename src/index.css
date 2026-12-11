@@ -4,123 +4,121 @@
 
 @layer base {
   :root {
-    /* Ember: warm ivory page, white cards, dark-brown ink, one tangerine accent. */
-    --background: 30 100% 97%;
-    --foreground: 20 37% 9%;
+    /* Ember, editorial: warm paper page, ink text, a serif for display type,
+       one muted clay accent used sparingly. Hairlines instead of boxes, no glows. */
+    --background: 40 34% 95%;
+    --foreground: 40 10% 12%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 20 37% 9%;
+    /* Posts sit straight on the paper; floating sheets are a shade lighter. */
+    --card: 40 34% 95%;
+    --card-foreground: 40 10% 12%;
 
-    /* Chat: other people's bubbles and the composer, and your own bubbles. */
-    --chat-surface: 0 0% 100%;
-    --chat-sent: 16 86% 44%;
+    /* Chat: other people's bubbles and the composer (oat), and your own bubbles (ink). */
+    --chat-surface: 39 28% 90%;
+    --chat-sent: 40 10% 17%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 20 37% 9%;
+    --popover: 40 43% 98%;
+    --popover-foreground: 40 10% 12%;
 
-    /* Deep enough tangerine for white text on it and for orange text on white (4.65:1, AA). */
-    --primary: 16 86% 44%;
-    --primary-foreground: 0 0% 100%;
-    --primary-glow: 16 86% 44%;
-    /* The bright signature orange, for marks with no text on them: the logo dot, story rings. */
-    --brand: 16 89% 53%;
+    /* Clay, deep enough for white text on it and for clay text on paper. */
+    --primary: 15 52% 43%;
+    --primary-foreground: 40 43% 98%;
+    --primary-glow: 15 52% 43%;
+    /* The same clay, a touch brighter, for marks with no text on them: the logo dot, story rings. */
+    --brand: 15 55% 50%;
 
-    /* Warm sand for fields, pills and grey buttons. */
-    --secondary: 28 55% 93%;
-    --secondary-foreground: 20 37% 9%;
+    /* Fills: fields, pills, quiet buttons. */
+    --secondary: 38 25% 91%;
+    --secondary-foreground: 40 10% 12%;
 
-    --muted: 28 55% 93%;
-    /* Warm grey for times and details: 4.8:1 on the ivory page. */
-    --muted-foreground: 22 9% 43%;
+    --muted: 38 25% 91%;
+    /* Secondary text (times, details): graphite, 5:1 on paper. */
+    --muted-foreground: 38 8% 39%;
 
-    /* Hover/selected surfaces (menus, ghost buttons, list rows). */
-    --accent: 28 55% 93%;
-    --accent-foreground: 20 37% 9%;
+    --accent: 39 28% 89%;
+    --accent-foreground: 40 10% 12%;
 
-    /* Circle colours and highlights. */
-    --gold: 40 100% 52%;
+    --gold: 40 80% 45%;
     --gold-foreground: 0 0% 100%;
-    --lime: 75 88% 46%;
-    --lime-foreground: 260 9% 8%;
+    --lime: 142 40% 36%;
+    --lime-foreground: 0 0% 100%;
 
-    --destructive: 0 78% 52%;
+    --destructive: 4 66% 46%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 27 41% 89%;
-    --input: 27 30% 84%;
-    --ring: 0 0% 55%;
+    /* Hairlines. */
+    --border: 40 24% 85%;
+    --input: 39 19% 80%;
+    --ring: 15 52% 43%;
 
-    /* Softer, rounder corners everywhere, as in Android's own apps (cards 16px, fields 14px). */
-    --radius: 1rem;
+    /* Corners: soft but not bubbly. */
+    --radius: 0.75rem;
 
-    /* Gradient tokens */
-    --gradient-brand: linear-gradient(hsl(16 86% 44%), hsl(16 86% 44%));
-    --gradient-brand-soft: linear-gradient(hsl(16 86% 44% / 0.1), hsl(16 86% 44% / 0.1));
-    --gradient-card: linear-gradient(145deg, hsl(0 0% 100%), hsl(0 0% 100%));
+    --gradient-brand: linear-gradient(hsl(15 52% 43%), hsl(15 52% 43%));
+    --gradient-brand-soft: linear-gradient(hsl(15 52% 43% / 0.08), hsl(15 52% 43% / 0.08));
+    --gradient-card: linear-gradient(hsl(40 34% 95%), hsl(40 34% 95%));
 
-    /* Glass & shadow */
-    --glass-bg: 0 0% 100% / 0.92;
-    --glass-border: 0 0% 93%;
-    --shadow-sm: 0 1px 2px 0 hsl(260 9% 8% / 0.05);
-    --shadow-md: 0 6px 16px -6px hsl(260 9% 8% / 0.10);
-    --shadow-lg: 0 16px 40px -12px hsl(260 9% 8% / 0.16);
+    --glass-bg: 40 34% 95% / 0.86;
+    --glass-border: 40 24% 85%;
+    --shadow-sm: none;
+    --shadow-md: 0 10px 30px -14px hsl(30 20% 20% / 0.16);
+    --shadow-lg: 0 24px 56px -24px hsl(30 20% 20% / 0.26);
     --shadow-glow: none;
-    --shadow-dock: 0 12px 30px -10px hsl(260 9% 8% / 0.22), 0 0 0 1px hsl(35 25% 86% / 0.9);
-    --nav-height: 3.5rem;
+    --shadow-dock: none;
+    --nav-height: 3.25rem;
   }
 
   .dark {
-    /* Warm ink with the brighter tangerine. */
-    --background: 240 4% 5%;
-    --foreground: 240 5% 96%;
+    /* Warm charcoal page, like paper at night; raised surfaces a step lighter. */
+    --background: 40 7% 10%;
+    --foreground: 39 28% 90%;
 
-    --card: 240 4% 5%;
-    --card-foreground: 240 5% 96%;
+    --card: 40 7% 10%;
+    --card-foreground: 39 28% 90%;
 
-    --chat-surface: 240 5% 15%;
-    --chat-sent: 17 77% 31%;
+    --chat-surface: 40 6% 16%;
+    --chat-sent: 39 12% 26%;
 
-    --popover: 240 3% 9%;
-    --popover-foreground: 240 5% 96%;
+    --popover: 40 6% 13%;
+    --popover-foreground: 39 28% 90%;
 
-    --primary: 18 100% 58%;
-    /* The bright tangerine reads best with dark text on it (6.5:1). */
-    --primary-foreground: 0 0% 7%;
-    --primary-glow: 18 100% 58%;
-    --brand: 18 100% 58%;
+    --primary: 16 55% 62%;
+    --primary-foreground: 40 10% 10%;
+    --primary-glow: 16 55% 62%;
+    --brand: 16 55% 62%;
 
-    --secondary: 240 4% 11%;
-    --secondary-foreground: 240 5% 96%;
+    --secondary: 40 6% 15%;
+    --secondary-foreground: 39 28% 90%;
 
-    --muted: 240 4% 11%;
-    --muted-foreground: 240 5% 65%;
+    --muted: 40 6% 15%;
+    --muted-foreground: 38 9% 64%;
 
-    --accent: 240 4% 11%;
-    --accent-foreground: 240 5% 96%;
+    --accent: 40 6% 18%;
+    --accent-foreground: 39 28% 90%;
 
-    --gold: 40 100% 62%;
-    --gold-foreground: 260 9% 8%;
-    --lime: 75 88% 58%;
-    --lime-foreground: 260 9% 8%;
+    --gold: 40 80% 58%;
+    --gold-foreground: 0 0% 7%;
+    --lime: 142 40% 52%;
+    --lime-foreground: 0 0% 7%;
 
-    --destructive: 0 75% 58%;
+    --destructive: 4 70% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 240 5% 16%;
-    --input: 240 5% 23%;
-    --ring: 240 5% 55%;
+    --border: 40 6% 20%;
+    --input: 40 6% 26%;
+    --ring: 16 55% 62%;
 
-    --gradient-brand: linear-gradient(hsl(18 100% 58%), hsl(18 100% 58%));
-    --gradient-brand-soft: linear-gradient(hsl(18 100% 58% / 0.14), hsl(18 100% 58% / 0.14));
-    --gradient-card: linear-gradient(hsl(240 4% 5%), hsl(240 4% 5%));
+    --gradient-brand: linear-gradient(hsl(16 55% 62%), hsl(16 55% 62%));
+    --gradient-brand-soft: linear-gradient(hsl(16 55% 62% / 0.12), hsl(16 55% 62% / 0.12));
+    --gradient-card: linear-gradient(hsl(40 7% 10%), hsl(40 7% 10%));
 
-    --glass-bg: 240 4% 5% / 0.92;
-    --glass-border: 240 5% 16%;
-    --shadow-sm: 0 1px 2px 0 hsl(0 0% 0% / 0.3);
-    --shadow-md: 0 6px 16px -6px hsl(0 0% 0% / 0.45);
-    --shadow-lg: 0 16px 40px -12px hsl(0 0% 0% / 0.6);
+    --glass-bg: 40 7% 10% / 0.84;
+    --glass-border: 40 6% 20%;
+    --shadow-sm: none;
+    --shadow-md: 0 10px 30px -14px hsl(0 0% 0% / 0.6);
+    --shadow-lg: 0 24px 56px -24px hsl(0 0% 0% / 0.8);
     --shadow-glow: none;
-    --shadow-dock: 0 12px 30px -10px hsl(0 0% 0% / 0.6), 0 0 0 1px hsl(240 8% 18%);
+    --shadow-dock: none;
   }
 }
 
@@ -131,8 +129,13 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Figtree Variable', 'Figtree', system-ui, -apple-system, sans-serif;
+    font-family: "Figtree Variable", "Figtree", system-ui, sans-serif;
+    font-feature-settings: "kern";
+    text-rendering: optimizeLegibility;
+    letter-spacing: -0.006em;
     -webkit-tap-highlight-color: transparent;
+    /* Taps land at once: no double-tap-to-zoom wait. */
+    touch-action: manipulation;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -164,9 +167,12 @@
   /* Touch screens get Android's ripple instead of hover colours (src/lib/ripple.ts; hover
      colours are mouse-only: tailwind.config.ts). */
 
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Figtree Variable', 'Figtree', system-ui, sans-serif;
-    letter-spacing: -0.015em;
+  /* Display type is the serif: page titles, names on profiles and groups, the wordmark.
+     It reads best at a book weight, so bold display text is set at medium. */
+  h1, h2, h3, h4, h5, h6, .font-display {
+    font-family: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
+    font-optical-sizing: auto;
+    letter-spacing: -0.012em;
   }
 
   .safe-area-bottom {
@@ -234,6 +240,131 @@
   }
 
   /* Bento card */
+  /* Something you tap: it gives a little under your finger and springs back. */
+  .press {
+    transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 160ms ease-out;
+  }
+  .press:active {
+    transform: scale(0.96);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .press:active { transform: none; opacity: 0.7; }
+  }
+
+  /* Rows inside the feed (people, reels, groups, memories): the same edges, title and tiles as
+     the posts around them, so the whole feed reads as one column. */
+  .feed-row {
+    @apply overflow-hidden rounded-2xl border bg-card py-4;
+  }
+  .feed-row-head {
+    @apply flex items-baseline justify-between px-4 pb-3;
+  }
+  .feed-row-title {
+    @apply font-display text-[17px] font-medium leading-tight tracking-[-0.01em];
+  }
+  .feed-row-link {
+    @apply text-[14px] font-medium text-muted-foreground hover:text-foreground;
+  }
+  /* A sideways row: it settles on a whole tile, keeps the same 16px edge at both ends (the end
+     spacer, since a scroller's right padding is dropped in some browsers), and a swipe on it
+     never moves the page or the tabs behind it. */
+  .feed-row-track {
+    @apply flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-0.5;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .story-track {
+    overscroll-behavior-x: contain;
+  }
+  .story-track::after {
+    content: "";
+    flex: 0 0 2px;
+  }
+  .feed-row-track::after {
+    content: "";
+    flex: 0 0 6px;
+  }
+  .feed-tile {
+    @apply overflow-hidden rounded-[14px] border border-border/80 bg-secondary/40;
+  }
+  /* A small round control over a photo, in the same frosted glass as the tab bar. */
+  .glass-chip {
+    background: hsl(0 0% 0% / 0.28);
+    -webkit-backdrop-filter: blur(10px) saturate(160%);
+    backdrop-filter: blur(10px) saturate(160%);
+    box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 0.22);
+  }
+
+  /* The phone tab bar: a floating pill of frosted glass. Warm paper tint, a bright hairline
+     edge and a soft top highlight, with a low shadow so it sits just above the page. */
+  .glass-dock {
+    background: hsl(var(--background) / 0.62);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid hsl(0 0% 100% / 0.55);
+    box-shadow:
+      inset 0 1px 0 hsl(0 0% 100% / 0.65),
+      inset 0 -1px 0 hsl(var(--foreground) / 0.04),
+      0 12px 32px -12px hsl(25 30% 20% / 0.28),
+      0 2px 8px -2px hsl(25 30% 20% / 0.10);
+  }
+  .dark .glass-dock,
+  .glass-dock.dark {
+    background: hsl(var(--card) / 0.58);
+    border-color: hsl(0 0% 100% / 0.10);
+    box-shadow:
+      inset 0 1px 0 hsl(0 0% 100% / 0.10),
+      0 12px 32px -12px hsl(0 0% 0% / 0.6);
+  }
+  .glass-dock-pill {
+    background: hsl(var(--foreground) / 0.07);
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.5), inset 0 0 0 1px hsl(var(--foreground) / 0.04);
+  }
+  .dark .glass-dock-pill,
+  .glass-dock.dark .glass-dock-pill {
+    background: hsl(0 0% 100% / 0.12);
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.12);
+  }
+  /* The bar slims as you scroll down: shorter and narrower, labels tucked away. */
+  .glass-dock {
+    transition: max-width 360ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 300ms ease-out,
+      translate 420ms cubic-bezier(0.32, 0.72, 0, 1), opacity 260ms ease-out;
+  }
+  .dock-grid {
+    transition: height 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .dock-label {
+    transition: opacity 200ms ease-out, max-height 300ms cubic-bezier(0.22, 1, 0.36, 1), margin 300ms cubic-bezier(0.22, 1, 0.36, 1);
+    max-height: 12px;
+  }
+  .dock-grid[data-slim] .dock-label {
+    opacity: 0;
+    max-height: 0;
+    margin-top: -3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .glass-dock, .dock-grid, .dock-label { transition: none; }
+  }
+  /* Where blur is missing (some older Android web views), solid paper reads cleanly instead. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass-dock { background: hsl(var(--background) / 0.97); }
+    .dark .glass-dock, .glass-dock.dark { background: hsl(var(--card) / 0.97); }
+  }
+  /* "Reduce transparency" on the phone: the same, solid. */
+  @media (prefers-reduced-transparency: reduce) {
+    .glass-dock { background: hsl(var(--background)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .dark .glass-dock, .glass-dock.dark { background: hsl(var(--card)); }
+  }
+
+  /* A profile section on a phone: flat on the paper with a hairline under it; on wide
+     screens, a quiet bordered panel. */
+  .profile-section {
+    @apply border-b border-border px-4 py-5 sm:rounded-2xl sm:border sm:px-5;
+  }
+  .profile-section-title {
+    @apply font-display text-[19px] font-medium leading-tight text-foreground;
+  }
+
   .bento-card {
     @apply bg-card rounded-2xl border border-border overflow-hidden;
     box-shadow: var(--shadow-sm);
@@ -342,8 +473,8 @@
   /* Room for the floating dock (mobile bottom bar / desktop dock) so it never covers content.
      Navigation adds this class to <body> whenever a dock is shown. */
   .has-dock {
-    /* Phones: the docked tab bar (52px) plus a little air. */
-    padding-bottom: calc(3.9rem + env(safe-area-inset-bottom, 0px));
+    /* Phones: the floating glass tab bar (62px, 10px off the edge) plus a little air. */
+    padding-bottom: calc(5.4rem + env(safe-area-inset-bottom, 0px));
   }
 
   @screen md {
@@ -399,12 +530,10 @@
   /* Chat wallpaper: faint doodles (hearts, stars, clouds, bubbles), like WhatsApp's. */
   .chat-wallpaper {
     background-color: hsl(var(--background));
-    background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22220%22%20height=%22220%22%20viewBox=%220%200%20220%20220%22%3E%3Cg%20fill=%22none%22%20stroke=%22%23111111%22%20stroke-opacity=%220.05%22%20stroke-width=%222%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%20%3Cpath%20d=%22M30%2038c-6-5-12-9-12-15a6%206%200%200%201%2012-2%206%206%200%200%201%2012%202c0%206-6%2010-12%2015z%22/%3E%20%3Cpath%20d=%22M150%2022l3%207%208%201-6%205%202%208-7-4-7%204%202-8-6-5%208-1z%22/%3E%20%3Cpath%20d=%22M92%2070c-8%200-13-5-13-11%200-5%204-10%2010-10%202-7%208-11%2014-11%207%200%2012%204%2014%2010%206%200%2010%204%2010%2010s-5%2012-12%2012z%22/%3E%20%3Cpath%20d=%22M28%20120h30a6%206%200%200%201%206%206v16a6%206%200%200%201-6%206H44l-9%208v-8h-7a6%206%200%200%201-6-6v-16a6%206%200%200%201%206-6z%22/%3E%20%3Ccircle%20cx=%2235%22%20cy=%22134%22%20r=%221.5%22/%3E%3Ccircle%20cx=%2243%22%20cy=%22134%22%20r=%221.5%22/%3E%3Ccircle%20cx=%2251%22%20cy=%22134%22%20r=%221.5%22/%3E%20%3Cpath%20d=%22M168%20104v24a5%205%200%201%201-3-4.6V108l14-4v20a5%205%200%201%201-3-4.6V102z%22/%3E%20%3Crect%20x=%22118%22%20y=%22160%22%20width=%2234%22%20height=%2224%22%20rx=%225%22/%3E%3Ccircle%20cx=%22135%22%20cy=%22172%22%20r=%226%22/%3E%3Cpath%20d=%22M127%20160l3-5h10l3%205%22/%3E%20%3Ccircle%20cx=%22190%22%20cy=%22180%22%20r=%228%22/%3E%3Cpath%20d=%22M190%20166v-4M190%20198v-4M176%20180h-4M208%20180h-4%22/%3E%20%3Cpath%20d=%22M78%20176l6-12%206%2012%206-12%206%2012%22/%3E%20%3Cpath%20d=%22M100%20120c0-6%206-8%209-4%203-4%209-2%209%204%200%205-9%2010-9%2010s-9-5-9-10z%22/%3E%20%3C/g%3E%3C/svg%3E");
-    background-size: 170px 170px;
+    /* Plain, as in Messages on iPhone: the conversation is the only pattern. */
   }
   .dark .chat-wallpaper {
     background-color: hsl(var(--background));
-    background-image: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22220%22%20height=%22220%22%20viewBox=%220%200%20220%20220%22%3E%3Cg%20fill=%22none%22%20stroke=%22%23FFFFFF%22%20stroke-opacity=%220.035%22%20stroke-width=%222%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%20%3Cpath%20d=%22M30%2038c-6-5-12-9-12-15a6%206%200%200%201%2012-2%206%206%200%200%201%2012%202c0%206-6%2010-12%2015z%22/%3E%20%3Cpath%20d=%22M150%2022l3%207%208%201-6%205%202%208-7-4-7%204%202-8-6-5%208-1z%22/%3E%20%3Cpath%20d=%22M92%2070c-8%200-13-5-13-11%200-5%204-10%2010-10%202-7%208-11%2014-11%207%200%2012%204%2014%2010%206%200%2010%204%2010%2010s-5%2012-12%2012z%22/%3E%20%3Cpath%20d=%22M28%20120h30a6%206%200%200%201%206%206v16a6%206%200%200%201-6%206H44l-9%208v-8h-7a6%206%200%200%201-6-6v-16a6%206%200%200%201%206-6z%22/%3E%20%3Ccircle%20cx=%2235%22%20cy=%22134%22%20r=%221.5%22/%3E%3Ccircle%20cx=%2243%22%20cy=%22134%22%20r=%221.5%22/%3E%3Ccircle%20cx=%2251%22%20cy=%22134%22%20r=%221.5%22/%3E%20%3Cpath%20d=%22M168%20104v24a5%205%200%201%201-3-4.6V108l14-4v20a5%205%200%201%201-3-4.6V102z%22/%3E%20%3Crect%20x=%22118%22%20y=%22160%22%20width=%2234%22%20height=%2224%22%20rx=%225%22/%3E%3Ccircle%20cx=%22135%22%20cy=%22172%22%20r=%226%22/%3E%3Cpath%20d=%22M127%20160l3-5h10l3%205%22/%3E%20%3Ccircle%20cx=%22190%22%20cy=%22180%22%20r=%228%22/%3E%3Cpath%20d=%22M190%20166v-4M190%20198v-4M176%20180h-4M208%20180h-4%22/%3E%20%3Cpath%20d=%22M78%20176l6-12%206%2012%206-12%206%2012%22/%3E%20%3Cpath%20d=%22M100%20120c0-6%206-8%209-4%203-4%209-2%209%204%200%205-9%2010-9%2010s-9-5-9-10z%22/%3E%20%3C/g%3E%3C/svg%3E");
   }
 
   /* Loading placeholders: a light band sweeps across, as in Facebook's app. */
@@ -417,14 +546,22 @@
     position: absolute;
     inset: 0;
     transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, hsl(var(--background) / 0.55), transparent);
-    animation: skeleton-sweep 1.4s ease-in-out infinite;
+    background: linear-gradient(90deg, transparent, hsl(var(--background) / 0.4), transparent);
+    animation: skeleton-sweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   }
   @keyframes skeleton-sweep {
     to { transform: translateX(100%); }
   }
   @media (prefers-reduced-motion: reduce) {
     .skeleton-shimmer::after { animation: none; display: none; }
+  }
+
+  /* The pull-to-refresh ring: one easy turn a second, never a frantic spin. */
+  .animate-spin-calm {
+    animation: spin 1.1s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-spin-calm { animation-duration: 2.4s; }
   }
 
   .animate-spin-slow {
@@ -497,14 +634,46 @@
   animation: image-shimmer 1.5s ease-in-out infinite;
 }
 /* Apps don't show scrollbars (the Android app and the installed app; the website keeps them). */
-.app-shell,
-.app-shell * {
+/* Ember is a phone app first: no scrollbar shows anywhere, on the website too. Scrolling still
+   works with a finger, a wheel, a trackpad or the keyboard. */
+html,
+body,
+* {
   scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.app-shell ::-webkit-scrollbar {
+::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
+}
+/* No rubber-band bounce or pull-to-refresh on the page itself, so the app sits still like a
+   native one. Inner lists still scroll with their own momentum. */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+/* Phones and tablets get the same native manners as the Android app: no grey flash on tap,
+   no long-press menu, no stray text selection (typing and .select-text still work). */
+@media (pointer: coarse) {
+  html,
+  html * {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  html :is(input, textarea, [contenteditable="true"], .select-text, .select-text *) {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+  html :is(img, a, video) {
+    -webkit-user-drag: none;
+  }
+  html :focus:not(:focus-visible) {
+    outline: none;
+  }
 }
 
 /* Touch screens: small icon buttons (24–32 px) get an invisible 44 px tap area, as Apple and
@@ -571,3 +740,117 @@
 body.keyboard-shown .chat-keyboard-panel {
   display: none !important;
 }
+
+/* Reels: the tab bar steps out of the way while the comment sheet is up (html[data-immersive]),
+   and the reel's own buttons and caption fade as the video shrinks above the sheet. */
+html[data-immersive] .app-dock {
+  translate: 0 calc(100% + 28px);
+  opacity: 0;
+  pointer-events: none;
+}
+.reel-chrome {
+  transition: opacity 220ms ease-out;
+}
+/* !important: the caption and buttons also carry framer-motion's inline opacity. */
+.reel-shrunk .reel-chrome {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+/* Holding a reel to pause it: the buttons and caption step aside so you see the whole picture. */
+.reel-held .reel-chrome {
+  opacity: 0 !important;
+  transition-duration: 160ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-dock, .reel-stage { transition-duration: 1ms !important; }
+}
+
+/* Calls: rings breathing out from the photo while it rings, a slow glow once you're talking,
+   and the photo and buttons settling in as the call opens. */
+@keyframes call-ring {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+@keyframes call-glow {
+  0%, 100% { transform: scale(1.04); opacity: 0.35; }
+  50% { transform: scale(1.14); opacity: 0.6; }
+}
+@keyframes call-rise {
+  from { transform: translateY(18px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes call-drift {
+  from { transform: scale(1.25) translate3d(-2%, -1%, 0); }
+  to { transform: scale(1.35) translate3d(2%, 1%, 0); }
+}
+.call-ring { animation: call-ring 2.4s cubic-bezier(0.2, 0.6, 0.35, 1) infinite; }
+.call-glow { animation: call-glow 3.2s ease-in-out infinite; }
+.call-avatar-in { animation: call-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.call-controls-in { animation: call-rise 520ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.call-backdrop { animation: call-drift 18s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  .call-ring, .call-glow, .call-backdrop, .call-avatar-in, .call-controls-in { animation: none; }
+}
+@keyframes call-accept {
+  0%, 70%, 100% { transform: translateY(0); }
+  80% { transform: translateY(-6px); }
+  90% { transform: translateY(0); }
+  95% { transform: translateY(-3px); }
+}
+.call-accept { animation: call-accept 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .call-accept { animation: none; } }
+
+/* Settings: icon tiles tinted with their section's ink, and the sections settling in one after
+   another as the page opens. */
+.settings-tile {
+  display: flex;
+  height: 2rem;
+  width: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--tile, hsl(var(--foreground)));
+  background: color-mix(in srgb, var(--tile, hsl(var(--foreground))) 13%, transparent);
+}
+.dark .settings-tile {
+  color: color-mix(in srgb, var(--tile, hsl(var(--foreground))) 55%, white);
+  background: color-mix(in srgb, var(--tile, hsl(var(--foreground))) 26%, transparent);
+}
+@keyframes settings-rise {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.settings-stagger > * { animation: settings-rise 460ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.settings-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.settings-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.settings-stagger > *:nth-child(4) { animation-delay: 110ms; }
+.settings-stagger > *:nth-child(5) { animation-delay: 140ms; }
+.settings-stagger > *:nth-child(6) { animation-delay: 170ms; }
+.settings-stagger > *:nth-child(7) { animation-delay: 200ms; }
+.settings-stagger > *:nth-child(8) { animation-delay: 225ms; }
+.settings-stagger > *:nth-child(n+9) { animation-delay: 250ms; }
+@media (prefers-reduced-motion: reduce) { .settings-stagger > * { animation: none; } }
+
+/* Rows that scroll sideways fade at the edge, so you can tell there's more. */
+.chip-row {
+  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+}
+@media (min-width: 640px) { .chip-row { mask-image: none; } }
+
+/* A page's cards settle in one after another as it opens. */
+@keyframes page-rise {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.page-stagger > * { animation: page-rise 440ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.page-stagger > *:nth-child(2) { animation-delay: 45ms; }
+.page-stagger > *:nth-child(3) { animation-delay: 90ms; }
+.page-stagger > *:nth-child(4) { animation-delay: 130ms; }
+.page-stagger > *:nth-child(5) { animation-delay: 165ms; }
+.page-stagger > *:nth-child(6) { animation-delay: 195ms; }
+.page-stagger > *:nth-child(n+7) { animation-delay: 220ms; }
+@media (prefers-reduced-motion: reduce) { .page-stagger > * { animation: none; } }
+@keyframes auth-glow { 0%,100% { opacity: .8; transform: translateX(-50%) scale(1); } 50% { opacity: 1; transform: translateX(-50%) scale(1.06); } }
+.auth-glow { animation: auth-glow 9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .auth-glow { animation: none; } }

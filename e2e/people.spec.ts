@@ -25,11 +25,13 @@ test.describe("profiles and friends", () => {
     await expect(page.getByRole("button", { name: "Add to story" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Edit profile" })).toBeVisible();
     const chips = page.getByRole("navigation", { name: "Profile sections" });
-    // Only sections with something in them: no videos, so no Videos chip; your own Albums stays.
+    // The same tabs on every profile: Posts, Photos and About always; Videos and Albums only once
+    // there are some (an album is made from Photos).
     await expect(chips.getByRole("button", { name: /^Posts/ })).toBeVisible();
+    await expect(chips.getByRole("button", { name: /^Photos/ })).toBeVisible();
     await expect(chips.getByRole("button", { name: /^About/ })).toBeVisible();
     await expect(chips.getByRole("button", { name: /^Videos/ })).toHaveCount(0);
-    await expect(chips.getByRole("button", { name: /^Albums/ })).toBeVisible();
+    await expect(chips.getByRole("button", { name: /^Albums/ })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Add to story" }).click();
     await expect(page).toHaveURL(/\/$/);
@@ -48,14 +50,23 @@ test.describe("groups", () => {
   test("creating a group makes you its admin and opens it", async ({ page }) => {
     await signIn(page, "bob");
     await page.goto("/groups");
-    await page.getByRole("button", { name: "Create group" }).click();
+    await page.getByRole("button", { name: "Start a group" }).first().click();
     const name = `E2E Group ${Date.now()}`;
-    await page.getByLabel("Group Name").fill(`  ${name}  `);
-    await page.getByRole("dialog").getByRole("button", { name: "Create Group" }).click();
+    const dialog = page.getByRole("dialog");
+    // Two steps: a name (and photo), then who can join.
+    await dialog.getByLabel("Group name").fill(`  ${name}  `);
+    await dialog.getByRole("button", { name: "Next" }).click();
+    await dialog.getByRole("button", { name: "Create and invite friends" }).click();
 
+    // The new group opens with the invite list; close it to see the group.
+    await expect(page).toHaveURL(/\/groups\/[0-9a-f-]{36}/);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Joined/ })).toBeVisible();
-    await page.getByRole("group", { name: "Group sections" }).getByRole("button", { name: /^Members/ }).click();
+    // A member's main button invites people (Leave is in the ⋯ menu).
+    await expect(page.getByRole("button", { name: "Invite", exact: true })).toBeVisible();
+    await page.getByRole("tablist", { name: "Group sections" }).getByRole("tab", { name: /^Members/ }).click();
     await expect(page.getByText("Creator · admin")).toBeVisible();
   });
 

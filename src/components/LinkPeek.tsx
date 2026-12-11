@@ -136,7 +136,7 @@ const LinkPeek = () => {
                 <AvatarImage src={profile.avatar_url || undefined} className="object-cover" />
                 <AvatarFallback className="bg-secondary text-2xl">{profile.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
               </Avatar>
-              <p className="mt-2 text-xl font-bold">{profile.full_name || "Someone"}</p>
+              <p className="mt-2 font-display text-[22px] font-medium">{profile.full_name || "Someone"}</p>
               {profile.location && <p className="flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="h-4 w-4" /> {profile.location}</p>}
               {profile.bio && <p className="mt-2 line-clamp-3 text-[15px]">{profile.bio}</p>}
               <div className="mt-4 grid grid-cols-2 gap-2">

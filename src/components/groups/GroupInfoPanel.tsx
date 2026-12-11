@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import GroupInitials from "@/components/groups/GroupInitials";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
-import { ArrowLeft, BellOff, ChevronRight, ExternalLink, Image as ImageIcon, ImagePlus, LogOut, Pencil, Star, MoreVertical, Phone, Search, ShieldCheck, ShieldOff, UserMinus, UserPlus, Users, Video } from "@/components/icons";
+import { BellOff, ExternalLink, Image as ImageIcon, ImagePlus, LogOut, Pencil, Star, MoreVertical, Phone, Search, ShieldCheck, ShieldOff, UserMinus, UserPlus, Video } from "@/components/icons";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -14,7 +14,9 @@ import AddGroupMembersDialog from "@/components/AddGroupMembersDialog";
 import EditGroupModal from "@/components/EditGroupModal";
 import { Switch } from "@/components/ui/switch";
 import type { GroupInfo } from "@/lib/group-chats";
-import { friendlyError } from "@/lib/utils";
+import { cn, friendlyError } from "@/lib/utils";
+import { AnimatePresence, m as motion } from "framer-motion";
+import { InfoActions, InfoHero, InfoRow, InfoSection, InfoShell, MediaStrip } from "@/components/chat/InfoParts";
 import { cancelDelete, deleteLater } from "@/lib/pending-deletes";
 import { ToastAction } from "@/components/ui/toast";
 
@@ -98,121 +100,124 @@ const GroupInfoPanel = ({ group, members, currentUserId, onClose, onChanged, onC
     onLeft();
   };
 
+  const memberLabel = `${members.length} ${members.length === 1 ? "member" : "members"}`;
   return (
-    <div className="absolute inset-0 z-20 flex flex-col overflow-y-auto bg-background animate-in slide-in-from-right-10 fade-in-0 duration-200">
-      <div className="sticky top-0 z-10 flex items-center justify-between bg-background/90 px-1.5 pb-1 pt-[max(0.375rem,env(safe-area-inset-top))] backdrop-blur">
-        <Button variant="ghost" size="icon" className="h-10 w-10 [&_svg]:size-6" aria-label="Back to the chat" onClick={onClose}>
-          <ArrowLeft />
-        </Button>
-        {/* Every group has a page too (posts, members, events), group chats included. */}
-        <Button variant="ghost" size="icon" className="h-10 w-10 [&_svg]:size-5" aria-label="Open the group's page" title="Open the group's page" onClick={() => navigate(`/groups/${group.id}`)}>
+    <InfoShell
+      title={group.name}
+      onClose={onClose}
+      label={`${group.name}, group info`}
+      headerRight={
+        // Every group has a page too (posts, members, events), group chats included.
+        <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full [&_svg]:size-5" aria-label="Open the group's page" title="Open the group's page" onClick={() => navigate(`/groups/${group.id}`)}>
           <ExternalLink />
         </Button>
-      </div>
+      }
+    >
+      <InfoHero
+        photo={
+          <Avatar className="h-28 w-28">
+            <AvatarImage src={group.image_url || undefined} className="object-cover" />
+            <AvatarFallback><GroupInitials id={group.id} name={group.name} className="text-4xl" /></AvatarFallback>
+          </Avatar>
+        }
+        title={
+          <>
+            <h2 className="min-w-0 break-words font-display text-[26px] font-medium leading-tight">{group.name}</h2>
+            {(isAdmin || isCreator) && (
+              <Button variant="ghost" size="icon" className="h-9 w-9 flex-shrink-0 rounded-full text-muted-foreground" aria-label="Edit group name, description and picture" title="Edit group" onClick={() => setShowEdit(true)}>
+                <Pencil className="h-4 w-4" />
+              </Button>
+            )}
+          </>
+        }
+        subtitle={`Group · ${memberLabel}`}
+      />
 
-      {/* Picture, name, member count, quick actions */}
-      <div className="flex flex-col items-center px-6 pb-5 text-center">
-        <Avatar className="h-32 w-32">
-          <AvatarImage src={group.image_url || undefined} className="object-cover" />
-          <AvatarFallback><GroupInitials id={group.id} name={group.name} className="text-4xl" /></AvatarFallback>
-        </Avatar>
-        <div className="mt-4 flex max-w-full items-center gap-1">
-          <h2 className="min-w-0 break-words font-display text-2xl font-bold leading-tight">{group.name}</h2>
-          {(isAdmin || isCreator) && (
-            <Button variant="ghost" size="icon" className="h-9 w-9 flex-shrink-0 rounded-full text-muted-foreground" aria-label="Edit group name, description and picture" title="Edit group" onClick={() => setShowEdit(true)}>
-              <Pencil className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-        <p className="mt-1 text-muted-foreground">Group · {members.length} {members.length === 1 ? "member" : "members"}</p>
-        <div className="mt-5 flex gap-3">
-          {[
-            { icon: Phone, label: "Voice", action: () => onCall(true) },
-            { icon: Video, label: "Video", action: () => onCall(false) },
-            { icon: UserPlus, label: "Add", action: () => setShowAdd(true) },
-            { icon: Search, label: "Search", action: () => setSearching(true) },
-          ].map(({ icon: Icon, label, action }) => (
-            <button key={label} type="button" onClick={action} className="flex w-[72px] flex-col items-center gap-1.5 rounded-2xl border border-border py-3 text-sm hover:bg-secondary">
-              <Icon className="h-5 w-5 text-primary" />
-              {label}
-            </button>
-          ))}
-          {onWallpaper && (
-            <button type="button" onClick={onWallpaper} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-secondary">
-              <ImagePlus className="h-5 w-5 text-muted-foreground" />
-              <span className="flex-1 text-[15px] font-medium">Wallpaper</span>
-              <ChevronRight className="h-5 w-5 text-muted-foreground" />
-            </button>
-          )}
-        </div>
-      </div>
+      <InfoActions
+        items={[
+          { icon: Phone, label: "Voice", onClick: () => onCall(true) },
+          { icon: Video, label: "Video", onClick: () => onCall(false) },
+          { icon: UserPlus, label: "Add", onClick: () => setShowAdd(true) },
+          { icon: Search, label: "Search", onClick: () => setSearching(true) },
+        ]}
+      />
 
       {(group.description || creator) && (
-        <div className="border-t border-border px-5 py-4">
-          {group.description && <p className="whitespace-pre-wrap break-words text-[15px] text-muted-foreground">{group.description}</p>}
-          <p className="mt-2 text-sm text-muted-foreground">
-            Created by {creator?.id === currentUserId ? "you" : creator?.full_name || "someone"}, {format(new Date(group.created_at), "dd/MM/yyyy")}
-          </p>
-        </div>
+        <InfoSection>
+          <div className="px-4 py-3.5">
+            {group.description && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{group.description}</p>}
+            <p className={cn("text-[13px] text-muted-foreground", group.description && "mt-2")}>
+              Created by {creator?.id === currentUserId ? "you" : creator?.full_name || "someone"}, {format(new Date(group.created_at), "d MMM yyyy")}
+            </p>
+          </div>
+        </InfoSection>
       )}
 
       {onOpenGallery && (
-        <div className="border-t border-border py-1">
-          {([
-            { tab: "media", icon: ImageIcon, label: "Media, links and voice" },
-            { tab: "starred", icon: Star, label: "Starred messages" },
-          ] as const).map(({ tab, icon: Icon, label }) => (
-            <button key={tab} type="button" onClick={() => onOpenGallery(tab)} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-secondary">
-              <Icon className="h-5 w-5 text-muted-foreground" />
-              <span className="flex-1 text-[15px] font-medium">{label}</span>
-              <ChevronRight className="h-5 w-5 text-muted-foreground" />
-            </button>
-          ))}
-        </div>
+        <InfoSection title="Shared in this group" delay={0.03}>
+          <InfoRow icon={ImageIcon} label="Media, links and voice" onClick={() => onOpenGallery("media")} />
+          <MediaStrip scope={{ kind: "group", groupId: group.id }} onOpen={() => onOpenGallery("media")} />
+          <InfoRow icon={Star} label="Starred messages" onClick={() => onOpenGallery("starred")} />
+        </InfoSection>
       )}
 
-      {onToggleMute && (
-        <label className="flex cursor-pointer items-center gap-3 border-t border-border px-5 py-3.5">
-          <BellOff className="h-5 w-5 text-muted-foreground" />
-          <span className="flex-1">
-            <span className="block text-[15px] font-medium">Mute notifications</span>
-            <span className="block text-xs text-muted-foreground">No sound for new messages in this group</span>
-          </span>
-          <Switch checked={muted} onCheckedChange={() => onToggleMute()} aria-label="Mute notifications" />
-        </label>
+      {(onToggleMute || onWallpaper) && (
+        <InfoSection title="This chat" delay={0.06}>
+          {onToggleMute && (
+            <InfoRow
+              as="label"
+              icon={BellOff}
+              label="Mute notifications"
+              hint="No sound for new messages"
+              right={<Switch checked={muted} onCheckedChange={() => onToggleMute()} aria-label="Mute notifications" />}
+            />
+          )}
+          {onWallpaper && <InfoRow icon={ImagePlus} label="Wallpaper" onClick={onWallpaper} />}
+        </InfoSection>
       )}
 
       {/* Members */}
-      <div className="border-t border-border px-2 pb-6 pt-3">
-        <div className="flex items-center justify-between px-3 pb-1">
-          <p className="text-sm font-semibold text-muted-foreground">{members.length} {members.length === 1 ? "member" : "members"}</p>
-          <Button variant="ghost" size="icon" className="h-9 w-9" aria-label="Search members" onClick={() => setSearching((s) => !s)}>
-            <Search className="h-5 w-5" />
-          </Button>
-        </div>
-        {searching && (
-          <div className="px-3 pb-2">
-            <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search members" aria-label="Search members" className="rounded-full" />
-          </div>
-        )}
-        <button type="button" onClick={() => setShowAdd(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-secondary">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground"><UserPlus className="h-5 w-5" /></span>
-          <span className="font-medium">Add people</span>
+      <InfoSection
+        delay={0.09}
+        title={
+          <span className="flex items-center justify-between">
+            {memberLabel}
+            <button type="button" className="press -my-1 flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary" aria-label="Search members" onClick={() => setSearching((v) => !v)}>
+              <Search className="h-[18px] w-[18px]" />
+            </button>
+          </span>
+        }
+      >
+        <AnimatePresence initial={false}>
+          {searching && (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
+              <div className="p-2.5">
+                <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search members" aria-label="Search members" className="h-10 rounded-full bg-secondary border-0" />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <button type="button" onClick={() => setShowAdd(true)} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-secondary/60">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground"><UserPlus className="h-5 w-5" /></span>
+          <span className="text-[15px] font-medium">Add people</span>
         </button>
         {shown.map((m) => {
           const you = m.id === currentUserId;
           const canManage = isAdmin && !you && m.id !== group.created_by && (m.role !== "admin" || isCreator);
           return (
-            <div key={m.id} className="flex items-center gap-3 rounded-xl px-3 py-2">
+            <div key={m.id} className="flex items-center gap-3 px-3.5 py-2">
               <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => navigate(`/profile/${m.id}`)}>
-                <Avatar className="h-11 w-11">
+                <Avatar className="h-10 w-10">
                   <AvatarImage src={m.avatar_url || undefined} />
                   <AvatarFallback>{m.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
                 </Avatar>
                 <span className="min-w-0 truncate text-[15px] font-medium">{you ? "You" : m.full_name || "Anonymous"}</span>
               </button>
               {m.role === "admin" && (
-                <span className="flex-shrink-0 rounded-md bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">Group admin</span>
+                <span className="flex-shrink-0 rounded-full bg-primary/12 px-2.5 py-0.5 text-xs font-semibold text-primary">{m.id === group.created_by ? "Creator" : "Admin"}</span>
+              )}
+              {m.role === "moderator" && (
+                <span className="flex-shrink-0 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">Moderator</span>
               )}
               {canManage && (
                 <ActionMenu>
@@ -236,10 +241,11 @@ const GroupInfoPanel = ({ group, members, currentUserId, onClose, onChanged, onC
             </div>
           );
         })}
-        <button type="button" onClick={() => setConfirm({ kind: "leave" })} className="mt-2 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left font-medium text-destructive hover:bg-destructive/10">
-          <LogOut className="h-5 w-5" /> Exit group
-        </button>
-      </div>
+      </InfoSection>
+
+      <InfoSection delay={0.12}>
+        <InfoRow icon={LogOut} label="Exit group" danger onClick={() => setConfirm({ kind: "leave" })} />
+      </InfoSection>
 
       <AddGroupMembersDialog
         open={showAdd}
@@ -270,7 +276,7 @@ const GroupInfoPanel = ({ group, members, currentUserId, onClose, onChanged, onC
           setConfirm(null);
         }}
       />
-    </div>
+    </InfoShell>
   );
 };
 

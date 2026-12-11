@@ -79,6 +79,8 @@ interface ChatBubbleProps {
   isFirstInGroup?: boolean;
   /** The other person's name, shown on quotes of their messages. */
   otherName?: string | null;
+  /** The other person's photo, beside their voice notes. */
+  otherAvatar?: string | null;
   starred?: boolean;
   onToggleStar?: (message: ChatMessage) => void;
   onForward?: (message: ChatMessage) => void;
@@ -109,6 +111,7 @@ const ChatBubble = ({
   theme = "default",
   isFirstInGroup = true,
   otherName,
+  otherAvatar,
   starred = false,
   onToggleStar,
   onForward,
@@ -378,7 +381,7 @@ const ChatBubble = ({
           )}
           {/* Voice */}
           {isVoice && message.image_url && (
-            <VoiceMessagePlayer audioUrl={message.image_url} duration={voiceSeconds(message.content)} isOwnMessage={isCurrentUser} />
+            <VoiceMessagePlayer audioUrl={message.image_url} duration={voiceSeconds(message.content)} isOwnMessage={isCurrentUser} avatarUrl={isCurrentUser ? undefined : otherAvatar} name={isCurrentUser ? undefined : otherName} />
           )}
           {/* Video */}
           {isVideo && src && (
@@ -434,7 +437,9 @@ const ChatBubble = ({
               {chatLink && !isMedia && <LinkPreview url={chatLink} className="mt-1.5 mb-0.5 max-w-[280px] bg-background/90 text-foreground" />}
             </>
           ) : isVoice ? (
-            <div className="flex justify-end px-1 pb-0.5">{meta}</div>
+            // The time sits on the line of the note's length, as on WhatsApp (left of your own
+            // photo on your notes, in the corner on theirs).
+            <div className={cn("-mt-[18px] flex px-1 pb-0.5", isCurrentUser ? "justify-start pl-[84px]" : "justify-end")}>{meta}</div>
           ) : (
             meta
           )}

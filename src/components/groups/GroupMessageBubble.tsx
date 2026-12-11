@@ -226,7 +226,7 @@ const GroupMessageBubble = ({
           {sticker ? (
             <img loading="lazy" decoding="async" src={stickerSrc!} alt={ownSticker ? `${stickerName(ownSticker)} sticker` : "Sticker"} draggable={false} className="block h-32 w-32 select-none object-contain drop-shadow-md animate-sticker-pop" />
           ) : voice ? (
-            <VoiceMessagePlayer audioUrl={m.image_url!} duration={voiceSeconds(m.content)} isOwnMessage={mine} />
+            <VoiceMessagePlayer audioUrl={m.image_url!} duration={voiceSeconds(m.content)} isOwnMessage={mine} avatarUrl={mine ? undefined : senderAvatar} name={mine ? undefined : senderName} />
           ) : m.image_url && kind === "video" ? (
             <video src={src} controls={!sending} playsInline preload="metadata" className="mt-1 max-h-72 w-full rounded-md bg-black" />
           ) : m.image_url ? (
@@ -259,7 +259,7 @@ const GroupMessageBubble = ({
           )}
           <p className={cn(
             "text-right text-[11px] leading-none",
-            bare ? "absolute bottom-1 right-1 rounded-full bg-black/55 px-1.5 py-1 text-white" : showText ? "-mt-3.5" : "mt-1",
+            bare ? "absolute bottom-1 right-1 rounded-full bg-black/55 px-1.5 py-1 text-white" : showText ? "-mt-3.5" : voice ? (mine ? "-mt-3 pb-0.5 text-left pl-[84px]" : "-mt-3 pb-0.5") : "mt-1",
             !bare && (mine ? "text-white/70" : "text-muted-foreground")
           )}>
             {pinned && <Pin className="mr-1 inline h-3 w-3 -translate-y-px" aria-label="Pinned" />}

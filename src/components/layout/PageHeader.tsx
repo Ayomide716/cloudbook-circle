@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { m as motion } from "framer-motion";
 import type { LucideIcon } from "@/components/icons";
 import { ArrowLeft, Search } from "@/components/icons";
 import { useNavigate } from "react-router-dom";
@@ -49,7 +50,14 @@ export const PageHeader = ({ title, subtitle, actions, children, back, className
     <div className={cn("flex gap-2", subtitle ? "items-start" : "items-center")}>
       {back && <BackButton />}
       <div className="min-w-0 flex-1">
-        <h1 className="font-display text-2xl font-extrabold tracking-tight truncate">{title}</h1>
+        <motion.h1
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          className="font-display text-[26px] font-medium leading-tight tracking-tight truncate"
+        >
+          {title}
+        </motion.h1>
         {subtitle && <p className="text-sm text-muted-foreground mt-0.5">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
@@ -121,10 +129,22 @@ interface ChipsProps<T extends string> {
   label: string;
 }
 
-/** Teal filter chips, the same style as the feed's All / Friends / Digest. */
+/**
+ * Filter chips. The dark pill slides to the chip you tap, the row fades at its edges when it
+ * scrolls, and the chosen chip scrolls into view, so nothing runs off the screen unseen.
+ */
 export function Chips<T extends string>({ options, value, onChange, label }: ChipsProps<T>) {
+  const id = useId();
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Only the row scrolls sideways, never the page.
+    const r = row.current;
+    const el = r?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (!r || !el || r.scrollWidth <= r.clientWidth) return;
+    r.scrollTo?.({ left: el.offsetLeft - (r.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
+  }, [value]);
   return (
-    <div role="group" aria-label={label} className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 scrollbar-hide sm:mx-0 sm:px-0">
+    <div ref={row} role="group" aria-label={label} className="chip-row relative -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 scrollbar-hide sm:mx-0 sm:px-0">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -134,17 +154,22 @@ export function Chips<T extends string>({ options, value, onChange, label }: Chi
             onClick={() => onChange(o.value)}
             aria-pressed={active}
             className={cn(
-              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5",
-              active
-                ? "bg-foreground text-background"
-                : "bg-secondary text-foreground hover:bg-secondary/80"
+              "press relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors duration-200 [&_svg]:h-3.5 [&_svg]:w-3.5",
+              active ? "text-background" : "bg-secondary text-foreground hover:bg-secondary/80"
             )}
           >
-            {o.icon && <o.icon className="h-4 w-4" />}
-            {o.label}
+            {active && (
+              <motion.span layoutId={`chip-${id}`} className="absolute inset-0 rounded-full bg-foreground" transition={{ type: "spring", stiffness: 520, damping: 38 }} aria-hidden="true" />
+            )}
+            <span className="relative inline-flex items-center gap-1.5">
+              {o.icon && <o.icon className="h-4 w-4" />}
+              {o.label}
+            </span>
           </button>
         );
       })}
+      {/* Room after the last chip, so it never sits flush on the screen's edge. */}
+      <span className="w-2 shrink-0 sm:hidden" aria-hidden="true" />
     </div>
   );
 }

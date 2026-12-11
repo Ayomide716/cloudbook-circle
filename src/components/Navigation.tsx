@@ -227,7 +227,7 @@ export const AppNavigation = ({ currentUserId, hideMobileTopBar = false }: Navig
     <>
       {/* Top bar - minimal brand + search + actions */}
       <header className={cn(
-        "sticky top-0 z-50 safe-area-top glass-strong border-b border-border/50 max-md:bg-background max-md:border-x-0 max-md:border-t-0",
+        "sticky top-0 z-50 safe-area-top glass-strong border-b border-border/60 max-md:bg-background/80 max-md:backdrop-blur-xl max-md:backdrop-saturate-150 max-md:border-x-0 max-md:border-t-0",
         "transition-transform duration-200 ease-out",
         noMobileTopBar && "max-md:hidden",
         // Reels draws its own top bar (For you / Friends on phones, a full bar on bigger screens).
@@ -240,7 +240,7 @@ export const AppNavigation = ({ currentUserId, hideMobileTopBar = false }: Navig
             <div className="flex items-center gap-1 shrink-0">
             {/* The wordmark: "ember." in the display font. */}
             <Link to="/" className="shrink-0 flex items-center" aria-label="Ember home">
-              <Wordmark className="text-[28px]" />
+              <Wordmark className="text-[30px]" />
             </Link>
             </div>
 
@@ -393,7 +393,7 @@ export const AppNavigation = ({ currentUserId, hideMobileTopBar = false }: Navig
                             </AvatarFallback>
                           </Avatar>
                           <div>
-                            <p className="font-semibold font-display">{userProfile?.full_name || "User"}</p>
+                            <p className="font-medium font-display">{userProfile?.full_name || "User"}</p>
                             <p className="text-xs text-muted-foreground">View your profile</p>
                           </div>
                         </div>

@@ -388,7 +388,7 @@ const GroupVideoCall = ({
       {peerList.map((p) => <StreamAudio key={p.userId} stream={p.stream} />)}
 
       {isFullscreen ? (
-        <div role="dialog" aria-label={`Group call in ${groupName}`} className="fixed inset-0 z-50 flex flex-col bg-neutral-950 text-white animate-in fade-in-0 duration-200">
+        <div role="dialog" aria-label={`Group call in ${groupName}`} className="fixed inset-0 z-50 flex flex-col bg-[#17130F] text-white animate-in fade-in-0 zoom-in-[0.98] duration-300">
           <DarkStatusBar />
           <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
             <div className="flex min-w-0 items-center gap-2">
@@ -457,12 +457,12 @@ const GroupVideoCall = ({
           {...drag.handlers}
           role="dialog"
           aria-label={`Group call in ${groupName}`}
-          className="fixed z-50 bottom-24 right-3 md:bottom-6 md:right-6 w-[min(20rem,calc(100vw-1.5rem))] touch-none select-none cursor-grab active:cursor-grabbing rounded-3xl bg-neutral-900/95 p-2.5 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-xl animate-in fade-in-0 zoom-in-95 duration-200"
+          className="fixed z-50 bottom-24 right-3 md:bottom-6 md:right-6 w-[min(20rem,calc(100vw-1.5rem))] touch-none select-none cursor-grab active:cursor-grabbing rounded-3xl bg-[#1F1A15]/95 p-2.5 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-xl animate-in fade-in-0 zoom-in-95 duration-200"
         >
           <div className="flex items-center gap-2.5">
             <div className="flex -space-x-3 shrink-0">
               {[me, ...peerList].slice(0, 2).map((p) => (
-                <Avatar key={p.userId} className="h-9 w-9 ring-2 ring-neutral-900">
+                <Avatar key={p.userId} className="h-9 w-9 ring-2 ring-[#1F1A15]">
                   <AvatarImage src={p.avatar || undefined} alt="" />
                   <AvatarFallback className="bg-primary/30 text-white text-xs">
                     {(p.userId === currentUserId ? currentUserName : p.name)?.[0]?.toUpperCase()}

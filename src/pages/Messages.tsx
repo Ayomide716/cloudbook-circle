@@ -16,8 +16,10 @@ import GifPicker from "@/components/GifPicker";
 import ChatBubble from "@/components/ChatBubble";
 import type { ChatMessage } from "@/components/ChatBubble";
 import ChatSettingsModal from "@/components/ChatSettingsModal";
+import ContactInfoPanel from "@/components/chat/ContactInfoPanel";
+import { AnimatePresence } from "framer-motion";
 import MessageSearch from "@/components/MessageSearch";
-import AIChatCompanion from "@/components/AIChatCompanion";
+import AIChatCompanion, { AIMark } from "@/components/AIChatCompanion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -208,6 +210,9 @@ const Messages = () => {
   const chatTheme = sharedTheme ?? ownTheme;
   const [disappearingMinutes, setDisappearingMinutes] = useState<number | null>(null);
   const [showChatSettings, setShowChatSettings] = useState(false);
+  // The person's page inside the chat (tap their name or photo).
+  const [showContact, setShowContact] = useState(false);
+  useEffect(() => { setShowContact(false); }, [selectedConversation?.id]);
   const [showMessageSearch, setShowMessageSearch] = useState(false);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   
@@ -1111,6 +1116,7 @@ const Messages = () => {
           theme={chatTheme}
           isFirstInGroup={isFirstInGroup}
           otherName={selectedConversation?.full_name}
+          otherAvatar={selectedConversation?.avatar_url}
           starred={isStarred(message.id)}
           onToggleStar={handleToggleStar}
           onForward={setForwarding}
@@ -1127,7 +1133,7 @@ const Messages = () => {
       </>
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps -- starVersion stands for the starred list
-  }, [msgRows, unreadRow, unread, selection, currentUserId, highlightedMessageId, chatTheme, getReplyMessage, selectedConversation?.full_name, starVersion, handleToggleStar, retrySend, startSelect, toggleSelected, askDelete, togglePin, pins, showInfo, showRead, isSelfChat]);
+  }, [msgRows, unreadRow, unread, selection, currentUserId, highlightedMessageId, chatTheme, getReplyMessage, selectedConversation?.full_name, selectedConversation?.avatar_url, starVersion, handleToggleStar, retrySend, startSelect, toggleSelected, askDelete, togglePin, pins, showInfo, showRead, isSelfChat]);
 
   const rowDayLabel = useCallback((index: number) => {
     const row = msgRows[index];
@@ -1164,7 +1170,7 @@ const Messages = () => {
               <div className="px-3 pt-3 pb-2.5 sm:p-4 md:border-b flex-shrink-0">
                 <div className="flex items-center gap-1.5">
                   {/* Chats is a tab in the bottom bar now, so there's nowhere to go "back" to. */}
-                  <h2 className="flex-1 pl-1 font-display text-2xl sm:text-xl font-extrabold tracking-tight md:pl-0 md:font-bold">Chats</h2>
+                  <h2 className="flex-1 pl-1 font-display text-2xl sm:text-xl font-medium tracking-tight md:pl-0 md:font-medium">Chats</h2>
                   {/* Less-used places live in ⋯, as on WhatsApp, so the header stays clear. */}
                   <ActionMenu>
                     <ActionMenuTrigger asChild>
@@ -1205,27 +1211,20 @@ const Messages = () => {
               <div className="flex-1 overflow-y-auto max-md:px-3 max-md:pb-24">
                 {/* AI Companion Entry */}
                 {features.cloudBuddy && (
-                <div
+                <button
+                  type="button"
                   className={cn(
-                    "flex items-center gap-3 p-3 sm:p-4 cursor-pointer transition-all duration-200 active:scale-[0.98] border-b",
+                    "press mb-1 flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-colors",
                     showAIChat ? "bg-accent" : "hover:bg-accent/50"
                   )}
                   onClick={() => { setShowAIChat(true); setSelectedConversation(null); setSelectedGroupId(null); }}
                 >
-                  <Avatar className="h-12 w-12 flex-shrink-0 gradient-brand">
-                    <AvatarFallback className="bg-secondary text-foreground">
-                      <Bot className="h-5 w-5" />
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className="font-semibold">CloudBuddy</p>
-                      <Sparkles className="h-3.5 w-3.5 text-primary" />
-                    </div>
-                    <p className="text-sm text-muted-foreground truncate">AI companion • Ask me anything!</p>
+                  <AIMark className="h-12 w-12" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">Ember AI</p>
+                    <p className="truncate text-sm text-muted-foreground">Ask for a caption, a plan or a reply</p>
                   </div>
-                  <div className="h-3 w-3 rounded-full bg-green-500 flex-shrink-0" />
-                </div>
+                </button>
                 )}
                 {/* All · Unread · Groups, as on WhatsApp */}
                 {!showArchived && (
@@ -1366,6 +1365,26 @@ const Messages = () => {
               ) : selectedConversation ? (
                 <>
                   <WallpaperLayer wallpaper={dmWallpaper} />
+                  <AnimatePresence>
+                    {showContact && currentUserId && (
+                      <ContactInfoPanel
+                        key="contact"
+                        person={selectedConversation}
+                        currentUserId={currentUserId}
+                        isSelfChat={isSelfChat}
+                        onClose={() => setShowContact(false)}
+                        onCall={(voice) => { if (callPeer) startCall(callPeer, voice); }}
+                        onSearch={() => { setShowContact(false); setShowMessageSearch(true); }}
+                        onOpenGallery={(tab) => setGallery({ scope: { kind: "dm", otherId: selectedConversation.id }, tab })}
+                        onWallpaper={() => setWallpaperOpen(true)}
+                        onSettings={() => setShowChatSettings(true)}
+                        muted={chatPrefs.muted.includes(selectedConversation.id)}
+                        onToggleMute={() => toggleChatPref("muted", selectedConversation.id)}
+                        locked={isLocked(selectedConversation.id)}
+                        onToggleLock={isSelfChat || (isLocked(selectedConversation.id) && !showLocked) ? undefined : () => { setShowContact(false); void toggleLock(selectedConversation.id); }}
+                      />
+                    )}
+                  </AnimatePresence>
                   {/* Picking messages: what you can do with them, in the header's place (as on WhatsApp). */}
                   {selection ? (
                     <div className="border-b p-2.5 sm:p-4 max-md:pt-[max(0.625rem,env(safe-area-inset-top))] flex items-center gap-1 flex-shrink-0 bg-card" role="toolbar" aria-label="Selected messages">
@@ -1402,7 +1421,8 @@ const Messages = () => {
                     <Button variant="ghost" size="icon" className="md:hidden h-10 w-10 -ml-1 touch-target [&_svg]:size-6" aria-label="Back to conversations" onClick={() => { setSelectedConversation(null); setReplyingTo(null); setEditingMessage(null); }}>
                       <ArrowLeft className="h-5 w-5" />
                     </Button>
-                    <div className="relative">
+                    <button type="button" className="press flex min-w-0 flex-1 items-center gap-2 rounded-xl py-0.5 pr-1 text-left sm:gap-3" onClick={() => setShowContact(true)} aria-label={`${selectedConversation.full_name || "Contact"}, contact info`}>
+                    <div className="relative flex-shrink-0">
                       <Avatar className="h-10 w-10">
                         <AvatarImage src={selectedConversation.avatar_url || undefined} />
                         <AvatarFallback>{selectedConversation.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
@@ -1421,6 +1441,7 @@ const Messages = () => {
                         <OnlineStatusIndicator userId={selectedConversation.id} showText currentUserId={currentUserId || undefined} />
                       )}
                     </div>
+                    </button>
 
                     <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                     {/* Search and settings sit in a menu on phones, so the name has room. */}

@@ -26,6 +26,8 @@ interface AuthShellProps {
  */
 const AuthShell = ({ children, showPanel = true, className }: AuthShellProps) => (
   <div className="relative min-h-[100dvh] overflow-hidden bg-background">
+    {/* A soft clay glow behind the top of the page, like light through a window. */}
+    <div aria-hidden="true" className="auth-glow pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[720px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,hsl(var(--primary)/0.16),transparent)] blur-2xl" />
 
     <div className={cn("relative mx-auto grid min-h-[100dvh] w-full max-w-6xl items-center px-5 py-10 lg:grid-cols-2 lg:gap-16", !showPanel && "lg:grid-cols-1", className)}>
       {showPanel && (
@@ -50,7 +52,7 @@ const AuthShell = ({ children, showPanel = true, className }: AuthShellProps) =>
           ))}
           <div className="absolute inset-0 flex flex-col justify-center pl-4">
             <Wordmark className="text-7xl" />
-            <p className="mt-5 max-w-md font-display text-3xl font-bold leading-tight tracking-tight">
+            <p className="mt-5 max-w-md font-display text-3xl font-medium leading-tight tracking-tight">
               {TAGLINE}
             </p>
             <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted-foreground">
@@ -64,7 +66,7 @@ const AuthShell = ({ children, showPanel = true, className }: AuthShellProps) =>
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: "easeOut" }}
-        className="mx-auto w-full max-w-[400px]"
+        className="page-stagger mx-auto w-full max-w-[400px]"
       >
         {children}
       </motion.main>

@@ -70,7 +70,7 @@ const PhotoCollage = ({ images, onOpen, onDoubleTap, previews, className }: Phot
         <Blur src={previews?.[index]} />
         <img src={images[index]} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "relative h-full w-full object-cover hover:scale-[1.02]")} />
         {hidden > 0 && (
-          <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-3xl font-bold text-white font-display">
+          <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-3xl font-medium text-white font-display">
             +{hidden}
           </span>
         )}

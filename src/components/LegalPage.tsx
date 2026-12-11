@@ -39,17 +39,17 @@ const LegalPage = ({ icon: Icon, title, updated, summary, sections, contact, oth
   return (
     <div className="min-h-screen bg-background">
       <Navigation currentUserId={session?.user.id} />
-      <main className="mx-auto max-w-2xl px-4 pb-28 pt-6">
+      <main className="page-stagger mx-auto max-w-2xl px-4 pb-28 pt-6">
         <header className="flex flex-col items-center text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary text-foreground">
             <Icon className="h-7 w-7" aria-hidden="true" />
           </span>
-          <h1 className="mt-4 font-display text-[28px] font-bold tracking-tight">{title}</h1>
+          <h1 className="mt-4 font-display text-[28px] font-medium tracking-tight">{title}</h1>
           <p className="mt-1 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-muted-foreground">Last updated {updated}</p>
         </header>
 
         <section aria-label="In short" className="mt-6 rounded-2xl bg-secondary p-5">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">In short</h2>
+          <h2 className="font-display text-[19px] font-medium">In short</h2>
           <div className="text-[15px] leading-relaxed">
             <LegalList items={summary} />
           </div>
@@ -57,7 +57,7 @@ const LegalPage = ({ icon: Icon, title, updated, summary, sections, contact, oth
 
         {/* Contents: jump to a section */}
         <nav aria-label="Contents" className="sticky top-0 z-10 -mx-4 mt-6 border-b border-border bg-background/95 px-4 py-2 backdrop-blur md:top-[var(--nav-height)]">
-          <div className="flex gap-2 overflow-x-auto scrollbar-hide">
+          <div className="chip-row -mx-4 flex gap-2 overflow-x-auto px-4 scrollbar-hide">
             {sections.map((s, i) => (
               <a key={s.id} href={`#${s.id}`} className="shrink-0 rounded-full bg-secondary px-3 py-1.5 text-xs font-medium text-foreground/80 hover:bg-accent">
                 {i + 1}. {s.title}
@@ -69,7 +69,7 @@ const LegalPage = ({ icon: Icon, title, updated, summary, sections, contact, oth
         <div className="mt-4 space-y-3">
           {sections.map((s, i) => (
             <section key={s.id} id={s.id} className="scroll-mt-20 rounded-2xl border border-border bg-card p-5">
-              <h2 className="flex items-center gap-3 text-[17px] font-semibold">
+              <h2 className="flex items-center gap-3 font-display text-[19px] font-medium">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-muted-foreground">{i + 1}</span>
                 {s.title}
               </h2>

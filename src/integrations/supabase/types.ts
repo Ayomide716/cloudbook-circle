@@ -687,6 +687,7 @@ export type Database = {
         Row: {
           last_read_at: string | null
           muted_until: string | null
+          posts_seen_at: string
           group_id: string
           id: string
           joined_at: string
@@ -696,6 +697,7 @@ export type Database = {
         Insert: {
           last_read_at?: string | null
           muted_until?: string | null
+          posts_seen_at?: string
           group_id: string
           id?: string
           joined_at?: string
@@ -705,6 +707,7 @@ export type Database = {
         Update: {
           last_read_at?: string | null
           muted_until?: string | null
+          posts_seen_at?: string
           group_id?: string
           id?: string
           joined_at?: string
@@ -2628,6 +2631,9 @@ export type Database = {
     }
     Functions: {
       mark_group_read: { Args: { _group: string }; Returns: undefined }
+      mark_group_posts_seen: { Args: { _group: string }; Returns: undefined }
+      my_group_new_posts: { Args: Record<PropertyKey, never>; Returns: { group_id: string; new_posts: number }[] }
+      is_group_moderator: { Args: { _user_id: string; _group_id: string }; Returns: boolean }
       open_view_once: {
         Args: { _message: string }
         Returns: string | null

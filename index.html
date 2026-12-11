@@ -18,8 +18,8 @@
     <link rel="manifest" href="/manifest.json" />
     <!-- Open the connection to the database while the app downloads. -->
     <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
-    <!-- The display font, fetched straight away rather than after the stylesheet (the splash waits for it). -->
-    <link rel="preload" href="/node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- The serif display font, fetched straight away rather than after the stylesheet (the splash waits for it). -->
+    <link rel="preload" href="/node_modules/@fontsource-variable/newsreader/files/newsreader-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
 
     <!-- Open Graph -->
     <meta property="og:title" content="Ember — your people, closer" />
@@ -38,21 +38,21 @@
 
     <!-- The app's background from the very first frame (no white flash before the code loads). -->
     <style>
-      html { background: #FFFFFF; }
-      @media (prefers-color-scheme: dark) { html { background: #0C0C0E; } }
-      html.light { background: #FFFFFF; }
-      html.dark { background: #0C0C0E; }
+      html { background: #F6F3ED; }
+      @media (prefers-color-scheme: dark) { html { background: #1B1A17; } }
+      html.light { background: #F6F3ED; }
+      html.dark { background: #1B1A17; }
     </style>
 
 
     <!-- Splash for the installed app: "ember." rises in letter by letter, the orange dot settles,
          and it all fades into the app. Light or dark, as the app will be. -->
     <style>
-      #splash { --bg: #FFFFFF; --ink: #121212; --dot: #F2551C; position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; background: var(--bg); transition: opacity .28s cubic-bezier(.23,1,.32,1), transform .28s cubic-bezier(.23,1,.32,1); }
-      #splash.dark { --bg: #0C0C0E; --ink: #F4F4F5; --dot: #FF6929; }
+      #splash { --bg: #F6F3ED; --ink: #22201C; --dot: #B5593A; position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; background: var(--bg); transition: opacity .28s cubic-bezier(.23,1,.32,1), transform .28s cubic-bezier(.23,1,.32,1); }
+      #splash.dark { --bg: #1B1A17; --ink: #EDE8DF; --dot: #D4866A; }
       #splash[hidden] { display: none; }
       #splash.out { opacity: 0; transform: scale(1.03); pointer-events: none; }
-      #splash .word { font-family: 'Figtree Variable', 'Figtree', system-ui, sans-serif; font-weight: 800; font-size: 56px; letter-spacing: -0.045em; color: var(--ink); line-height: 1.1; display: flex; overflow: hidden; padding-bottom: .08em; }
+      #splash .word { font-family: 'Newsreader Variable', 'Newsreader', Georgia, serif; font-weight: 500; font-size: 60px; letter-spacing: -0.02em; color: var(--ink); line-height: 1.1; display: flex; overflow: hidden; padding-bottom: .08em; }
       #splash .l { display: inline-block; transform: translateY(105%); opacity: 0; animation: splash-rise .5s cubic-bezier(.23,1,.32,1) forwards; }
       #splash .dot { color: var(--dot); display: inline-block; transform: scale(.3); opacity: 0; animation: splash-dot .42s cubic-bezier(.34,1.56,.64,1) forwards; }
       #splash .l, #splash .dot { animation-play-state: paused; }
@@ -64,8 +64,8 @@
 
     <!-- Theme Color -->
     <!-- The phone's status bar takes the header's colour, so the header runs to the top of the screen. -->
-    <meta name="theme-color" content="#FFF8F1" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0C0C0E" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F6F3ED" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1B1A17" media="(prefers-color-scheme: dark)" />
 
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">

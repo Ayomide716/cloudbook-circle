@@ -290,7 +290,7 @@ const Ads = () => {
       <Navigation currentUserId={currentUserId || undefined} />
 
       {/* The same top as every other page: header at the top on phones, chips for sections. */}
-      <div className="max-w-4xl mx-auto px-4 pb-28 sm:py-6 md:pb-8 space-y-4 sm:space-y-6">
+      <div className="page-stagger max-w-4xl mx-auto px-4 pb-28 sm:py-6 md:pb-8 space-y-4 sm:space-y-6">
         <PageHeader
           back
           title="Ad Manager"
@@ -309,16 +309,16 @@ const Ads = () => {
           />
         </PageHeader>
 
-        {/* Stats Overview */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {/* Stats Overview: only once there's something to count (four zeros say nothing). */}
+        {campaigns.length > 0 && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {statTiles.map((t) => (
             <Card key={t.label} className="p-4">
               <t.icon className="h-5 w-5 mb-2 text-primary" />
-              <p className="text-2xl font-bold tabular-nums">{t.value}</p>
+              <p className="font-display text-[26px] font-medium tabular-nums">{t.value}</p>
               <p className="text-xs text-muted-foreground">{t.label}</p>
             </Card>
           ))}
-        </div>
+        </div>}
 
         <Tabs value={adsTab} onValueChange={(v) => setAdsTab(v as typeof adsTab)}>
 
@@ -411,7 +411,7 @@ const Ads = () => {
                 <Card key={pack.credits} className="p-4 sm:p-5 flex flex-col items-center text-center hover:border-primary/50 transition-colors">
                   <Coins className="h-7 w-7 text-primary mb-2" />
                   <h3 className="font-bold">{pack.label}</h3>
-                  <p className="text-2xl font-bold tabular-nums my-2">{fmt(pack.credits)}</p>
+                  <p className="font-display text-[28px] font-medium tabular-nums my-2">{fmt(pack.credits)}</p>
                   <p className="text-xs text-muted-foreground mb-3">credits</p>
                   <Button className="w-full rounded-xl" variant="outline" disabled={busy === `buy-${pack.credits}`} onClick={() => handleBuyCredits(pack.credits)}>
                     Add credits

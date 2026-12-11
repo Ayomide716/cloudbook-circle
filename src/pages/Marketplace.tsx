@@ -221,7 +221,7 @@ const Marketplace = () => {
     <div className="min-h-screen bg-background">
       <Navigation currentUserId={currentUserId} />
 
-      <div className="page-flush max-w-[1200px] mx-auto px-0 sm:px-4 pb-6 sm:py-6">
+      <div className="page-stagger page-flush max-w-[1200px] mx-auto px-0 sm:px-4 pb-6 sm:py-6">
           <Dialog open={createOpen} onOpenChange={(open) => !submitting && setCreateOpen(open)}>
             <DialogContent className="sm:max-w-lg">
               <DialogHeader>
@@ -331,7 +331,7 @@ const Marketplace = () => {
         </PageHeader>
 
         {/* Category pills */}
-        <div className="flex gap-2 overflow-x-auto py-3 sm:pt-0 sm:mb-2 scrollbar-hide px-3 sm:px-0" role="group" aria-label="Category">
+        <div className="chip-row flex gap-2 overflow-x-auto py-3 sm:pt-0 sm:mb-2 scrollbar-hide px-3 sm:px-0" role="group" aria-label="Category">
           {CATEGORIES.map((cat) => (
             <button
               key={cat}
@@ -449,7 +449,7 @@ const Marketplace = () => {
                 </div>
               )}
               <div className="space-y-3">
-                <p className="text-2xl font-bold text-primary">{formatPrice(Number(detailListing.price))}</p>
+                <p className="font-display text-[28px] font-medium text-primary">{formatPrice(Number(detailListing.price))}</p>
                 <div className="flex flex-wrap gap-2">
                   <Badge variant="secondary" className="capitalize">{detailListing.category}</Badge>
                   <Badge variant="outline" className="capitalize">{detailListing.condition}</Badge>

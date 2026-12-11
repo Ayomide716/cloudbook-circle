@@ -13,6 +13,8 @@ import Navigation from "@/components/Navigation";
 import BlockedPeople from "@/components/BlockedPeople";
 import { playSound, setSoundsEnabled, soundsEnabled } from "@/lib/sounds";
 import { Card } from "@/components/ui/card";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useMyProfile } from "@/hooks/use-my-profile";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,10 +55,13 @@ const defaultPrefs: NotificationPrefs = {
 /** A settings group's heading, as on Facebook: a bold title with a short line under it. */
 const SectionTitle = ({ title, desc, className }: { title: string; desc?: string; className?: string }) => (
   <div className={cn("mb-2 px-1", className)}>
-    <h2 className="text-[17px] font-bold leading-tight">{title}</h2>
-    {desc && <p className="text-[13px] text-muted-foreground">{desc}</p>}
+    <h2 className="font-display text-[20px] font-medium leading-tight">{title}</h2>
+    {desc && <p className="mt-0.5 text-[13px] text-muted-foreground">{desc}</p>}
   </div>
 );
+
+/** Each section's icons share one earthy ink, so the page reads in coloured bands, as on iOS. */
+const tone = (hex: string) => ({ "--tile": hex } as React.CSSProperties);
 
 const Settings = () => {
   const dataSaver = useDataSaver();
@@ -64,6 +69,7 @@ const Settings = () => {
   const { toast } = useToast();
   useSEO({ title: "Settings", description: "Your Ember account, appearance and notification settings." });
   const [email, setEmail] = useState<string | null>(null);
+  const me = useMyProfile();
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
@@ -225,7 +231,7 @@ const Settings = () => {
         <Navigation currentUserId={currentUserId || undefined} />
         {/* The page's shape in grey while settings load, instead of a spinner. */}
         <div className="mx-auto max-w-[600px] space-y-6 px-4 py-4 sm:py-6" aria-busy="true">
-          <h1 className="font-display text-[22px] font-bold tracking-tight sm:text-3xl">Settings</h1>
+          <h1 className="font-display text-[22px] font-medium tracking-tight sm:text-3xl">Settings</h1>
           {[3, 1, 6].map((rows, i) => (
             <div key={i} className="space-y-2">
               <Skeleton className="h-3 w-24 rounded-full" />
@@ -242,16 +248,31 @@ const Settings = () => {
   return (
     <div className="min-h-screen bg-background">
       <Navigation currentUserId={currentUserId || undefined} />
-      <div className="max-w-[600px] mx-auto px-4 pb-28 sm:py-6 md:pb-8">
+      <div className="settings-stagger max-w-[600px] mx-auto px-4 pb-28 sm:py-6 md:pb-8">
         {/* Flush with the screen edge on phones, like every other page's header. */}
         <PageHeader back title="Settings" className="-mx-4 mb-3 sm:mx-0 sm:mb-6" />
 
         {/* Account */}
+        {/* You, at the top: tap to see your profile. */}
+        {currentUserId && (
+          <button type="button" onClick={() => navigate(`/profile/${currentUserId}`)} className="press mb-6 flex w-full items-center gap-3.5 rounded-2xl border border-border bg-card p-3.5 text-left shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+            <Avatar className="h-14 w-14">
+              <AvatarImage src={me?.avatar_url || undefined} className="object-cover" />
+              <AvatarFallback className="text-lg">{me?.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
+            </Avatar>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-display text-[21px] font-medium leading-tight">{me?.full_name || "Your profile"}</span>
+              <span className="block truncate text-[13px] text-muted-foreground">{email ?? "See your profile"}</span>
+            </span>
+            <ChevronRight className="h-5 w-5 text-muted-foreground/70" />
+          </button>
+        )}
+
         <SectionTitle title="Account" desc="Your sign-in details." />
-        <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl">
+        <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl" style={tone("#C96442")}>
           {email && (
             <div className="flex items-center gap-3 p-4">
-              <div className="h-9 w-9 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+              <div className="settings-tile">
                 <Mail className="h-4 w-4" />
               </div>
               <div className="min-w-0">
@@ -262,7 +283,7 @@ const Settings = () => {
           )}
           {/* Change password: one row that opens a small window, instead of an open form. */}
           <button type="button" onClick={() => setPasswordOpen(true)} className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-accent/60">
-            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-secondary">
+            <div className="settings-tile">
               <KeyRound className="h-4 w-4" />
             </div>
             <span className="flex-1 text-sm font-medium">Change password</span>
@@ -271,9 +292,9 @@ const Settings = () => {
         </Card>
 
         <SectionTitle title="Preferences" desc="How Ember looks and sounds, and how much data it uses." />
-        <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl">
+        <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl" style={tone("#8A6A12")}>
         <div className="p-4 flex items-center gap-3">
-          <div className="h-9 w-9 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+          <div className="settings-tile">
             <Palette className="h-4 w-4" />
           </div>
           <span className="min-w-0 flex-1 truncate text-sm font-medium">Appearance</span>
@@ -281,7 +302,7 @@ const Settings = () => {
         </div>
 
         <div className="p-4 flex items-center gap-3">
-          <div className="h-9 w-9 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+          <div className="settings-tile">
             <Volume2 className="h-4 w-4" />
           </div>
           <div className="flex-1">
@@ -296,7 +317,7 @@ const Settings = () => {
         </div>
 
         <div className="p-4 flex items-center gap-3">
-          <div className="h-9 w-9 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+          <div className="settings-tile">
             <Gauge className="h-4 w-4" />
           </div>
           <div className="flex-1">
@@ -310,9 +331,9 @@ const Settings = () => {
         {currentUserId && (
           <>
             <SectionTitle title="Chats" desc="How your chats look, and what people can see about you in them." />
-            <Card className="mb-3 overflow-hidden rounded-2xl">
+            <Card className="mb-3 overflow-hidden rounded-2xl" style={tone("#2F7A72")}>
               <button type="button" onClick={() => setWallpaperOpen(true)} className="flex w-full items-center gap-3 p-4 text-left hover:bg-accent/50">
-                <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-secondary"><ImagePlus className="h-4 w-4" /></div>
+                <div className="settings-tile"><ImagePlus className="h-4 w-4" /></div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">Chat wallpaper</p>
                   <p className="text-xs text-muted-foreground">Your own photo behind all your chats (each chat can have its own too)</p>
@@ -329,9 +350,9 @@ const Settings = () => {
 
         {/* One switch for alerts on this phone, showing what's really true: on, off, blocked, or
             not possible here. The kinds of alert below only matter once it's on. */}
-        <Card className="divide-y divide-border overflow-hidden rounded-2xl">
+        <Card className="divide-y divide-border overflow-hidden rounded-2xl" style={tone("#3F5F95")}>
         <div className="flex items-center gap-3 p-4">
-          <div className="h-9 w-9 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+          <div className="settings-tile">
             <Smartphone className="h-4 w-4 text-foreground" />
           </div>
           <div className="flex-1 min-w-0">
@@ -351,7 +372,7 @@ const Settings = () => {
         </div>
           {prefItems.map((item) => (
             <div key={item.key} className="flex items-center gap-3 p-4">
-              <div className="h-9 w-9 rounded-full bg-secondary flex items-center justify-center flex-shrink-0">
+              <div className="settings-tile">
                 <item.icon className="h-4 w-4 text-foreground" />
               </div>
               <div className="flex-1 min-w-0">
@@ -388,14 +409,14 @@ const Settings = () => {
           </>
         )}
 
-        <SectionTitle title="Delete account" className="mt-8" />
-        <Card className="p-4 border-destructive/30 rounded-2xl">
-          <p className="text-sm text-muted-foreground mb-3">
-            Permanently delete your account, profile, posts, photos, messages and friendships. This can't be undone.
-          </p>
-          <Button variant="outline" className="rounded-xl text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive" onClick={() => { setDeleteConfirm(""); setDeleteOpen(true); }}>
-            <Trash2 className="h-4 w-4 mr-2" /> Delete my account
-          </Button>
+        <Card className="mt-8 overflow-hidden rounded-2xl" style={tone("hsl(var(--destructive))")}>
+          <button type="button" aria-label="Delete my account" onClick={() => { setDeleteConfirm(""); setDeleteOpen(true); }} className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-destructive/5">
+            <div className="settings-tile"><Trash2 className="h-4 w-4" /></div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-destructive">Delete account</p>
+              <p className="text-xs text-muted-foreground">Your profile, posts, photos, messages and friendships, for good</p>
+            </div>
+          </button>
         </Card>
 
         <Dialog open={passwordOpen} onOpenChange={(o) => { setPasswordOpen(o); if (!o) { setNewPassword(""); setConfirmPassword(""); } }}>

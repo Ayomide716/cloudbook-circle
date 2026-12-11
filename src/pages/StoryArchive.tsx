@@ -85,7 +85,7 @@ const StoryArchive = () => {
   return (
     <div className="min-h-screen bg-background">
       <Navigation currentUserId={userId} />
-      <div className={`page-flush mx-auto max-w-2xl space-y-2 px-0 sm:space-y-4 sm:px-4 sm:py-6 ${picking ? "pb-44" : "pb-24"}`}>
+      <div className={`page-stagger page-flush mx-auto max-w-2xl space-y-2 px-0 sm:space-y-4 sm:px-4 sm:py-6 ${picking ? "pb-44" : "pb-24"}`}>
         <PageHeader
           back
           title={picking ? "New highlight" : "Story archive"}

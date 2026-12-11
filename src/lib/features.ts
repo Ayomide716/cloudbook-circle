@@ -31,6 +31,8 @@ const nov3 = import.meta.env.VITE_DB_UPDATES_2026_11C === "true" || !!found["202
 const nov4 = import.meta.env.VITE_DB_UPDATES_2026_11D === "true" || !!found["2026_11D"];
 /** The fifth (20261113090000_saved_collections.sql): VITE_DB_UPDATES_2026_11E=true. */
 const nov5 = import.meta.env.VITE_DB_UPDATES_2026_11E === "true" || !!found["2026_11E"];
+/** December's (20261211090000_groups_v3.sql): VITE_DB_UPDATES_2026_12=true. */
+const dec = import.meta.env.VITE_DB_UPDATES_2026_12 === "true" || !!found["2026_12"];
 
 export const features = {
   /**
@@ -53,6 +55,11 @@ export const features = {
    * (20261107090000_groups_v2.sql).
    */
   groupsV2: nov,
+  /**
+   * Groups, part 3: moderators, a group always keeps an admin, and dots for groups with new
+   * posts (20261211090000_groups_v3.sql).
+   */
+  groupsV3: dec,
   /** Supabase usage on the Admin page, and the daily server check (20261108100000_usage_alerts.sql). */
   usageAlerts: nov,
   /**
@@ -70,7 +77,7 @@ export const features = {
   /** Blocking people (Block in menus, Settings → Blocked people). */
   blocking: on,
   /**
-   * CloudBuddy, the AI chat. Off for now: its server function uses Lovable's AI service,
+   * Ember AI (once called CloudBuddy), the AI chat. Off for now: its server function uses Lovable's AI service,
    * which doesn't work outside Lovable. Turn on with VITE_CLOUDBUDDY=true once ai-chat
    * uses another AI provider.
    */

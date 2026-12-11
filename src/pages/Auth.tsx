@@ -74,7 +74,7 @@ const Auth = () => {
   return (
     <AuthShell>
       <AuthBrand />
-      <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight">
+      <h1 className="font-display text-[28px] font-medium leading-tight tracking-tight">
         {isLogin ? "Welcome back" : "Create your account"}
       </h1>
       <p className="mt-1 text-[15px] text-muted-foreground">

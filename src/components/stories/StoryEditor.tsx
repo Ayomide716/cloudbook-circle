@@ -260,7 +260,7 @@ const StoryEditor = ({ photo, currentUserId, onCancel, onDone }: StoryEditorProp
   const canShare = !!img || items.length > 0 || strokes.length > 0;
 
   return createPortal(
-    <div className="pointer-events-auto fixed inset-0 z-[140] flex flex-col items-center justify-center bg-black text-white" role="dialog" aria-label="Create story">
+    <div className="pointer-events-auto fixed inset-0 z-[140] flex flex-col items-center justify-center bg-black text-white motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-[0.98] duration-300" role="dialog" aria-label="Create story">
       <DarkStatusBar />
       {/* The story, 9:16, as big as fits. */}
       <div
@@ -308,16 +308,16 @@ const StoryEditor = ({ photo, currentUserId, onCancel, onDone }: StoryEditorProp
 
       {/* Top: close, and the tools. */}
       <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/50 to-transparent px-2 pb-6 pt-[calc(env(safe-area-inset-top)+0.25rem)]">
-        <button type="button" onClick={onCancel} className="flex h-11 w-11 items-center justify-center rounded-full bg-black/30" aria-label="Discard story">
+        <button type="button" onClick={onCancel} className="flex h-11 w-11 items-center justify-center press rounded-full bg-black/30 backdrop-blur-md" aria-label="Discard story">
           <X className="h-6 w-6" />
         </button>
         <div className="flex items-center gap-1.5">
           {mode === "draw" ? (
             <>
-              <button type="button" onClick={() => setStrokes((l) => l.slice(0, -1))} disabled={!strokes.length} className="flex h-11 w-11 items-center justify-center rounded-full bg-black/30 disabled:opacity-40" aria-label="Undo">
+              <button type="button" onClick={() => setStrokes((l) => l.slice(0, -1))} disabled={!strokes.length} className="flex h-11 w-11 items-center justify-center press rounded-full bg-black/30 backdrop-blur-md disabled:opacity-40" aria-label="Undo">
                 <Undo2 className="h-5 w-5" />
               </button>
-              <button type="button" onClick={() => setMode("move")} className="h-11 rounded-full bg-white px-4 text-sm font-semibold text-black">Done</button>
+              <button type="button" onClick={() => setMode("move")} className="press h-11 rounded-full bg-white px-4 text-sm font-semibold text-black">Done</button>
             </>
           ) : (
             <>
@@ -357,7 +357,7 @@ const StoryEditor = ({ photo, currentUserId, onCancel, onDone }: StoryEditorProp
                   ))}
                 </div>
               ) : <span />}
-              <button type="button" onClick={save} disabled={!canShare || saving} className="flex h-12 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-semibold text-black disabled:opacity-50">
+              <button type="button" onClick={save} disabled={!canShare || saving} className="press flex h-12 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-semibold text-black disabled:opacity-50">
                 {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />} Next
               </button>
             </>
@@ -369,10 +369,10 @@ const StoryEditor = ({ photo, currentUserId, onCancel, onDone }: StoryEditorProp
       {typing && (
         <div className="absolute inset-0 z-10 flex flex-col bg-black/60 backdrop-blur-[2px]">
           <div className="flex items-center justify-between px-2 pt-[calc(env(safe-area-inset-top)+0.25rem)]">
-            <button type="button" onClick={() => setTyping((t) => (t ? { ...t, pill: !t.pill } : t))} className="h-11 rounded-full bg-black/30 px-4 text-sm font-semibold" aria-pressed={typing.pill}>
+            <button type="button" onClick={() => setTyping((t) => (t ? { ...t, pill: !t.pill } : t))} className="h-11 press rounded-full bg-black/30 backdrop-blur-md px-4 text-sm font-semibold" aria-pressed={typing.pill}>
               {typing.pill ? "Plain" : "Highlight"}
             </button>
-            <button type="button" onClick={finishTyping} className="h-11 rounded-full bg-white px-5 text-sm font-semibold text-black">Done</button>
+            <button type="button" onClick={finishTyping} className="press h-11 rounded-full bg-white px-5 text-sm font-semibold text-black">Done</button>
           </div>
           <div className="flex flex-1 items-center justify-center px-6">
             <textarea
@@ -408,7 +408,7 @@ const StoryEditor = ({ photo, currentUserId, onCancel, onDone }: StoryEditorProp
 };
 
 const ToolButton = ({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) => (
-  <button type="button" onClick={onClick} className="flex h-11 w-11 items-center justify-center rounded-full bg-black/30" aria-label={label} title={label}>
+  <button type="button" onClick={onClick} className="flex h-11 w-11 items-center justify-center press rounded-full bg-black/30 backdrop-blur-md" aria-label={label} title={label}>
     {children}
   </button>
 );
@@ -463,7 +463,7 @@ const StickerSheet = ({ view, onView, currentUserId, canPoll, canMention, onAdd 
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col justify-end bg-black/50" onClick={() => onView(null)}>
-      <div className="max-h-[75dvh] overflow-y-auto rounded-t-3xl bg-neutral-900 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] animate-in slide-in-from-bottom duration-300" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[75dvh] overflow-y-auto rounded-t-3xl bg-[hsl(30_8%_11%)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] animate-in slide-in-from-bottom duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]" onClick={(e) => e.stopPropagation()}>
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-white/25" aria-hidden="true" />
         {view === "menu" && (
           <div className="grid grid-cols-2 gap-2">
@@ -513,7 +513,7 @@ const StickerSheet = ({ view, onView, currentUserId, canPoll, canMention, onAdd 
 };
 
 const SheetChoice = ({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) => (
-  <button type="button" onClick={onClick} className="flex h-14 items-center gap-3 rounded-2xl bg-white/10 px-4 text-[15px] font-semibold hover:bg-white/15">
+  <button type="button" onClick={onClick} className="press flex h-14 items-center gap-3 rounded-2xl bg-white/10 px-4 text-[15px] font-semibold hover:bg-white/15">
     {icon} {label}
   </button>
 );

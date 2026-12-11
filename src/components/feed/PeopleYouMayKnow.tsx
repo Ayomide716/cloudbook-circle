@@ -88,19 +88,19 @@ const PeopleYouMayKnow = ({ currentUserId }: { currentUserId: string }) => {
   if (!people?.length) return null;
 
   return (
-    <section className="feed-section overflow-hidden rounded-[1.125rem] border bg-card py-3" aria-label="People you may know">
-      <div className="flex items-center justify-between px-3.5 pb-2.5">
-        <h2 className="text-[15px] font-semibold">People you may know</h2>
-        <Link to="/friends" className="text-sm font-semibold text-foreground hover:underline">See all</Link>
+    <section className="feed-section feed-row" aria-label="People you may know">
+      <div className="feed-row-head">
+        <h2 className="feed-row-title">People you may know</h2>
+        <Link to="/friends" className="feed-row-link">See all</Link>
       </div>
-      <div className="flex snap-x gap-2.5 overflow-x-auto px-3.5 pb-1 scrollbar-hide">
+      <div className="feed-row-track scrollbar-hide">
         {people.map((p) => (
-          <div key={p.id} className="relative w-[150px] flex-shrink-0 snap-start overflow-hidden rounded-xl border bg-secondary/40">
+          <div key={p.id} className="feed-tile relative w-[150px] flex-shrink-0 snap-start">
             <button
               type="button"
               onClick={() => dismiss(p.id)}
               aria-label={`Don't suggest ${p.full_name || "this person"}`}
-              className="tap-target absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-black/45 text-white"
+              className="tap-target glass-chip absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -114,11 +114,11 @@ const PeopleYouMayKnow = ({ currentUserId }: { currentUserId: string }) => {
               <Link to={`/profile/${p.id}`} className="block truncate text-[14px] font-semibold hover:underline">{p.full_name || "Someone"}</Link>
               <p className="truncate text-xs text-muted-foreground">{p.mutual > 0 ? `${p.mutual} mutual ${p.mutual === 1 ? "friend" : "friends"}` : "On Ember"}</p>
               {sent.has(p.id) ? (
-                <Button size="sm" variant="secondary" disabled className="mt-2 h-8 w-full rounded-lg">
+                <Button size="sm" variant="ghost" disabled className="mt-2 h-8 w-full rounded-full">
                   <Check className="mr-1 h-4 w-4" /> Requested
                 </Button>
               ) : (
-                <Button size="sm" variant="accent" className="mt-2 h-8 w-full rounded-lg" disabled={busy === p.id} onClick={() => add(p)} aria-label={`Add ${p.full_name || "friend"}`}>
+                <Button size="sm" variant="secondary" className="mt-2 h-8 w-full rounded-full font-semibold" disabled={busy === p.id} onClick={() => add(p)} aria-label={`Add ${p.full_name || "friend"}`}>
                   {busy === p.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <><UserPlus className="mr-1 h-4 w-4" /> Add friend</>}
                 </Button>
               )}

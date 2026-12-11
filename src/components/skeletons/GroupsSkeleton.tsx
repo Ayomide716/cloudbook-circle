@@ -1,28 +1,30 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StaticAction, StaticChips, StaticSearch } from "./parts";
-import { PostSkeleton } from "./FeedSkeleton";
+import { StaticAction, StaticSearch } from "./parts";
 
-/** Same layout as the Groups page's feed: title with +, search, chips, your groups as round tiles, then posts. */
+/** Same layout as the Groups page: title with +, search, your groups as rows, then Discover tiles. */
 const GroupsSkeleton = () => (
-  <div className="page-flush max-w-[1200px] mx-auto px-0 sm:px-4 lg:px-6 pb-6 sm:py-6 space-y-2 sm:space-y-0" aria-busy="true" aria-label="Loading groups">
+  <div className="page-flush mx-auto max-w-2xl space-y-2 px-0 pb-6 sm:space-y-3 sm:px-4 sm:py-6" aria-busy="true" aria-label="Loading groups">
     <PageHeader title="Groups" actions={<StaticAction />}>
       <StaticSearch placeholder="Search groups" />
-      <StaticChips labels={["For you", "Your groups", "Discover"]} />
     </PageHeader>
-    <div className="mx-auto max-w-2xl space-y-2 sm:space-y-3">
-      <div className="feed-section border-y border-border/60 bg-card py-2 sm:rounded-2xl sm:border">
-        <div className="flex gap-3.5 overflow-hidden px-4 py-1.5">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="flex w-[72px] shrink-0 flex-col items-center gap-1.5">
-              <Skeleton className="h-[64px] w-[64px] rounded-full" />
-              <Skeleton className="h-3 w-14" />
-            </div>
-          ))}
+    <div className="feed-section feed-row pb-2">
+      <Skeleton className="mx-4 mb-3 h-5 w-28" />
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="flex items-center gap-3 px-4 py-2">
+          <Skeleton className="h-[52px] w-[52px] rounded-[14px]" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="h-3 w-1/3" />
+          </div>
         </div>
+      ))}
+    </div>
+    <div className="feed-section feed-row">
+      <Skeleton className="mx-4 mb-3 h-5 w-24" />
+      <div className="flex gap-2.5 overflow-hidden px-4">
+        {[0, 1, 2].map((i) => <Skeleton key={i} className="h-[190px] w-[160px] shrink-0 rounded-[14px]" />)}
       </div>
-      <PostSkeleton photo={false} />
-      <PostSkeleton />
     </div>
   </div>
 );

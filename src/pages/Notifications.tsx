@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import LoadErrorCard from "@/components/LoadErrorCard";
 import PullToRefresh from "@/components/PullToRefresh";
 import { useNavigate } from "react-router-dom";
@@ -8,14 +8,15 @@ import { useToast } from "@/hooks/use-toast";
 import Navigation from "@/components/Navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
-import { Bell, MessageCircle, UserPlus, CheckCheck, Users, Share2, MoreHorizontal, BellOff, Trash2, AtSign, CalendarDays, AlertTriangle } from "@/components/icons";
+import { Bell, MessageCircle, UserPlus, UserCheck, CheckCheck, Users, Share2, MoreHorizontal, BellOff, Trash2, AtSign, CalendarDays, AlertTriangle, Heart } from "@/components/icons";
 import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuTrigger } from "@/components/ui/action-menu";
 import { ToastAction } from "@/components/ui/toast";
 import ReactionEmoji from "@/components/reactions/ReactionEmoji";
 import { PageHeader, Chips } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import NotificationsSkeleton from "@/components/skeletons/NotificationsSkeleton";
-import { formatDistanceToNow } from "date-fns";
+import { differenceInCalendarDays } from "date-fns";
+import { AnimatePresence, m as motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
 import { cn, friendlyError, toDate } from "@/lib/utils";
 import { useEffectEvent } from "@/hooks/use-effect-event";
 import { groupMessage, groupNotifications, type GroupableNotification, type NotificationGroup } from "@/lib/notification-groups";
@@ -34,6 +35,32 @@ const aboutWhat = (type: string) => (type.includes("reel") ? "reel" : type.inclu
 
 /** How many notifications load at a time. */
 const PAGE = 30;
+
+/** "now", "6m", "3h", "2d", "5w", as Instagram shows it. */
+const shortAgo = (when: Date) => {
+  const mins = Math.max(0, Math.round((Date.now() - when.getTime()) / 60000));
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.round(hours / 24);
+  return days < 7 ? `${days}d` : `${Math.round(days / 7)}w`;
+};
+
+/** The badge on each photo: what happened, in one small round icon, in the app's earthy inks. */
+const BADGES: Record<string, { icon: typeof Bell; tone: string; fill?: boolean }> = {
+  like: { icon: Heart, tone: "bg-[#C96442]", fill: true },
+  comment: { icon: MessageCircle, tone: "bg-[#3F5F95]", fill: true },
+  tag: { icon: UserPlus, tone: "bg-[#2F7A72]" },
+  mention: { icon: AtSign, tone: "bg-primary" },
+  event_reminder: { icon: CalendarDays, tone: "bg-[#7D4A86]" },
+  usage_alert: { icon: AlertTriangle, tone: "bg-[#8A6A12]" },
+  friend_request: { icon: UserPlus, tone: "bg-[#5E7A2E]" },
+  friend_accepted: { icon: UserCheck, tone: "bg-[#5E7A2E]" },
+  group_added: { icon: Users, tone: "bg-[#2F7A72]" },
+  group_invite: { icon: Users, tone: "bg-[#2F7A72]" },
+  share: { icon: Share2, tone: "bg-[#8A6A12]" },
+};
 
 const Notifications = () => {
   const navigate = useNavigate();
@@ -200,85 +227,48 @@ const Notifications = () => {
   };
 
   const getNotificationIcon = (type: string, small = false) => {
-    const size = small ? "h-6 w-6" : "h-10 w-10";
+    const size = small ? "h-[22px] w-[22px] ring-2 ring-background" : "h-12 w-12";
     const iconSize = small ? "h-3 w-3" : "h-5 w-5";
-    switch (type) {
-      case "like":
-        return (
-          <div className={`${size} rounded-full bg-card flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <ReactionEmoji type="love" className="h-full w-full" />
-          </div>
-        );
-      case "comment":
-        return (
-          <div className={`${size} rounded-full bg-blue-500 flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <MessageCircle className={`${iconSize} text-white`} fill="currentColor" />
-          </div>
-        );
-      case "tag":
-        return (
-          <div className={`${size} rounded-full bg-sky-500 flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <UserPlus className={`${iconSize} text-white`} />
-          </div>
-        );
-      case "mention":
-        return (
-          <div className={`${size} rounded-full bg-primary flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <AtSign className={`${iconSize} text-primary-foreground`} />
-          </div>
-        );
-      case "event_reminder":
-        return (
-          <div className={`${size} rounded-full bg-rose-500 flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <CalendarDays className={`${iconSize} text-white`} />
-          </div>
-        );
-      case "usage_alert":
-        return (
-          <div className={`${size} rounded-full bg-amber-500 flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <AlertTriangle className={`${iconSize} text-white`} />
-          </div>
-        );
-      case "friend_request":
-        return (
-          <div className={`${size} rounded-full bg-green-500 flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <UserPlus className={`${iconSize} text-white`} />
-          </div>
-        );
-      case "group_added":
-      case "group_invite":
-        return (
-          <div className={`${size} rounded-full bg-sky-500 flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <Users className={`${iconSize} text-white`} />
-          </div>
-        );
-      case "friend_accepted":
-        return (
-          <div className={`${size} rounded-full bg-purple-500 flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <Users className={`${iconSize} text-white`} />
-          </div>
-        );
-      case "share":
-        return (
-          <div className={`${size} rounded-full bg-orange-500 flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <Share2 className={`${iconSize} text-white`} />
-          </div>
-        );
-      case "reaction":
-        return (
-          <div className={`${size} rounded-full bg-card flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <ReactionEmoji type="like" className="h-full w-full" />
-          </div>
-        );
-      default:
-        return (
-          <div className={`${size} rounded-full bg-primary flex items-center justify-center ${small ? "border-2 border-background" : ""}`}>
-            <Bell className={`${iconSize} text-white`} />
-          </div>
-        );
+    if (type === "reaction") {
+      return <div className={cn(size, "rounded-full bg-card")}><ReactionEmoji type="like" className="h-full w-full" /></div>;
     }
+    const badge = BADGES[type] ?? { icon: Bell, tone: "bg-primary" };
+    const Icon = badge.icon;
+    return (
+      <div className={cn(size, badge.tone, "flex items-center justify-center rounded-full text-white")}>
+        <Icon className={iconSize} {...(badge.fill ? { fill: "currentColor" } : {})} />
+      </div>
+    );
   };
 
+  // Friend requests are answered right in the list, as on Instagram.
+  const [pendingFrom, setPendingFrom] = useState<Set<string>>(new Set());
+  const [answered, setAnswered] = useState<Record<string, "accepted" | "declined">>({});
+  const requesters = notifications.filter((n) => n.type === "friend_request" && n.actor_id).map((n) => n.actor_id as string);
+  const requestersKey = [...new Set(requesters)].sort().join(",");
+  useEffect(() => {
+    if (!currentUserId || !requestersKey) return;
+    let cancelled = false;
+    void supabase.from("friendships").select("user_id").eq("friend_id", currentUserId).eq("status", "pending").in("user_id", requestersKey.split(","))
+      .then(({ data }) => { if (!cancelled) setPendingFrom(new Set((data ?? []).map((r: { user_id: string }) => r.user_id))); });
+    return () => { cancelled = true; };
+  }, [currentUserId, requestersKey]);
+
+  const answerRequest = async (n: NotificationRow, accept: boolean) => {
+    if (!currentUserId || !n.actor_id) return;
+    const from = n.actor_id;
+    setAnswered((a) => ({ ...a, [n.id]: accept ? "accepted" : "declined" }));
+    const base = supabase.from("friendships");
+    const { error } = accept
+      ? await base.update({ status: "accepted" }).eq("user_id", from).eq("friend_id", currentUserId).eq("status", "pending")
+      : await base.delete().eq("user_id", from).eq("friend_id", currentUserId).eq("status", "pending");
+    if (error) {
+      setAnswered((a) => { const next = { ...a }; delete next[n.id]; return next; });
+      toast({ title: accept ? "Couldn't accept the request" : "Couldn't delete the request", description: friendlyError(error), variant: "destructive" });
+      return;
+    }
+    if (!n.read) void markAsRead(n);
+  };
 
   // ⋯ on a notification, as on Facebook: remove it, or stop notifications about that thing.
   const removeNotification = async (n: NotificationRow) => {
@@ -331,6 +321,21 @@ const Notifications = () => {
     );
   }
 
+  // New (not read yet) first, then the rest by when: Today, This week, Earlier.
+  const sections = (() => {
+    const out: { title: string; rows: NotificationRow[]; offset: number }[] = [];
+    const add = (title: string, rows: NotificationRow[]) => {
+      if (rows.length) out.push({ title, rows, offset: out.reduce((n, s) => n + s.rows.length, 0) });
+    };
+    const read = shown.filter((n) => n.read);
+    const age = (n: NotificationRow) => differenceInCalendarDays(new Date(), toDate(n.created_at));
+    add("New", shown.filter((n) => !n.read));
+    add("Today", read.filter((n) => age(n) < 1));
+    add("This week", read.filter((n) => age(n) >= 1 && age(n) < 7));
+    add("Earlier", read.filter((n) => age(n) >= 7));
+    return out;
+  })();
+
   return (
     <div className="content-fade min-h-screen bg-background">
       <Navigation currentUserId={currentUserId || undefined} />
@@ -372,98 +377,35 @@ const Notifications = () => {
               text={filter === "unread" && notifications.length > 0 ? "Nothing new since you last looked." : "Likes, comments and friend requests will show up here."}
             />
           ) : (
-            <div>
-              {[
-                { title: "New", rows: shown.filter((n) => !n.read) },
-                { title: "Earlier", rows: shown.filter((n) => n.read) },
-              ].filter((sec) => sec.rows.length > 0).map((sec) => (
+            <div className="pb-2">
+              {sections.map((sec, si) => (
                 <section key={sec.title} aria-label={sec.title}>
-                  <h2 className="px-4 pb-1 pt-4 text-[15px] font-semibold">{sec.title}</h2>
-                  {sec.rows.map((notification) => (
-                <div key={notification.id} className={cn("mx-1.5 my-0.5 flex items-start rounded-2xl sm:mx-2", !notification.read && "bg-secondary")}>
-                <button
-                  type="button"
-                                    className={cn(
-                    "flex min-w-0 flex-1 items-start gap-3 rounded-2xl p-4 pr-1 text-left transition-colors hover:bg-accent/50 active:bg-accent focus-visible:outline-none focus-visible:bg-accent",
-                  )}
-                  onClick={() => handleNotificationClick(notification)}
-                >
-                  {/* Avatar or Icon */}
-                  <div className="flex-shrink-0 relative">
-                    {notification.actor_profile && notification.actors.length > 1 ? (
-                      // Two people stacked, as Facebook shows a group.
-                      <div className="relative h-12 w-12">
-                        {notification.actors.slice(0, 2).reverse().map((actor, i) => (
-                          <Avatar key={actor.id ?? i} className={cn("absolute h-9 w-9 border-2 border-background", i === 0 ? "right-0 top-0" : "bottom-0 left-0")}>
-                            <AvatarImage src={actor.avatar_url || ""} />
-                            <AvatarFallback className="bg-secondary text-xs">{actor.name[0]?.toUpperCase() || "U"}</AvatarFallback>
-                          </Avatar>
-                        ))}
-                        <div className="absolute -bottom-1 -right-1">
-                          {getNotificationIcon(notification.type, true)}
-                        </div>
-                      </div>
-                    ) : notification.actor_profile ? (
-                      <div className="relative">
-                        <Avatar className="h-12 w-12">
-                          <AvatarImage src={notification.actor_profile.avatar_url || ""} />
-                          <AvatarFallback className="bg-secondary text-sm">
-                            {notification.actor_profile.full_name?.[0]?.toUpperCase() || "U"}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="absolute -bottom-1 -right-1">
-                          {getNotificationIcon(notification.type, true)}
-                        </div>
-                      </div>
-                    ) : (
-                      getNotificationIcon(notification.type)
-                    )}
-                  </div>
-                  
-                  {/* Content */}
-                  <div className="flex-1 min-w-0">
-                    <p className={cn(
-                      "text-sm sm:text-base leading-snug",
-                      !notification.read ? "font-medium text-foreground" : "text-muted-foreground"
-                    )}>
-                      {groupMessage(notification)}
-                    </p>
-                    <p className={cn(
-                      "text-xs mt-1",
-                      !notification.read ? "text-primary font-medium" : "text-muted-foreground"
-                    )}>
-                      {formatDistanceToNow(toDate(notification.created_at), {
-                        addSuffix: true,
-                      })}
-                    </p>
-                  </div>
-                  
-                  {/* Unread Indicator */}
-                  {!notification.read && (
-                    <div className="flex-shrink-0 mt-2">
-                      <div className="h-3 w-3 rounded-full bg-primary" aria-label="Unread" />
-                    </div>
-                  )}
-                </button>
-                  <ActionMenu>
-                    <ActionMenuTrigger asChild>
-                      <button type="button" aria-label="Notification options" className="tap-target mr-2 mt-4 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent">
-                        <MoreHorizontal className="h-5 w-5" />
-                      </button>
-                    </ActionMenuTrigger>
-                    <ActionMenuContent align="end" className="w-64">
-                      <ActionMenuItem onSelect={() => void removeNotification(notification)}>
-                        <Trash2 className="mr-2 h-4 w-4" /> Remove this notification
-                      </ActionMenuItem>
-                      {notification.related_id && !notification.type.startsWith("friend_") && (
-                        <ActionMenuItem onSelect={() => void muteAbout(notification)}>
-                          <BellOff className="mr-2 h-4 w-4" /> Turn off notifications about this {aboutWhat(notification.type)}
-                        </ActionMenuItem>
-                      )}
-                    </ActionMenuContent>
-                  </ActionMenu>
-                </div>
-                  ))}
+                  <motion.h2
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.3, delay: si * 0.06 }}
+                    className="px-4 pb-1.5 pt-5 font-display text-[19px] font-medium"
+                  >
+                    {sec.title}
+                  </motion.h2>
+                  <AnimatePresence initial={false}>
+                    {sec.rows.map((notification, i) => (
+                      <NotificationItem
+                        key={notification.id}
+                        n={notification}
+                        index={sec.offset + i}
+                        badge={getNotificationIcon(notification.type, true)}
+                        icon={getNotificationIcon(notification.type)}
+                        onOpen={() => handleNotificationClick(notification)}
+                        onRemove={() => void removeNotification(notification)}
+                        onMute={notification.related_id && !notification.type.startsWith("friend_") ? () => void muteAbout(notification) : undefined}
+                        about={aboutWhat(notification.type)}
+                        request={notification.type === "friend_request" && notification.actor_id && (pendingFrom.has(notification.actor_id) || answered[notification.id])
+                          ? { state: answered[notification.id] ?? "pending", onAnswer: (yes) => void answerRequest(notification, yes) }
+                          : undefined}
+                      />
+                    ))}
+                  </AnimatePresence>
                 </section>
               ))}
               {hasMore && filter === "all" && (
@@ -483,5 +425,144 @@ const Notifications = () => {
     </div>
   );
 };
+
+/** The name at the start of a notification, in bold ("Tunde Bakare liked your photo"). */
+function Message({ n }: { n: NotificationRow }) {
+  const text = groupMessage(n);
+  const names = [n.actors[0]?.name, n.actor_profile?.full_name].filter((x): x is string => !!x);
+  const lead = names.find((name) => text.startsWith(`${name} `));
+  if (!lead) return <>{text}</>;
+  return <><span className="font-semibold text-foreground">{lead}</span>{text.slice(lead.length)}</>;
+}
+
+/**
+ * One notification. It slides in with the rest, swipes left to remove (or use ⋯), and a friend
+ * request carries its own Confirm and Delete.
+ */
+function NotificationItem({ n, index, badge, icon, onOpen, onRemove, onMute, about, request }: {
+  n: NotificationRow;
+  index: number;
+  badge: React.ReactNode;
+  icon: React.ReactNode;
+  onOpen: () => void;
+  onRemove: () => void;
+  onMute?: () => void;
+  about: string;
+  request?: { state: "pending" | "accepted" | "declined"; onAnswer: (yes: boolean) => void };
+}) {
+  const unread = !n.read;
+  // A swipe isn't a tap: letting go after dragging doesn't open the notification.
+  const dragged = useRef(false);
+  const x = useMotionValue(0);
+  const reveal = useTransform(x, [-120, -8, 0], [1, 0.5, 0]);
+  const onDragEnd = (_: unknown, info: PanInfo) => {
+    setTimeout(() => { dragged.current = false; }, 0);
+    if (info.offset.x < -110 || info.velocity.x < -650) onRemove();
+  };
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0, transition: { duration: 0.36, delay: Math.min(index, 12) * 0.03, ease: [0.22, 1, 0.36, 1] } }}
+      exit={{ opacity: 0, height: 0, x: -60, transition: { duration: 0.25 } }}
+      className="relative mx-1.5 overflow-hidden rounded-2xl sm:mx-2"
+    >
+      {/* Behind the row: what a swipe to the left does. */}
+      <motion.div style={{ opacity: reveal }} className="absolute inset-0 flex items-center justify-end rounded-2xl bg-destructive pr-5 text-sm font-semibold text-white" aria-hidden="true">
+        <Trash2 className="mr-1.5 h-4 w-4" /> Remove
+      </motion.div>
+      <motion.div
+        drag="x"
+        style={{ x }}
+        dragDirectionLock
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={{ left: 0.6, right: 0 }}
+        onDragStart={() => { dragged.current = true; }}
+        onDragEnd={onDragEnd}
+        className={cn("relative flex flex-wrap items-start rounded-2xl bg-card", unread && "bg-[color-mix(in_srgb,hsl(var(--primary))_7%,hsl(var(--card)))]")}
+      >
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-start gap-3 rounded-2xl py-3 pl-3 pr-1 text-left transition-colors active:bg-accent/60 focus-visible:bg-accent focus-visible:outline-none"
+          onClick={() => { if (!dragged.current) onOpen(); }}
+        >
+          <div className="relative flex-shrink-0">
+            {n.actor_profile && n.actors.length > 1 ? (
+              // Two people stacked, as Facebook shows a group.
+              <div className="relative h-12 w-12">
+                {n.actors.slice(0, 2).reverse().map((actor, i) => (
+                  <Avatar key={actor.id ?? i} className={cn("absolute h-9 w-9 border-2 border-card", i === 0 ? "right-0 top-0" : "bottom-0 left-0")}>
+                    <AvatarImage src={actor.avatar_url || ""} />
+                    <AvatarFallback className="bg-secondary text-xs">{actor.name[0]?.toUpperCase() || "U"}</AvatarFallback>
+                  </Avatar>
+                ))}
+                <div className="absolute -bottom-0.5 -right-0.5">{badge}</div>
+              </div>
+            ) : n.actor_profile ? (
+              <div className="relative">
+                <Avatar className="h-12 w-12">
+                  <AvatarImage src={n.actor_profile.avatar_url || ""} />
+                  <AvatarFallback className="bg-secondary text-sm">{n.actor_profile.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
+                </Avatar>
+                <div className="absolute -bottom-0.5 -right-0.5">{badge}</div>
+              </div>
+            ) : icon}
+          </div>
+
+          <div className="min-w-0 flex-1 pt-0.5">
+            <p className={cn("text-[15px] leading-snug", unread ? "text-foreground" : "text-foreground/80")}>
+              <Message n={n} />
+              <span className={cn("ml-1.5 whitespace-nowrap text-[13px]", unread ? "font-medium text-primary" : "text-muted-foreground")}>
+                {shortAgo(toDate(n.created_at))}
+              </span>
+            </p>
+          </div>
+
+          {unread && <span className="mt-4 h-2.5 w-2.5 flex-shrink-0 rounded-full bg-primary" aria-label="Unread" />}
+        </button>
+        <ActionMenu>
+          <ActionMenuTrigger asChild>
+            <button type="button" aria-label="Notification options" className="tap-target mr-1.5 mt-3.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent">
+              <MoreHorizontal className="h-5 w-5" />
+            </button>
+          </ActionMenuTrigger>
+          <ActionMenuContent align="end" className="w-64">
+            <ActionMenuItem onSelect={onRemove}>
+              <Trash2 className="mr-2 h-4 w-4" /> Remove this notification
+            </ActionMenuItem>
+            {onMute && (
+              <ActionMenuItem onSelect={onMute}>
+                <BellOff className="mr-2 h-4 w-4" /> Turn off notifications about this {about}
+              </ActionMenuItem>
+            )}
+          </ActionMenuContent>
+        </ActionMenu>
+        {request && (
+          <div className="basis-full pb-3 pl-[72px] pr-3">
+            <AnimatePresence mode="wait" initial={false}>
+              {request.state === "pending" ? (
+                <motion.div key="ask" exit={{ opacity: 0, y: -4, transition: { duration: 0.15 } }} className="flex gap-2">
+                  <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={() => request.onAnswer(true)}
+                    className="inline-flex h-9 flex-1 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground sm:flex-none sm:px-6">
+                    Confirm
+                  </motion.button>
+                  <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={() => request.onAnswer(false)}
+                    className="inline-flex h-9 flex-1 items-center justify-center rounded-full bg-secondary text-sm font-semibold sm:flex-none sm:px-6">
+                    Delete
+                  </motion.button>
+                </motion.div>
+              ) : (
+                <motion.p key="done" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground" role="status">
+                  {request.state === "accepted" && <UserCheck className="h-4 w-4 text-[#5E7A2E]" />}
+                  {request.state === "accepted" ? "You're now friends" : "Request deleted"}
+                </motion.p>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+      </motion.div>
+    </motion.div>
+  );
+}
 
 export default Notifications;

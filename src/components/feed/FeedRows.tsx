@@ -11,12 +11,12 @@ import { friendlyError } from "@/lib/utils";
 /** Rows that break up the feed, as Facebook's do: Reels, groups to join, and memories. */
 
 const RowShell = ({ title, link, linkLabel = "See all", children, label }: { title: string; link: string; linkLabel?: string; children: React.ReactNode; label: string }) => (
-  <section className="feed-section overflow-hidden rounded-[1.125rem] border bg-card py-3" aria-label={label}>
-    <div className="flex items-center justify-between px-3.5 pb-2.5">
-      <h2 className="text-[15px] font-semibold">{title}</h2>
-      <Link to={link} className="text-sm font-semibold text-foreground hover:underline">{linkLabel}</Link>
+  <section className="feed-section feed-row" aria-label={label}>
+    <div className="feed-row-head">
+      <h2 className="feed-row-title">{title}</h2>
+      <Link to={link} className="feed-row-link">{linkLabel}</Link>
     </div>
-    <div className="flex snap-x gap-2.5 overflow-x-auto px-3.5 pb-1 scrollbar-hide">{children}</div>
+    <div className="feed-row-track scrollbar-hide">{children}</div>
   </section>
 );
 
@@ -51,7 +51,7 @@ export const ReelsRow = () => {
           key={r.id}
           type="button"
           onClick={() => navigate(`/reels/${r.id}`)}
-          className="relative h-[200px] w-[118px] flex-shrink-0 snap-start overflow-hidden rounded-xl bg-black text-left"
+          className="press relative h-[200px] w-[118px] flex-shrink-0 snap-start overflow-hidden rounded-[14px] bg-black text-left"
           aria-label={`Reel by ${r.profiles?.full_name || "someone"}`}
         >
           {r.thumbnail_url ? (
@@ -61,7 +61,7 @@ export const ReelsRow = () => {
             <video src={`${r.video_url}#t=0.5`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
           )}
           <span className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/75" />
-          <span className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/45 text-white">
+          <span className="glass-chip absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-white">
             <Play className="h-3.5 w-3.5 fill-white" />
           </span>
           <span className="absolute inset-x-2 bottom-2 line-clamp-2 text-xs font-semibold leading-tight text-white drop-shadow">
@@ -122,7 +122,7 @@ export const GroupsRow = ({ currentUserId }: { currentUserId: string }) => {
   return (
     <RowShell title="Groups you might like" link="/groups" label="Groups you might like">
       {groups.map((g) => (
-        <div key={g.id} className="w-[150px] flex-shrink-0 snap-start overflow-hidden rounded-xl border bg-secondary/40">
+        <div key={g.id} className="feed-tile w-[150px] flex-shrink-0 snap-start">
           <Link to={`/groups/${g.id}`} className="block" aria-label={g.name}>
             {g.image_url ? (
               <img src={g.image_url} alt="" loading="lazy" className="h-[90px] w-full object-cover" />
@@ -134,9 +134,9 @@ export const GroupsRow = ({ currentUserId }: { currentUserId: string }) => {
             <Link to={`/groups/${g.id}`} className="line-clamp-2 min-h-[2.5em] text-[14px] font-semibold leading-tight hover:underline">{g.name}</Link>
             {g.members !== null && <p className="mt-0.5 text-xs text-muted-foreground">{g.members} {g.members === 1 ? "member" : "members"}</p>}
             {joined.has(g.id) ? (
-              <Button size="sm" variant="secondary" disabled className="mt-2 h-8 w-full rounded-lg"><Check className="mr-1 h-4 w-4" /> Joined</Button>
+              <Button size="sm" variant="ghost" disabled className="mt-2 h-8 w-full rounded-full"><Check className="mr-1 h-4 w-4" /> Joined</Button>
             ) : (
-              <Button size="sm" className="mt-2 h-8 w-full rounded-lg" onClick={() => join(g)} aria-label={`Join ${g.name}`}>
+              <Button size="sm" variant="secondary" className="mt-2 h-8 w-full rounded-full font-semibold" onClick={() => join(g)} aria-label={`Join ${g.name}`}>
                 Join group
               </Button>
             )}
@@ -192,15 +192,15 @@ export const OnThisDay = ({ currentUserId, name, avatarUrl }: { currentUserId: s
     setMemory(null);
   };
   return (
-    <section className="feed-section overflow-hidden rounded-[1.125rem] border bg-card" aria-label="On this day">
-      <div className="flex items-center gap-2 px-3.5 pt-3">
+    <section className="feed-section feed-row" aria-label="On this day">
+      <div className="flex items-center gap-2 px-4">
         <History className="h-5 w-5 text-foreground" />
-        <h2 className="flex-1 text-[15px] font-semibold">On this day</h2>
+        <h2 className="feed-row-title flex-1">On this day</h2>
         <button type="button" onClick={dismiss} className="-my-2 -mr-2 h-10 rounded-lg px-2 text-sm text-muted-foreground hover:text-foreground">Not now</button>
       </div>
-      <Link to={`/post/${memory.id}`} className="block px-3.5 pb-3.5 pt-2">
+      <Link to={`/post/${memory.id}`} className="block px-4 pt-2">
         <p className="text-sm text-muted-foreground">{years} {years === 1 ? "year" : "years"} ago today, you shared:</p>
-        <div className="mt-2 flex gap-3 rounded-xl border bg-secondary/40 p-3">
+        <div className="feed-tile mt-2 flex gap-3 p-3">
           <Avatar className="h-9 w-9">
             <AvatarImage src={avatarUrl || undefined} />
             <AvatarFallback>{name?.[0]?.toUpperCase() || "U"}</AvatarFallback>

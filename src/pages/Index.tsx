@@ -316,9 +316,11 @@ const Index = () => {
                                 transition: { duration: 0.35, ease: [0.23, 1, 0.32, 1] },
                               }
                             : {
-                                initial: { opacity: 0, y: 20, scale: 0.97 },
-                                animate: { opacity: 1, y: 0, scale: 1 },
-                                transition: { type: "spring", stiffness: 260, damping: 20, delay: Math.min(index, 5) * 0.06 },
+                                // The first few posts settle in one after another: a short rise and
+                                // fade, no bounce. Later pages just appear.
+                                initial: index < 6 ? { opacity: 0, y: 10 } : false,
+                                animate: { opacity: 1, y: 0 },
+                                transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1], delay: Math.min(index, 5) * 0.05 },
                               })}
                           className={size === "full" ? "md:col-span-2" : "md:col-span-1"}
                         >
@@ -327,28 +329,28 @@ const Index = () => {
                               <SponsoredPost campaign={ad} currentUserId={currentUser.id} />
                             </div>
                           )}
-                          {/* Rows between posts, as on Facebook */}
+                          {/* Rows between posts, spaced out so friends' posts come first and the feed reads calmly. */}
                           {/* Short feeds still get them (above the last post at worst). (empty:hidden: a
                               card that has nothing to show leaves no gap.) */}
-                          {index === Math.min(1, allPosts.length - 1) && (
+                          {index === Math.min(2, allPosts.length - 1) && (
                             <div className="mb-2 empty:hidden sm:mb-4"><ProfileCompletionPrompt userId={currentUser.id} /></div>
                           )}
-                          {index === Math.min(5, allPosts.length - 1) && (
+                          {index === Math.min(8, allPosts.length - 1) && (
                             <div className="mb-2 empty:hidden sm:mb-4">
                               <OnThisDay currentUserId={currentUser.id} name={currentUser.full_name} avatarUrl={currentUser.avatar_url} />
                             </div>
                           )}
-                          {index === 3 && (
+                          {index === 5 && (
                             <div className="mb-2 sm:mb-4">
                               <PeopleYouMayKnow currentUserId={currentUser.id} />
                             </div>
                           )}
-                          {index === 7 && (
+                          {index === 11 && (
                             <div className="mb-2 sm:mb-4">
                               <ReelsRow />
                             </div>
                           )}
-                          {index === 12 && (
+                          {index === 16 && (
                             <div className="mb-2 sm:mb-4">
                               <GroupsRow currentUserId={currentUser.id} />
                             </div>
@@ -371,10 +373,10 @@ const Index = () => {
                   </motion.div>
 
                   {/* A short feed never reaches the rows that sit between posts: show them after it. */}
-                  {!hasNextPage && allPosts.length <= 12 && (
+                  {!hasNextPage && allPosts.length <= 16 && (
                     <div className="mt-2 space-y-2 sm:mt-4 sm:space-y-4">
-                      {allPosts.length <= 3 && <PeopleYouMayKnow currentUserId={currentUser.id} />}
-                      {allPosts.length <= 7 && <ReelsRow />}
+                      {allPosts.length <= 5 && <PeopleYouMayKnow currentUserId={currentUser.id} />}
+                      {allPosts.length <= 11 && <ReelsRow />}
                       <GroupsRow currentUserId={currentUser.id} />
                     </div>
                   )}
@@ -385,7 +387,7 @@ const Index = () => {
                       <Loader2 className="h-6 w-6 animate-spin text-primary" />
                     )}
                     {!hasNextPage && allPosts.length > 0 && (
-                      <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Check className="h-4 w-4" /> You're all caught up!</p>
+                      <p className="flex items-center gap-1.5 text-[14px] text-muted-foreground"><Check className="h-4 w-4" /> You're all caught up</p>
                     )}
                   </div>
                 </>

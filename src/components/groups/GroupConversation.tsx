@@ -1,3 +1,4 @@
+import { AnimatePresence } from "framer-motion";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import MentionInput from "@/components/MentionInput";
 import { features } from "@/lib/features";
@@ -1002,8 +1003,10 @@ const GroupConversation = ({ group, currentUserId, onBack, onSeen, onLeft, embed
 
       <PhotoViewer images={viewer ? [viewer.url] : []} index={viewer ? 0 : null} onIndexChange={(i) => { if (i === null) setViewer(null); }} />
 
+      <AnimatePresence>
       {showInfo && (
         <GroupInfoPanel
+          key="info"
           group={group}
           members={members}
           currentUserId={currentUserId}
@@ -1018,6 +1021,7 @@ const GroupConversation = ({ group, currentUserId, onBack, onSeen, onLeft, embed
           onWallpaper={() => { setShowInfo(false); setWallpaperOpen(true); }}
         />
       )}
+      </AnimatePresence>
 
       <ForwardDialog message={forwardingMany ?? forwarding} currentUserId={currentUserId} onOpenChange={(open) => { if (!open) { setForwarding(null); setForwardingMany(null); } }} />
       {gallery && (

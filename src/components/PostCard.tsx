@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Loader2, Trash2, Bookmark, BookmarkCheck, Pencil, Clock, Flag, Undo2, Ban, BarChart3, Copy } from "@/components/icons";
 import PostInsightsDialog from "./PostInsightsDialog";
-import { Heart, MessageCircle, MoreHorizontal, Share2, X as XIcon } from "@/components/icons";
+import { EyeOff, Heart, MessageCircle, MoreHorizontal, Share2 } from "@/components/icons";
 import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuSeparator, ActionMenuTrigger } from "@/components/ui/action-menu";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -255,8 +255,13 @@ const PostCard = ({
     reactionBusy.current = true;
     const previous = userReaction;
     const removing = previous === reactionType;
-    // A pop when you like or react (not when you take it back), as on Facebook.
-    if (!removing) { playSound("like"); haptic(); setFloatingReaction({ type: reactionType, key: Date.now() }); }
+    // A sound and a tap when you react (not when you take it back). A plain like is just the heart
+    // filling in; a face picked from the picker also floats up once.
+    if (!removing) {
+      playSound("like");
+      haptic();
+      if (reactionType !== "like") setFloatingReaction({ type: reactionType, key: Date.now() });
+    }
     onReactionToggle(reactionType);
 
     // Offline: kept on the phone and sent once you're back online.
@@ -582,8 +587,8 @@ const PostCard = ({
   return (
     <Card className="feed-section overflow-hidden rounded-2xl">
       {/* Header */}
-      <div className="px-4 pb-2.5 pt-3 sm:p-4">
-        <div className="flex items-start gap-2.5 sm:gap-3">
+      <div className={cn("px-4 pt-3.5 sm:px-5 sm:pt-4", post.image_url || post.video_url || photos.length > 0 || post.poll || postLink ? "pb-3" : "pb-0.5")}>
+        <div className="flex items-center gap-3">
           <Link to={`/profile/${post.profiles.id}`} aria-label={post.profiles.full_name || "Profile"}>
             <Avatar className="h-10 w-10">
               <AvatarImage src={post.profiles.avatar_url || undefined} />
@@ -596,7 +601,7 @@ const PostCard = ({
           <div className="flex-1 min-w-0">
             <Link to={`/profile/${post.profiles.id}`} className="flex max-w-full">
               {/* A long name shortens with "…" instead of pushing the menu button off the card. */}
-              <p className="flex min-w-0 items-center gap-1 text-[15px] font-bold leading-tight hover:underline">
+              <p className="flex min-w-0 items-center gap-1 text-[15px] font-semibold leading-tight tracking-[-0.01em] hover:underline">
                 <span className="truncate">{post.profiles.full_name || "Anonymous"}</span>
                 {post.profiles.is_verified && <span className="shrink-0"><VerifiedBadge size="sm" /></span>}
               </p>
@@ -612,32 +617,30 @@ const PostCard = ({
             {/* As in Facebook: "Lekki, Lagos · 2h · 🌐" (Ember posts are public). */}
             <p className="flex items-center gap-1 text-[13px] text-muted-foreground min-w-0">
               {post.location && <><span className="truncate">{post.location}</span><span aria-hidden="true">·</span></>}
-              <time dateTime={toDate(post.created_at).toISOString()} title={formatDistanceToNow(toDate(post.created_at), { addSuffix: true })} className="shrink-0">
-                {shortTime(post.created_at)}
-              </time>
+              {/* The time opens the post on its own page, with the whole conversation. */}
+              <Link to={`/post/${post.id}`} className="shrink-0 hover:underline">
+                <time dateTime={toDate(post.created_at).toISOString()} title={formatDistanceToNow(toDate(post.created_at), { addSuffix: true })}>
+                  {shortTime(post.created_at)}
+                </time>
+              </Link>
             </p>
           </div>
 
            <ActionMenu>
              <ActionMenuTrigger asChild>
-               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" aria-label="Post options">
-                 <MoreHorizontal className="h-6 w-6" fill="currentColor" />
+               <Button variant="ghost" size="icon" className="press -mr-2 h-10 w-10 rounded-full text-muted-foreground hover:text-foreground" aria-label="Post options">
+                 <MoreHorizontal className="h-[22px] w-[22px]" fill="currentColor" />
                </Button>
              </ActionMenuTrigger>
              <ActionMenuContent align="end" title="Post options">
-               <ActionMenuItem onClick={handleSavePost}>
-                 {isSaved ? (
-                   <>
-                     <BookmarkCheck className="h-4 w-4 mr-2 text-primary" />
-                     Unsave Post
-                   </>
-                 ) : (
-                   <>
-                     <Bookmark className="h-4 w-4 mr-2" />
-                     Save Post
-                   </>
-                 )}
-               </ActionMenuItem>
+               {/* One menu for everything else; Save lives on the action row. */}
+               {/* Hiding makes sense in a feed, not on the post's own page. */}
+               {currentUserId !== post.user_id && !inlineComments && (
+                 <ActionMenuItem onSelect={() => { hidePost(post.id); setHidden(true); setHideReason(null); }}>
+                   <EyeOff className="h-4 w-4 mr-2" />
+                   Hide post
+                 </ActionMenuItem>
+               )}
                 {/* In the app a long press doesn't select text, so copying is here. */}
                 {!!post.content?.trim() && (
                   <ActionMenuItem onSelect={() => { void navigator.clipboard?.writeText(plainMentions(post.content ?? "")); toast({ title: "Copied" }); }}>
@@ -678,17 +681,6 @@ const PostCard = ({
                 )}
               </ActionMenuContent>
             </ActionMenu>
-            {currentUserId !== post.user_id && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 rounded-full"
-                aria-label="Hide post"
-                onClick={() => { hidePost(post.id); setHidden(true); setHideReason(null); }}
-              >
-                <XIcon className="h-5 w-5" strokeWidth={2} />
-              </Button>
-            )}
         </div>
 
         {/* Content */}
@@ -745,14 +737,14 @@ const PostCard = ({
 
       {/* Media */}
       {post.video_url && (
-        <div className="relative mx-3 overflow-hidden rounded-[18px] bg-black sm:mx-2.5">
+        <div className="relative mx-3 overflow-hidden rounded-[14px] bg-black sm:mx-2.5">
           <FeedVideo src={post.video_url} onDoubleTap={likeWithHeart} />
           {heartBurst > 0 && <HeartBurst key={heartBurst} />}
         </div>
       )}
       {!post.video_url && photos.length > 0 && (
         <>
-          <div className="relative mx-3 overflow-hidden rounded-[18px] sm:mx-2.5">
+          <div className="relative mx-3 overflow-hidden rounded-[14px] sm:mx-2.5">
             <PhotoCollage
               images={photos}
               previews={post.image_previews}
@@ -767,6 +759,40 @@ const PostCard = ({
             images={photos}
             index={viewerIndex}
             onIndexChange={setViewerIndex}
+            // Like, comment and share without leaving the photo, in glass to match the tab bar.
+            actions={
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleReaction(userReaction ?? "like")}
+                  aria-pressed={!!userReaction}
+                  aria-label={userReaction ? "Remove your reaction" : "Like"}
+                  className={cn("glass-chip press flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold tabular-nums", userReaction && "text-[#E7A086]")}
+                >
+                  <motion.span key={userReaction ?? "none"} initial={userReaction ? { scale: 0.55 } : false} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 520, damping: 17 }} className="flex">
+                    <Heart className="h-5 w-5" fill={userReaction ? "currentColor" : undefined} />
+                  </motion.span>
+                  {totalReactions > 0 && <AnimatedCount value={totalReactions} format={compactCount} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setViewerIndex(null); setTimeout(toggleComments, 280); }}
+                  aria-label="Comment"
+                  className="glass-chip press flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold tabular-nums"
+                >
+                  <MessageCircle className="h-5 w-5" />
+                  {shownComments.length > 0 && compactCount(shownComments.length)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setViewerIndex(null); setTimeout(() => setShowShareDialog(true), 280); }}
+                  aria-label="Share"
+                  className="glass-chip press flex h-10 w-10 items-center justify-center rounded-full"
+                >
+                  <Share2 className="h-5 w-5" />
+                </button>
+              </>
+            }
             caption={
               <>
                 <span className="font-semibold text-white">{post.profiles.full_name || "Anonymous"}</span>
@@ -791,7 +817,7 @@ const PostCard = ({
 
       {/* React · Comment · Share with their counts on the left, Save on the right (compact, as on
           Instagram); "You and 3 others" sits on the react button's label for screen readers. */}
-      <div className="px-1.5 pt-1 pb-1">
+      <div className="px-2 pt-1.5 pb-0.5 sm:px-3">
         <div className="flex items-center gap-0.5">
           <div
             ref={likeAreaRef}
@@ -842,7 +868,7 @@ const PostCard = ({
             )}
             <Button
               variant="ghost"
-              className={cn("h-11 gap-1.5 rounded-full px-2.5 text-[14px] font-semibold text-foreground hover:bg-accent [&_svg]:size-6", currentReaction?.color)}
+              className={cn("press h-11 gap-1.5 rounded-full px-2.5 text-[14px] font-semibold text-foreground hover:bg-accent [&_svg]:size-[23px]", userReaction && "text-primary")}
               // Tapping removes your reaction, whichever it is; with none it's a like.
               onClick={() => {
                 // Letting go after a long press keeps the picker open instead of liking.
@@ -852,20 +878,21 @@ const PostCard = ({
               aria-pressed={!!userReaction}
               aria-label={`${currentReaction?.label ?? "Like"}${totalReactions ? `, ${reactionSummary}` : ""}`}
             >
-              {currentReaction ? (
-                <motion.span key={currentReaction.type} initial={{ scale: 0.3, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 600, damping: 14 }} className="flex">
-                  <ReactionEmoji type={currentReaction.type} className="h-[22px] w-[22px]" />
-                </motion.span>
-              ) : topReactions.length > 0 ? (
-                // Others reacted: their top faces, small and overlapping.
-                <span className="flex -space-x-1.5" aria-hidden="true">
-                  {topReactions.slice(0, 2).map(([type]) => (
-                    <span key={type} className="flex rounded-full bg-card ring-2 ring-card"><ReactionEmoji type={type} className="h-[19px] w-[19px]" /></span>
-                  ))}
-                </span>
-              ) : (
-                <Heart className="h-6 w-6" />
-              )}
+              {/* A heart that fills in clay when you like (or love) it, with one small pop.
+                  Haha, Wow and the rest show their own face. */}
+              <motion.span
+                key={userReaction ?? "none"}
+                initial={userReaction ? { scale: 0.55 } : false}
+                animate={{ scale: 1 }}
+                transition={{ type: "spring", stiffness: 520, damping: 17 }}
+                className="flex"
+              >
+                {userReaction && userReaction !== "like" && userReaction !== "love" ? (
+                  <ReactionEmoji type={userReaction} className="h-[23px] w-[23px]" />
+                ) : (
+                  <Heart className="h-[23px] w-[23px]" fill={userReaction ? "currentColor" : undefined} />
+                )}
+              </motion.span>
             </Button>
             {/* The reaction you just picked floats up and fades, as on Facebook. */}
             {floatingReaction && (
@@ -887,16 +914,23 @@ const PostCard = ({
             <button
               type="button"
               onClick={() => setShowReactors(true)}
-              className="-ml-1.5 flex h-11 items-center rounded-full px-1.5 text-[14px] font-semibold tabular-nums hover:underline"
+              className="press -ml-2 flex h-11 items-center gap-1.5 rounded-full pl-1 pr-2 text-[14px] font-semibold tabular-nums"
               aria-label={`See who reacted: ${reactionSummary}`}
             >
               <AnimatedCount value={totalReactions} format={compactCount} />
+              {topReactions.length > 1 && (
+                <span className="flex -space-x-1" aria-hidden="true">
+                  {topReactions.slice(0, 3).map(([type]) => (
+                    <span key={type} className="flex rounded-full bg-card ring-[1.5px] ring-card"><ReactionEmoji type={type} className="h-4 w-4" /></span>
+                  ))}
+                </span>
+              )}
             </button>
           )}
 
           <Button
             variant="ghost"
-            className="h-11 gap-1.5 rounded-full px-2.5 text-[14px] font-semibold text-foreground hover:bg-accent [&_svg]:size-6"
+            className="press h-11 gap-1.5 rounded-full px-2.5 text-[14px] font-semibold text-foreground hover:bg-accent [&_svg]:size-[23px]"
             onClick={toggleComments}
             aria-expanded={showComments}
             aria-label={`Comment${shownComments.length ? `, ${shownComments.length} ${shownComments.length === 1 ? "comment" : "comments"}` : ""}`}
@@ -907,7 +941,7 @@ const PostCard = ({
 
           <Button
             variant="ghost"
-            className="h-11 gap-1.5 rounded-full px-2.5 text-[14px] font-semibold text-foreground hover:bg-accent [&_svg]:size-6"
+            className="press h-11 gap-1.5 rounded-full px-2.5 text-[14px] font-semibold text-foreground hover:bg-accent [&_svg]:size-[23px]"
             onClick={() => setShowShareDialog(true)}
             aria-label="Share"
           >
@@ -920,7 +954,7 @@ const PostCard = ({
 
           <Button
             variant="ghost"
-            className="ml-auto h-11 w-11 rounded-full p-0 text-foreground hover:bg-accent [&_svg]:size-6"
+            className={cn("press ml-auto h-11 w-11 rounded-full p-0 text-foreground hover:bg-accent [&_svg]:size-[23px]", isSaved && "text-primary")}
             onClick={handleSavePost}
             aria-pressed={isSaved}
             aria-label={isSaved ? "Saved" : "Save post"}
@@ -935,7 +969,7 @@ const PostCard = ({
         <button
           type="button"
           onClick={() => setShowComments(true)}
-          className="block w-full px-4 pb-3 -mt-0.5 text-left text-[14px] leading-snug"
+          className="block w-full px-4 pb-1 text-left text-[14px] leading-snug sm:px-5"
         >
           <span className="line-clamp-2">
             <span className="font-semibold">{latestComment.profiles.full_name || "Someone"}</span>{" "}
@@ -944,6 +978,20 @@ const PostCard = ({
           {shownComments.length > 1 && (
             <span className="mt-0.5 block text-muted-foreground">View all {compactCount(shownComments.length)} comments</span>
           )}
+        </button>
+      )}
+      {/* Your own line to write in, one tap away (opens the comments with the box ready). */}
+      {!showComments && (
+        <button
+          type="button"
+          onClick={toggleComments}
+          className="flex w-full items-center gap-2.5 px-4 pb-3.5 pt-1.5 text-left text-[14px] text-muted-foreground sm:px-5"
+        >
+          <Avatar className="h-6 w-6">
+            <AvatarImage src={myProfile?.avatar_url || undefined} alt="" />
+            <AvatarFallback className="bg-secondary text-[10px]">{myProfile?.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
+          </Avatar>
+          Add a comment…
         </button>
       )}
 

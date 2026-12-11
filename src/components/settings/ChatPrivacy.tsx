@@ -30,9 +30,9 @@ const ChatPrivacy = ({ userId }: { userId: string }) => {
 
   if (!state) return null;
   return (
-    <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl">
+    <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl" style={{ "--tile": "#2F7A72" } as React.CSSProperties}>
       <div className="flex items-center gap-3 p-4">
-        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-secondary"><Clock className="h-4 w-4" /></div>
+        <div className="settings-tile"><Clock className="h-4 w-4" /></div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Last seen</p>
           <p className="text-xs text-muted-foreground">Friends see when you were last on Ember. Off: they don't, and you don't see theirs.</p>
@@ -40,7 +40,7 @@ const ChatPrivacy = ({ userId }: { userId: string }) => {
         <Switch checked={state.lastSeen} aria-label="Last seen" onCheckedChange={(on) => void save({ hide_last_seen: !on }, { ...state, lastSeen: on })} />
       </div>
       <div className="flex items-center gap-3 p-4">
-        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-secondary"><CheckCheck className="h-4 w-4" /></div>
+        <div className="settings-tile"><CheckCheck className="h-4 w-4" /></div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Read receipts</p>
           <p className="text-xs text-muted-foreground">Blue ticks when you've read a message. Off: nobody sees yours, and you don't see theirs.</p>
