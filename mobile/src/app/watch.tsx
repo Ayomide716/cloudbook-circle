@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { useEffect } from "react";
 import { View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { shortTime } from "@shared/time";
@@ -9,15 +10,19 @@ import { LoadError } from "@/components/LoadError";
 import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
+import { WatchCover } from "@/components/video/WatchCover";
+import { useUserId } from "@/lib/session";
+import { fillWatchCovers } from "@/lib/watch-covers";
 import { minutes, useWatch } from "@/lib/places";
-import { Icon } from "@/icons/Icon";
-import { useTheme } from "@/theme/ThemeProvider";
 import { ease, stagger } from "@/theme/tokens";
 
 /** Watch: longer videos, newest first. Tap one to play it. */
 export default function Watch() {
-  const { colors } = useTheme();
   const q = useWatch();
+  const me = useUserId();
+  useEffect(() => {
+    if (me && q.data) fillWatchCovers(me, q.data).catch(() => {});
+  }, [me, q.data]);
   return (
     <Screen title="Watch" back padded actions={<IconButton icon="Plus" label="Post a video" onPress={() => router.push("/watch-new")} />}>
       {q.isLoading ? (
@@ -37,7 +42,7 @@ export default function Watch() {
               <Card
                 image={v.thumbnail_url}
                 imageHeight={200}
-                placeholder={<Icon name="Play" size={30} color={colors.mutedForeground} solid />}
+                placeholder={<WatchCover title={v.title} duration={minutes(v.duration)} />}
                 onPress={() => router.push({ pathname: "/watch/[id]", params: { id: v.id } })}
               >
                 <Text variant="name" numberOfLines={2} style={{ fontSize: 16 }}>
