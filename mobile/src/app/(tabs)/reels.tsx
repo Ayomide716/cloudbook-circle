@@ -1,5 +1,6 @@
 import { BlurView } from "expo-blur";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, useWindowDimensions, View, type ListViewToken } from "react-native";
 import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,7 +10,8 @@ import { ReelItem } from "@/components/reels/ReelItem";
 import { useBottomSpace } from "@/components/TabBarContext";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { setReelLike, useReels, useUpdateReel, type Reel } from "@/lib/reels";
+import { useConfirm } from "@/components/Confirm";
+import { deleteReel, setReelLike, useReels, useRemoveReel, useUpdateReel, type Reel } from "@/lib/reels";
 import { useUserId } from "@/lib/session";
 import { Text } from "@/components/Text";
 import { haptic } from "@/lib/haptics";
@@ -31,6 +33,10 @@ export default function Reels() {
   const me = useUserId();
   const toast = useToast();
   const update = useUpdateReel();
+  const removeReel = useRemoveReel();
+  const confirm = useConfirm();
+  const list = useRef<FlatList<Reel>>(null);
+  const { reel: openReel } = useLocalSearchParams<{ reel?: string }>();
   const [feed, setFeed] = useState<Feed>("foryou");
   const [index, setIndex] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -64,6 +70,37 @@ export default function Reels() {
     },
     [me, update, toast]
   );
+  // Opened for one reel (the one you just posted): show For you and go straight to it.
+  useEffect(() => {
+    if (!openReel) return;
+    if (feed !== "foryou") return setFeed("foryou");
+    const i = reels.findIndex((r) => r.id === openReel);
+    if (i < 0) return;
+    setIndex(i);
+    requestAnimationFrame(() => list.current?.scrollToIndex({ index: i, animated: false }));
+    router.setParams({ reel: undefined });
+  }, [openReel, reels, feed]);
+
+  const remove = useCallback(
+    async (reel: Reel) => {
+      const yes = await confirm({
+        title: "Delete this reel?",
+        body: "It's removed for everyone, with its likes and comments.",
+        confirm: "Delete",
+        danger: true,
+      });
+      if (!yes || !me) return;
+      removeReel(reel.id);
+      deleteReel(me, reel.id)
+        .then(() => toast.show("Reel deleted"))
+        .catch((e) => {
+          toast.show(friendlyError(e), "error");
+          q.refetch();
+        });
+    },
+    [confirm, me, removeReel, toast, q]
+  );
+
   const toggleMute = useCallback(() => {
     haptic.tick();
     setMuted((m) => !m);
@@ -88,6 +125,7 @@ export default function Reels() {
         </View>
       ) : (
         <FlatList
+          ref={list}
           key={feed}
           data={reels}
           keyExtractor={(r) => r.id}
@@ -115,6 +153,7 @@ export default function Reels() {
               onToggleMute={toggleMute}
               onLike={like}
               onComments={setCommentsFor}
+              onDelete={item.author.id === me ? remove : undefined}
             />
           )}
         />

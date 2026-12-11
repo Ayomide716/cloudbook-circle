@@ -90,3 +90,17 @@ export async function setReelLike(me: string, id: string, like: boolean) {
   // Already liked (from the web, or a tap that crossed with this one): that's the state we want.
   if (error && !(like && error.code === "23505")) throw error;
 }
+
+/** Deletes your own reel and takes it out of every cached feed. */
+export async function deleteReel(me: string, id: string) {
+  const { error } = await supabase.from("reels").delete().eq("id", id).eq("user_id", me);
+  if (error) throw error;
+}
+
+export function useRemoveReel() {
+  const qc = useQueryClient();
+  return (id: string) =>
+    qc.setQueriesData<InfiniteData<Reel[]>>({ queryKey: ["reels"] }, (d) =>
+      d ? { ...d, pages: d.pages.map((p) => p.filter((r) => r.id !== id)) } : d
+    );
+}

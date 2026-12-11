@@ -32,10 +32,23 @@ type Props = {
   onToggleMute: () => void;
   onLike: (reel: Reel, like: boolean) => void;
   onComments: (reel: Reel) => void;
+  /** Only for your own reels. */
+  onDelete?: (reel: Reel) => void;
 };
 
 /** One reel, full screen. Tap to pause, double-tap to like; the video's thin progress line at the bottom. */
-export const ReelItem = memo(function ReelItem({ reel, height, active, near, muted, bottom, onToggleMute, onLike, onComments }: Props) {
+export const ReelItem = memo(function ReelItem({
+  reel,
+  height,
+  active,
+  near,
+  muted,
+  bottom,
+  onToggleMute,
+  onLike,
+  onComments,
+  onDelete,
+}: Props) {
   // Cached on the phone: a reel seen once plays at once the next time.
   const local = playable(reel.video);
   const offline = useSaveOffline({
@@ -301,6 +314,7 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
           a11y={muted ? "Turn sound on" : "Mute"}
           onPress={onToggleMute}
         />
+        {onDelete && <Action icon="Trash2" label="Delete" a11y="Delete this reel" onPress={() => onDelete(reel)} />}
       </View>
 
       <View style={[styles.info, { bottom: bottom + 18 }, held && styles.away]}>

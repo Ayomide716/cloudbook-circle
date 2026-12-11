@@ -229,11 +229,16 @@ export default function NewReel() {
     haptic.light();
     const words = caption.trim() || null;
     postUpload(job, async (url, thumbnail) => {
-      const { error } = await supabase.from("reels").insert({ user_id: me, video_url: url, caption: words, thumbnail_url: thumbnail });
+      const { data, error } = await supabase
+        .from("reels")
+        .insert({ user_id: me, video_url: url, caption: words, thumbnail_url: thumbnail })
+        .select("id")
+        .single();
       if (error) throw error;
       playSound("posted");
-      qc.invalidateQueries({ queryKey: ["reels"] });
-      return "/(tabs)/reels";
+      await qc.invalidateQueries({ queryKey: ["reels"] });
+      // Opening it from the "Posted" corner lands on this reel, not on whoever is at the top.
+      return `/(tabs)/reels?reel=${data.id}`;
     });
     setPref("postedReel", true);
     router.back();

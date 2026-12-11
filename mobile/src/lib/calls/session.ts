@@ -52,6 +52,15 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
   // A normal phone call took the line: Ember's call waits, muted, until it ends.
   const [onHold, setOnHold] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // Sharing needs Android's foreground-service permission, which APKs before the next one left
+  // out (starting it there closed Ember). The button shows only where the permission is in.
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    PermissionsAndroid.check("android.permission.FOREGROUND_SERVICE" as never)
+      .then(setCanShare)
+      .catch(() => setCanShare(false));
+  }, []);
   const screenTrack = useRef<MediaStreamTrack | null>(null);
 
   const pc = useRef<RTCPeerConnection | null>(null);
@@ -394,6 +403,7 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
     front,
     onHold,
     sharing,
+    canShare,
     toggleMic,
     toggleCamera,
     flip,

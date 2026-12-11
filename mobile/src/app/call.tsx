@@ -168,7 +168,7 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
                 />
               )}
               {!call.isVoiceOnly && s.camera && !s.sharing && <Control icon="SwitchCamera" label="Switch camera" onPress={s.flip} />}
-              {!call.isVoiceOnly && (
+              {!call.isVoiceOnly && (s.canShare || s.sharing) && (
                 <Control
                   icon={s.sharing ? "MonitorOff" : "Monitor"}
                   label={s.sharing ? "Stop sharing your screen" : "Share your screen"}

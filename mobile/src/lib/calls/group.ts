@@ -5,10 +5,11 @@
  * their own. Video is sent small (360p) so a call of several people stays light on data.
  */
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import InCallManager from "react-native-incall-manager";
 import { mediaDevices, MediaStream, RTCPeerConnection } from "react-native-webrtc";
-import { SfuCall, type SfuPublished } from "@shared/sfu";
+import { SfuCall, sfuReady, type SfuPublished } from "@shared/sfu";
 import { supabase } from "@/lib/supabase";
 import { iceServers, loadIceServers } from "./ice";
 import { askPermissions } from "./session";
@@ -33,6 +34,17 @@ async function sfuRequest(body: Record<string, unknown>) {
     throw err;
   }
   return data;
+}
+
+/** Whether group calls are switched on (the sfu function has Cloudflare's keys). */
+export function useGroupCallsReady() {
+  return (
+    useQuery({
+      queryKey: ["group-calls-ready"],
+      queryFn: () => sfuReady(sfuRequest),
+      staleTime: 60 * 60 * 1000,
+    }).data ?? false
+  );
 }
 
 export function useGroupCall(
@@ -128,7 +140,8 @@ export function useGroupCall(
           video: (s.getVideoTracks()[0] as never) ?? null,
         });
       } catch (e) {
-        return end((e as { status?: number }).status === 503 ? "unavailable" : "failed");
+        const status = (e as { status?: number }).status;
+        return end(status === 503 || status === 404 ? "unavailable" : "failed");
       }
       if (ended.current) return;
 

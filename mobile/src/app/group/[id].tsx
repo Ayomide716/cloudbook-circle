@@ -11,7 +11,7 @@ import { categoryLabel } from "@shared/group-categories";
 import { shortTime } from "@shared/time";
 import { openProfile } from "@/lib/nav";
 import { useCalls } from "@/lib/calls/CallProvider";
-import { useGroupCallPeople } from "@/lib/calls/group";
+import { useGroupCallPeople, useGroupCallsReady } from "@/lib/calls/group";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { Button } from "@/components/Button";
@@ -102,7 +102,8 @@ export default function GroupPage() {
   const isAdmin = myRole === "admin";
   const calls = useCalls();
   const inThisCall = calls.group?.id === id;
-  const inCall = useGroupCallPeople(id, !!g?.member && !inThisCall);
+  const callsReady = useGroupCallsReady();
+  const inCall = useGroupCallPeople(id, callsReady && !!g?.member && !inThisCall);
   const callGroup = (voice: boolean) => {
     if (!g) return;
     setSheet(null);
@@ -509,8 +510,8 @@ export default function GroupPage() {
       <Sheet open={sheet === "menu"} onClose={() => setSheet(null)} height="fit">
         <View style={{ paddingHorizontal: 8 }}>
           <MenuRow icon="Info" label="About this group" onPress={() => setSheet("about")} />
-          {g.member && <MenuRow icon="Phone" label="Group voice call" onPress={() => callGroup(true)} />}
-          {g.member && <MenuRow icon="Video" label="Group video call" onPress={() => callGroup(false)} />}
+          {g.member && callsReady && <MenuRow icon="Phone" label="Group voice call" onPress={() => callGroup(true)} />}
+          {g.member && callsReady && <MenuRow icon="Video" label="Group video call" onPress={() => callGroup(false)} />}
           {g.member && <MenuRow icon="Users" label="Members" onPress={() => (setSheet(null), setSection("members"))} />}
           {isAdmin && <MenuRow icon="Pencil" label="Edit group" onPress={() => setSheet("edit")} />}
           {g.member && (

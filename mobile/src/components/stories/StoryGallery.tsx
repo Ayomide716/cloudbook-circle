@@ -3,7 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import * as MediaLibrary from "expo-media-library/legacy";
 import { useEffect, useState } from "react";
-import { FlatList, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AppState, FlatList, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
@@ -49,16 +49,38 @@ export function StoryGallery({ onText, onPick, onClose }: { onText: () => void; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [perm?.granted]);
 
+  // "Select photos" on Android only shows the ones picked; after choosing more, show them too.
+  const limited = perm?.accessPrivileges === "limited";
+  const chooseMore = async () => {
+    try {
+      await MediaLibrary.presentPermissionsPickerAsync(["photo", "video"]);
+    } catch {
+      // Older Android: the phone's own picker still works.
+    }
+  };
+  useEffect(() => {
+    if (!limited) return;
+    const sub = AppState.addEventListener("change", (st) => st === "active" && load().catch(() => {}));
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [limited]);
+
   const choose = async (a: MediaLibrary.Asset) => {
     if (opening) return;
     haptic.light();
     setOpening(a.id);
     try {
-      const info = await MediaLibrary.getAssetInfoAsync(a);
+      // On Android the asset's own address is a file Ember can read. Asking for more (its "info")
+      // needs a location permission Ember doesn't have, and failed, so a tap did nothing.
+      let uri = a.uri;
+      if (Platform.OS !== "android") {
+        const info = await MediaLibrary.getAssetInfoAsync(a).catch(() => null);
+        uri = info?.localUri ?? a.uri;
+      }
       const video = a.mediaType === MediaLibrary.MediaType.video;
       onPick({
         type: video ? "video" : "image",
-        uri: info.localUri ?? a.uri,
+        uri,
         mime: video ? "video/mp4" : "image/jpeg",
         width: a.width,
         height: a.height,
@@ -114,9 +136,16 @@ export function StoryGallery({ onText, onPick, onClose }: { onText: () => void; 
           </Text>
         </PressableScale>
       </View>
-      <Text style={styles.section} color="rgba(255,255,255,0.7)">
-        Recent
-      </Text>
+      <View style={styles.sectionRow}>
+        <Text style={styles.section} color="rgba(255,255,255,0.7)">
+          {limited ? "Photos you've shared with Ember" : "Recent"}
+        </Text>
+        {limited && (
+          <Text style={styles.section} color="#fff" onPress={chooseMore} accessibilityRole="button">
+            Choose more
+          </Text>
+        )}
+      </View>
     </View>
   );
 
@@ -190,6 +219,7 @@ const styles = StyleSheet.create({
   },
   tileLabel: { fontFamily: fonts.sansSemiBold, fontSize: 14 },
   section: { fontFamily: fonts.sansSemiBold, fontSize: 14, paddingHorizontal: 12, paddingTop: 20, paddingBottom: 10 },
+  sectionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   ask: { padding: 32, gap: 18, alignItems: "center" },
   duration: {
     position: "absolute",
