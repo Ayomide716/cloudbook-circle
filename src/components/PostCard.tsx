@@ -596,7 +596,7 @@ const PostCard = ({
           <div className="flex-1 min-w-0">
             <Link to={`/profile/${post.profiles.id}`} className="flex max-w-full">
               {/* A long name shortens with "…" instead of pushing the menu button off the card. */}
-              <p className="flex min-w-0 items-center gap-1 text-[15px] font-bold leading-tight hover:underline">
+              <p className="flex min-w-0 items-center gap-1 text-[15px] font-semibold leading-tight tracking-[-0.01em] hover:underline">
                 <span className="truncate">{post.profiles.full_name || "Anonymous"}</span>
                 {post.profiles.is_verified && <span className="shrink-0"><VerifiedBadge size="sm" /></span>}
               </p>
@@ -745,14 +745,14 @@ const PostCard = ({
 
       {/* Media */}
       {post.video_url && (
-        <div className="relative mx-3 overflow-hidden rounded-[18px] bg-black sm:mx-2.5">
+        <div className="relative mx-3 overflow-hidden rounded-[14px] bg-black sm:mx-2.5">
           <FeedVideo src={post.video_url} onDoubleTap={likeWithHeart} />
           {heartBurst > 0 && <HeartBurst key={heartBurst} />}
         </div>
       )}
       {!post.video_url && photos.length > 0 && (
         <>
-          <div className="relative mx-3 overflow-hidden rounded-[18px] sm:mx-2.5">
+          <div className="relative mx-3 overflow-hidden rounded-[14px] sm:mx-2.5">
             <PhotoCollage
               images={photos}
               previews={post.image_previews}

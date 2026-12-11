@@ -640,7 +640,7 @@ const GroupDetail = () => {
 
           <div className="relative -mt-5 space-y-3 rounded-t-[22px] bg-card px-4 pb-3 pt-4 sm:mt-0 sm:rounded-none sm:px-5 sm:pt-3">
             <div>
-              <h1 className="font-display text-2xl font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{group.name}</h1>
+              <h1 className="font-display text-2xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{group.name}</h1>
               <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
                 {group.is_private ? <Lock className="h-4 w-4" /> : <Globe className="h-4 w-4" />}
                 <span>{privacy}</span>

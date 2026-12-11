@@ -822,24 +822,24 @@ const StoryBubble = ({ label, ariaLabel, onClick, ring, add, onAdd, children }: 
         onClick={onClick}
         aria-label={ariaLabel}
         className={cn(
-          "block h-[66px] w-[66px] rounded-full p-[2.5px] transition-transform active:scale-95",
+          "block h-[64px] w-[64px] rounded-full p-[2px] transition-transform active:scale-95",
           ring === "new" ? "bg-brand" : ring === "close" ? "bg-green-500" : ring === "seen" ? "bg-border" : "bg-transparent"
         )}
       >
         {/* Stories you've already watched fade back, so new ones stand out. */}
-        <span className={cn("block h-full w-full overflow-hidden rounded-full border-[2.5px] border-background bg-background", ring === "seen" && "opacity-55")}>{children}</span>
+        <span className={cn("block h-full w-full overflow-hidden rounded-full border-[2.5px] border-background bg-muted", ring === "seen" && "opacity-60")}>{children}</span>
       </button>
       {(add || onAdd) && (
         <button
           type="button"
           onClick={onAdd ?? onClick}
           aria-label="Add to your story"
-          className="tap-target absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground"
+          className="tap-target absolute -bottom-0.5 -right-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-background bg-foreground text-background"
         >
-          <Plus className="h-3.5 w-3.5" strokeWidth={3} />
+          <Plus className="h-3 w-3" strokeWidth={3} />
         </button>
       )}
     </div>
-    <span className={cn("w-full truncate text-center text-xs font-medium", ring === "seen" ? "text-muted-foreground" : "text-foreground/90")}>{label}</span>
+    <span className={cn("w-full truncate text-center text-[11px] font-normal", ring === "seen" ? "text-muted-foreground" : "text-foreground")}>{label}</span>
   </div>
 );

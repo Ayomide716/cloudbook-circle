@@ -189,7 +189,7 @@ const AdminDashboard = () => {
           ].map((s) => (
             <Card key={s.label} className="rounded-2xl p-3.5">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><s.icon className={`h-4 w-4 ${s.tint}`} aria-hidden="true" />{s.label}</p>
-              <p className="mt-1 text-2xl font-extrabold tabular-nums tracking-tight">{s.value.toLocaleString()}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight">{s.value.toLocaleString()}</p>
               <p className="text-xs text-muted-foreground">{s.note}</p>
             </Card>
           ))}

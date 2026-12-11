@@ -71,9 +71,9 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
         <span className={cn("relative flex flex-col items-center gap-[3px]", active ? "text-primary" : "text-muted-foreground")}>
           {/* Outlines, solid and in the brand colour on the tab you're on. */}
           <tab.icon className="h-[22px] w-[22px]" fill={active ? "currentColor" : undefined} />
-          <span className={cn("text-[10px] leading-none", active ? "font-bold" : "font-medium")} aria-hidden="true">{tab.label}</span>
+          <span className={cn("text-[10px] font-medium leading-none tracking-[0.01em]")} aria-hidden="true">{tab.label}</span>
           {tab.badge > 0 && (
-            <span className="absolute -top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] rounded-full bg-badge px-1 text-[10px] font-bold leading-[18px] text-white text-center ring-2 ring-card">
+            <span className="absolute -top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] rounded-full bg-badge px-1 text-[10px] font-semibold leading-[18px] text-white text-center ring-2 ring-background">
               {tab.badge > 9 ? "9+" : tab.badge}
             </span>
           )}
@@ -88,7 +88,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
     <nav
       aria-label="Main"
       className={cn(
-        "app-dock fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background pb-[env(safe-area-inset-bottom,0px)] md:hidden",
+        "app-dock fixed inset-x-0 bottom-0 z-50 border-t border-border/70 bg-background/80 backdrop-blur-xl backdrop-saturate-150 pb-[env(safe-area-inset-bottom,0px)] md:hidden",
         // Over full-screen reels it stays dark, as on Facebook's video tab (no white strip under the video).
         location.pathname.startsWith("/reels") && "dark"
       )}
@@ -107,8 +107,8 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
                 className="flex min-h-11 min-w-14 items-center justify-center outline-none"
               >
                 {/* The one filled button in the bar. */}
-                <span className="flex h-[34px] w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-                  <Plus className="h-5 w-5" strokeWidth={2.4} />
+                <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[9px] border-[1.5px] border-current text-foreground">
+                  <Plus className="h-[18px] w-[18px]" strokeWidth={2.2} />
                 </span>
               </motion.button>
             </DropdownMenuTrigger>
@@ -138,13 +138,13 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
           className={tabClass}
         >
           <span className={cn("relative flex flex-col items-center gap-[3px]", menuActive ? "text-primary" : "text-muted-foreground")}>
-            <Avatar className={cn("h-[22px] w-[22px] transition-shadow", menuActive ? "ring-2 ring-primary ring-offset-1 ring-offset-background" : "ring-1 ring-border")}>
+            <Avatar className={cn("h-[22px] w-[22px] transition-shadow", menuActive ? "ring-[1.5px] ring-primary ring-offset-1 ring-offset-background" : "ring-1 ring-border")}>
               <AvatarImage src={avatarUrl || undefined} alt="" />
               <AvatarFallback className="text-[10px] font-bold">{name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
             </Avatar>
-            <span className={cn("text-[10px] leading-none", menuActive ? "font-bold" : "font-medium")} aria-hidden="true">Menu</span>
+            <span className={cn("text-[10px] font-medium leading-none tracking-[0.01em]")} aria-hidden="true">Menu</span>
             {friendRequests > 0 && (
-              <span className="absolute -top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] rounded-full bg-badge px-1 text-[10px] font-bold leading-[18px] text-white text-center ring-2 ring-card">
+              <span className="absolute -top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] rounded-full bg-badge px-1 text-[10px] font-semibold leading-[18px] text-white text-center ring-2 ring-background">
                 {friendRequests > 9 ? "9+" : friendRequests}
               </span>
             )}

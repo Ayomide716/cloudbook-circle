@@ -407,7 +407,7 @@ export default function Reels() {
           role="tab"
           aria-selected={tab === t}
           onClick={() => pickTab(t)}
-          className={cn("relative h-11 text-[18px] transition-colors [text-shadow:0_1px_3px_rgb(0_0_0/0.45)]", tab === t ? "font-extrabold text-white" : "font-semibold text-white/70 hover:text-white")}
+          className={cn("relative h-11 text-[18px] transition-colors [text-shadow:0_1px_3px_rgb(0_0_0/0.45)]", tab === t ? "font-bold text-white" : "font-semibold text-white/70 hover:text-white")}
         >
           {t === "for-you" ? "For you" : "Friends"}
           {tab === t && <motion.span layoutId={`reels-tab-${where}`} className="absolute inset-x-0 bottom-0 h-[3px] rounded-full bg-white" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}

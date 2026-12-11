@@ -24,8 +24,9 @@ export default {
         drawer: "cubic-bezier(0.32, 0.72, 0, 1)",
       },
       fontFamily: {
-        sans: ["Figtree Variable", "Figtree", "system-ui", "-apple-system", "sans-serif"],
-        display: ["Figtree Variable", "Figtree", "system-ui", "sans-serif"],
+        // The phone's own type: San Francisco on Apple devices, Roboto on Android.
+        sans: ["-apple-system", "BlinkMacSystemFont", '"SF Pro Text"', "Inter", '"Segoe UI"', "Roboto", "system-ui", "sans-serif"],
+        display: ["-apple-system", "BlinkMacSystemFont", '"SF Pro Display"', "Inter", '"Segoe UI"', "Roboto", "system-ui", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -205,7 +206,7 @@ export default {
         },
       },
       animation: {
-        "story-glow": "story-glow 2.4s ease-in-out infinite",
+        "story-glow": "none",
         "typing-dot": "typing-dot 1.2s ease-in-out infinite",
         "bell-ring": "bell-ring 0.8s cubic-bezier(.36,.07,.19,.97) both",
         "sticker-pop": "sticker-pop 0.45s cubic-bezier(.2,.8,.3,1.2) both",
@@ -223,7 +224,7 @@ export default {
         "slide-in-right": "slide-in-right 0.3s cubic-bezier(0.23,1,0.32,1)",
         "slide-out-right": "slide-out-right 0.25s cubic-bezier(0.23,1,0.32,1)",
         "slide-up": "slide-up 0.4s ease-out",
-        "glow-pulse": "glow-pulse 2s ease-in-out infinite",
+        "glow-pulse": "none",
         "dock-bounce": "dock-bounce 0.4s ease-in-out",
         enter: "fade-in 0.25s cubic-bezier(0.23,1,0.32,1), scale-in 0.2s cubic-bezier(0.23,1,0.32,1)",
         exit: "fade-out 0.2s cubic-bezier(0.23,1,0.32,1), scale-out 0.15s cubic-bezier(0.23,1,0.32,1)",

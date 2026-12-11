@@ -638,7 +638,7 @@ const Profile = () => {
             {profile.cover_url ?
             <img src={profile.cover_url} alt="" {...softImage} className={`${softImage.className} w-full h-full object-cover`} /> :
             // No cover yet: soft ember glows on the page colour, calmer than a flat gradient.
-            <div className="h-full w-full bg-[radial-gradient(110%_130%_at_0%_0%,hsl(var(--primary)/0.55),transparent_55%),radial-gradient(90%_120%_at_100%_100%,hsl(340_90%_62%/0.4),transparent_60%),radial-gradient(60%_80%_at_70%_10%,hsl(40_100%_60%/0.35),transparent_60%),linear-gradient(160deg,hsl(var(--secondary)),hsl(var(--background)))]" />
+            <div className="h-full w-full bg-secondary" />
             }
           </motion.div>
           <div className="md:hidden absolute inset-x-0 top-0 z-10 flex items-center justify-between px-2 pt-[max(0.5rem,env(safe-area-inset-top))]">

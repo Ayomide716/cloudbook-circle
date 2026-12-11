@@ -178,7 +178,7 @@ const Menu = () => {
 
       <div className="mx-auto max-w-2xl px-4 pb-6 sm:py-4">
         <div className="flex h-12 items-center justify-between">
-          <h1 className="text-2xl font-extrabold tracking-tight">Menu</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Menu</h1>
           <button type="button" onClick={() => navigate("/settings")} aria-label="Settings and privacy" className="-mr-2.5 flex h-11 w-11 items-center justify-center rounded-full text-foreground active:bg-card">
             <Settings className="h-6 w-6" />
           </button>
