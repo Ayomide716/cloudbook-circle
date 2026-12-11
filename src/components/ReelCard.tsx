@@ -25,6 +25,9 @@ import { useDataSaver } from "@/lib/data-saver";
 import { offlineObjectUrl, offlineSupported, removeOffline, saveOffline, useOfflineVideos } from "@/lib/offline-videos";
 import AnimatedCount from "@/components/AnimatedCount";
 
+/** How small the video gets above the comment sheet: the strip left is 32% of the screen. */
+const SHRUNK = 0.3;
+
 interface ReelCardProps {
   reel: {
     id: string;
@@ -37,6 +40,10 @@ interface ReelCardProps {
     reel_comments: { id: string }[];
   };
   isActive: boolean;
+  /** The comment sheet is up for this reel: the video shrinks into the space above it, as on TikTok. */
+  commentsOpen?: boolean;
+  /** While the comment sheet is dragged down (0 to 1), the video grows back with the finger. */
+  sheetDrag?: number | null;
   /** The reel after the one playing: it starts downloading now, so swiping to it plays at once. */
   isNext?: boolean;
   /** Near the one playing (the one before and the two after): its video is ready on the page,
@@ -62,7 +69,7 @@ interface ReelCardProps {
 }
 
 export default function ReelCard({
-  reel, isActive, isNext = false, mounted = true, isMuted, currentUserId, autoScroll = false, onToggleAutoScroll, onEnded,
+  reel, isActive, commentsOpen = false, sheetDrag = null, isNext = false, mounted = true, isMuted, currentUserId, autoScroll = false, onToggleAutoScroll, onEnded,
   onToggleMute, onLike, onComment, onShare, onDelete, onShowUpload, onVideoError,
   onNavigateToProfile, onFollow, isFollowing, isPending,
 }: ReelCardProps) {
@@ -307,12 +314,27 @@ export default function ReelCard({
 
   const followLabel = isFollowing ? "Friends" : isPending ? "Requested" : "Add friend";
 
+  // TikTok's comment view: the video shrinks to the strip above the sheet (68% of the screen
+  // tall), and follows the finger back to full size as the sheet is dragged down. Phones only.
+  const phone = typeof window !== "undefined" && window.matchMedia?.("(max-width: 767px)").matches;
+  const shrunk = !!commentsOpen && isActive && phone;
+  const dragging = shrunk && sheetDrag != null;
+  const grow = dragging ? sheetDrag! : 0;
+
   // The glassy round buttons down the right edge, as on Instagram and TikTok.
   const railButton = "flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20";
 
   return (
-    <div ref={containerRef} className="h-[calc(100dvh-3.25rem-env(safe-area-inset-bottom,0px))] md:h-[calc(100dvh-57px)] snap-start snap-always flex items-center justify-center relative">
-      <div className="relative h-full w-full overflow-hidden bg-black md:w-[420px] md:max-h-[calc(100dvh-80px)] md:rounded-[28px] md:mx-auto md:ring-1 md:ring-white/10">
+    <div ref={containerRef} className="h-[100dvh] md:h-[calc(100dvh-57px)] snap-start snap-always flex items-center justify-center relative">
+      <div
+        className={cn(
+          "reel-stage relative h-full w-full origin-top overflow-hidden bg-black md:w-[420px] md:max-h-[calc(100dvh-80px)] md:rounded-[28px] md:mx-auto md:ring-1 md:ring-white/10",
+          "transition-[transform,border-radius] duration-[440ms] ease-[cubic-bezier(0.32,0.72,0,1)]",
+          shrunk && "reel-shrunk max-md:rounded-[18px]",
+          dragging && "duration-0"
+        )}
+        style={shrunk ? { transform: `translateY(calc(env(safe-area-inset-top, 0px) + ${10 * (1 - grow)}px)) scale(${SHRUNK + (1 - SHRUNK) * grow})` } : undefined}
+      >
         {canPlayInline ? (
           <>
             {isVisible && (
@@ -407,7 +429,7 @@ export default function ReelCard({
             <button
               onClick={onToggleMute}
               aria-label={isMuted ? "Turn sound on" : "Mute"}
-              className="absolute right-4 top-[calc(env(safe-area-inset-top)+4rem)] z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/30 backdrop-blur-md md:top-4"
+              className="reel-chrome absolute right-4 top-[calc(env(safe-area-inset-top)+4rem)] z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/30 backdrop-blur-md md:top-4"
             >
               {isMuted ? <VolumeX className="h-4 w-4 text-white" /> : <Volume2 className="h-4 w-4 text-white" />}
             </button>
@@ -437,7 +459,7 @@ export default function ReelCard({
               onPointerMove={moveScrub}
               onPointerUp={endScrub}
               onPointerCancel={endScrub}
-              className="group absolute inset-x-0 bottom-0 z-20 flex h-7 cursor-pointer touch-none items-end"
+              className="reel-chrome group absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+74px)] z-20 flex h-7 cursor-pointer touch-none items-end md:bottom-0"
             >
               <div className={cn("relative w-full bg-white/20 transition-[height] duration-150", scrub !== null ? "h-[6px]" : "h-[3px] group-hover:h-[5px]")}>
                 <div className="absolute inset-y-0 left-0 bg-white/30" style={{ width: `${buffered}%` }} />
@@ -472,11 +494,16 @@ export default function ReelCard({
         )}
 
         {/* Shade top and bottom so the white text always reads. */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/50 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
+        <div className="reel-chrome pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/50 to-transparent" />
+        <div className="reel-chrome pointer-events-none absolute inset-x-0 bottom-0 h-[52%] bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
 
         {/* Who made it, the caption and the sound. */}
-        <div className="absolute bottom-7 left-4 right-[76px] z-10 md:bottom-5">
+        <motion.div
+          className="reel-chrome absolute bottom-[calc(env(safe-area-inset-bottom,0px)+92px)] left-4 right-[76px] z-10 md:bottom-5"
+          initial={false}
+          animate={isActive ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
+          transition={{ duration: 0.45, delay: isActive ? 0.08 : 0, ease: [0.22, 1, 0.36, 1] }}
+        >
           <div className="mb-2.5 flex items-center gap-2.5">
             <button onClick={() => onNavigateToProfile?.(reel.user_id)} className="flex min-w-0 items-center gap-2.5">
               <Avatar className="h-10 w-10 ring-2 ring-white/90">
@@ -520,10 +547,15 @@ export default function ReelCard({
               </p>
             </div>
           </div>
-        </div>
+        </motion.div>
 
         {/* Side actions */}
-        <div className="absolute bottom-8 right-3 z-30 flex flex-col items-center gap-4 md:bottom-6">
+        <motion.div
+          className="reel-chrome absolute bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] right-3 z-30 flex flex-col items-center gap-4 md:bottom-6"
+          initial={false}
+          animate={isActive ? { opacity: 1, x: 0 } : { opacity: 0, x: 10 }}
+          transition={{ duration: 0.45, delay: isActive ? 0.14 : 0, ease: [0.22, 1, 0.36, 1] }}
+        >
           <button onClick={() => onLike(reel.id)} className="flex flex-col items-center" aria-label={isLiked ? "Unlike" : "Like"} aria-pressed={isLiked}>
             <motion.span whileTap={{ scale: 0.82 }} className={railButton}>
               <AnimatePresence mode="wait" initial={false}>
@@ -602,7 +634,7 @@ export default function ReelCard({
           {currentUserId && currentUserId !== reel.user_id && (
             <ReportDialog reportedType="reel" reportedId={reel.id} currentUserId={currentUserId} open={reportOpen} onOpenChange={setReportOpen} />
           )}
-        </div>
+        </motion.div>
       </div>
     </div>
   );
