@@ -274,7 +274,7 @@ const reels: Row[] = [1, 2, 3].map((i) => ({
   id: id(1300 + i),
   user_id: P(i),
   caption: "Golden hour in Lekki",
-  video_url: "",
+  video_url: `${typeof window !== "undefined" ? window.location.origin : ""}/demo/storage/v1/object/public/reel${i}.mp4`,
   thumbnail_url: pic(`reel${i}`, 720, 1280),
   likes_count: 120 * i,
   shares_count: 4,
