@@ -50,7 +50,7 @@ const AuthShell = ({ children, showPanel = true, className }: AuthShellProps) =>
           ))}
           <div className="absolute inset-0 flex flex-col justify-center pl-4">
             <Wordmark className="text-7xl" />
-            <p className="mt-5 max-w-md font-display text-3xl font-bold leading-tight tracking-tight">
+            <p className="mt-5 max-w-md font-display text-3xl font-medium leading-tight tracking-tight">
               {TAGLINE}
             </p>
             <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted-foreground">

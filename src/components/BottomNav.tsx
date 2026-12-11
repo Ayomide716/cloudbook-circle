@@ -68,7 +68,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
         aria-label={tab.badge > 0 ? `${tab.label}, ${tab.badge} new` : tab.label}
         className={tabClass}
       >
-        <span className={cn("relative flex flex-col items-center gap-[3px]", active ? "text-primary" : "text-muted-foreground")}>
+        <span className={cn("relative flex flex-col items-center gap-[3px]", active ? "text-foreground" : "text-muted-foreground")}>
           {/* Outlines, solid and in the brand colour on the tab you're on. */}
           <tab.icon className="h-[22px] w-[22px]" fill={active ? "currentColor" : undefined} />
           <span className={cn("text-[10px] font-medium leading-none tracking-[0.01em]")} aria-hidden="true">{tab.label}</span>
@@ -137,8 +137,8 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
           aria-label={friendRequests > 0 ? `Menu, ${friendRequests} friend ${friendRequests === 1 ? "request" : "requests"}` : "Menu"}
           className={tabClass}
         >
-          <span className={cn("relative flex flex-col items-center gap-[3px]", menuActive ? "text-primary" : "text-muted-foreground")}>
-            <Avatar className={cn("h-[22px] w-[22px] transition-shadow", menuActive ? "ring-[1.5px] ring-primary ring-offset-1 ring-offset-background" : "ring-1 ring-border")}>
+          <span className={cn("relative flex flex-col items-center gap-[3px]", menuActive ? "text-foreground" : "text-muted-foreground")}>
+            <Avatar className={cn("h-[22px] w-[22px] transition-shadow", menuActive ? "ring-[1.5px] ring-foreground ring-offset-1 ring-offset-background" : "ring-1 ring-border")}>
               <AvatarImage src={avatarUrl || undefined} alt="" />
               <AvatarFallback className="text-[10px] font-bold">{name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
             </Avatar>

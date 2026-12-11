@@ -415,7 +415,7 @@ export default function ReelCard({
             {/* The time while you drag, big in the middle of the screen. */}
             {scrub !== null && duration > 0 && (
               <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-                <span className="rounded-full bg-black/55 px-4 py-1.5 font-display text-xl font-bold tabular-nums text-white backdrop-blur-md">
+                <span className="rounded-full bg-black/55 px-4 py-1.5 font-display text-xl font-medium tabular-nums text-white backdrop-blur-md">
                   {clock(scrub * duration)} <span className="text-white/60">/ {clock(duration)}</span>
                 </span>
               </div>
@@ -457,7 +457,7 @@ export default function ReelCard({
               <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur-md">
                 <VideoOff className="h-7 w-7 text-white/80" />
               </span>
-              <p className="mt-4 font-display text-lg font-bold text-white">This reel can't play here</p>
+              <p className="mt-4 font-display text-lg font-medium text-white">This reel can't play here</p>
               <p className="mt-1 text-sm text-white/65">It was shared as a link. Reels uploaded from a phone play right here.</p>
               <div className="mt-5 flex gap-2">
                 <Button className="rounded-full" onClick={onShowUpload}>Upload a reel</Button>

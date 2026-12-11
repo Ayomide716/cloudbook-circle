@@ -4,121 +4,119 @@
 
 @layer base {
   :root {
-    /* Ember, calm: white page, quiet greys, one ember-orange accent used sparingly.
-       Neutral (cool) greys as in Apple's apps, hairline separators, no shadows or glows. */
-    --background: 0 0% 100%;
-    --foreground: 240 6% 10%;
+    /* Ember, editorial: warm paper page, ink text, a serif for display type,
+       one muted clay accent used sparingly. Hairlines instead of boxes, no glows. */
+    --background: 40 34% 95%;
+    --foreground: 40 10% 12%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 240 6% 10%;
+    /* Posts sit straight on the paper; floating sheets are a shade lighter. */
+    --card: 40 34% 95%;
+    --card-foreground: 40 10% 12%;
 
-    /* Chat: other people's bubbles and the composer, and your own bubbles. */
-    --chat-surface: 240 6% 94%;
-    --chat-sent: 18 88% 46%;
+    /* Chat: other people's bubbles and the composer (oat), and your own bubbles (ink). */
+    --chat-surface: 39 28% 90%;
+    --chat-sent: 40 10% 17%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 6% 10%;
+    --popover: 40 43% 98%;
+    --popover-foreground: 40 10% 12%;
 
-    /* Ember orange, deep enough for white text on it and for orange text on white (AA). */
-    --primary: 18 88% 44%;
-    --primary-foreground: 0 0% 100%;
-    --primary-glow: 18 88% 44%;
-    /* The brighter signature orange, for marks with no text on them: the logo dot, story rings. */
-    --brand: 18 95% 52%;
+    /* Clay, deep enough for white text on it and for clay text on paper. */
+    --primary: 15 52% 43%;
+    --primary-foreground: 40 43% 98%;
+    --primary-glow: 15 52% 43%;
+    /* The same clay, a touch brighter, for marks with no text on them: the logo dot, story rings. */
+    --brand: 15 55% 50%;
 
-    /* Fills: fields, pills, grey buttons, grouped page backgrounds. */
-    --secondary: 240 5% 96%;
-    --secondary-foreground: 240 6% 10%;
+    /* Fills: fields, pills, quiet buttons. */
+    --secondary: 38 25% 91%;
+    --secondary-foreground: 40 10% 12%;
 
-    --muted: 240 5% 96%;
-    /* Secondary text (times, details): 5:1 on white. */
-    --muted-foreground: 240 3% 44%;
+    --muted: 38 25% 91%;
+    /* Secondary text (times, details): graphite, 5:1 on paper. */
+    --muted-foreground: 38 8% 39%;
 
-    /* Hover/selected surfaces (menus, ghost buttons, list rows). */
-    --accent: 240 5% 94%;
-    --accent-foreground: 240 6% 10%;
+    --accent: 39 28% 89%;
+    --accent-foreground: 40 10% 12%;
 
-    --gold: 40 100% 50%;
+    --gold: 40 80% 45%;
     --gold-foreground: 0 0% 100%;
-    --lime: 142 64% 42%;
+    --lime: 142 40% 36%;
     --lime-foreground: 0 0% 100%;
 
-    --destructive: 2 80% 52%;
+    --destructive: 4 66% 46%;
     --destructive-foreground: 0 0% 100%;
 
     /* Hairlines. */
-    --border: 240 6% 90%;
-    --input: 240 5% 86%;
-    --ring: 18 88% 44%;
+    --border: 40 24% 85%;
+    --input: 39 19% 80%;
+    --ring: 15 52% 43%;
 
-    /* Corners: 14px cards, 12px fields. */
-    --radius: 0.875rem;
+    /* Corners: soft but not bubbly. */
+    --radius: 0.75rem;
 
-    --gradient-brand: linear-gradient(hsl(18 88% 44%), hsl(18 88% 44%));
-    --gradient-brand-soft: linear-gradient(hsl(18 88% 44% / 0.08), hsl(18 88% 44% / 0.08));
-    --gradient-card: linear-gradient(hsl(0 0% 100%), hsl(0 0% 100%));
+    --gradient-brand: linear-gradient(hsl(15 52% 43%), hsl(15 52% 43%));
+    --gradient-brand-soft: linear-gradient(hsl(15 52% 43% / 0.08), hsl(15 52% 43% / 0.08));
+    --gradient-card: linear-gradient(hsl(40 34% 95%), hsl(40 34% 95%));
 
-    /* Bars: translucent, blurred, with a hairline (Apple's "material"). */
-    --glass-bg: 0 0% 100% / 0.82;
-    --glass-border: 240 6% 88%;
+    --glass-bg: 40 34% 95% / 0.86;
+    --glass-border: 40 24% 85%;
     --shadow-sm: none;
-    --shadow-md: 0 8px 24px -12px hsl(240 6% 10% / 0.12);
-    --shadow-lg: 0 20px 48px -20px hsl(240 6% 10% / 0.22);
+    --shadow-md: 0 10px 30px -14px hsl(30 20% 20% / 0.16);
+    --shadow-lg: 0 24px 56px -24px hsl(30 20% 20% / 0.26);
     --shadow-glow: none;
     --shadow-dock: none;
     --nav-height: 3.25rem;
   }
 
   .dark {
-    /* True black page, raised surfaces in near-black greys (as in iOS dark mode). */
-    --background: 0 0% 0%;
-    --foreground: 240 5% 96%;
+    /* Warm charcoal page, like paper at night; raised surfaces a step lighter. */
+    --background: 40 7% 10%;
+    --foreground: 39 28% 90%;
 
-    --card: 0 0% 0%;
-    --card-foreground: 240 5% 96%;
+    --card: 40 7% 10%;
+    --card-foreground: 39 28% 90%;
 
-    --chat-surface: 240 3% 15%;
-    --chat-sent: 18 80% 42%;
+    --chat-surface: 40 6% 16%;
+    --chat-sent: 39 12% 26%;
 
-    --popover: 240 3% 11%;
-    --popover-foreground: 240 5% 96%;
+    --popover: 40 6% 13%;
+    --popover-foreground: 39 28% 90%;
 
-    --primary: 20 100% 58%;
-    /* The bright orange reads best with dark text on it. */
-    --primary-foreground: 0 0% 7%;
-    --primary-glow: 20 100% 58%;
-    --brand: 20 100% 58%;
+    --primary: 16 55% 62%;
+    --primary-foreground: 40 10% 10%;
+    --primary-glow: 16 55% 62%;
+    --brand: 16 55% 62%;
 
-    --secondary: 240 3% 11%;
-    --secondary-foreground: 240 5% 96%;
+    --secondary: 40 6% 15%;
+    --secondary-foreground: 39 28% 90%;
 
-    --muted: 240 3% 11%;
-    --muted-foreground: 240 4% 62%;
+    --muted: 40 6% 15%;
+    --muted-foreground: 38 9% 64%;
 
-    --accent: 240 3% 15%;
-    --accent-foreground: 240 5% 96%;
+    --accent: 40 6% 18%;
+    --accent-foreground: 39 28% 90%;
 
-    --gold: 40 100% 58%;
+    --gold: 40 80% 58%;
     --gold-foreground: 0 0% 7%;
-    --lime: 142 60% 50%;
+    --lime: 142 40% 52%;
     --lime-foreground: 0 0% 7%;
 
-    --destructive: 2 85% 60%;
+    --destructive: 4 70% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 240 3% 17%;
-    --input: 240 3% 24%;
-    --ring: 20 100% 58%;
+    --border: 40 6% 20%;
+    --input: 40 6% 26%;
+    --ring: 16 55% 62%;
 
-    --gradient-brand: linear-gradient(hsl(20 100% 58%), hsl(20 100% 58%));
-    --gradient-brand-soft: linear-gradient(hsl(20 100% 58% / 0.12), hsl(20 100% 58% / 0.12));
-    --gradient-card: linear-gradient(hsl(0 0% 0%), hsl(0 0% 0%));
+    --gradient-brand: linear-gradient(hsl(16 55% 62%), hsl(16 55% 62%));
+    --gradient-brand-soft: linear-gradient(hsl(16 55% 62% / 0.12), hsl(16 55% 62% / 0.12));
+    --gradient-card: linear-gradient(hsl(40 7% 10%), hsl(40 7% 10%));
 
-    --glass-bg: 0 0% 0% / 0.78;
-    --glass-border: 240 3% 17%;
+    --glass-bg: 40 7% 10% / 0.84;
+    --glass-border: 40 6% 20%;
     --shadow-sm: none;
-    --shadow-md: 0 8px 24px -12px hsl(0 0% 0% / 0.6);
-    --shadow-lg: 0 20px 48px -20px hsl(0 0% 0% / 0.8);
+    --shadow-md: 0 10px 30px -14px hsl(0 0% 0% / 0.6);
+    --shadow-lg: 0 24px 56px -24px hsl(0 0% 0% / 0.8);
     --shadow-glow: none;
     --shadow-dock: none;
   }
@@ -131,8 +129,8 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
-    font-feature-settings: "kern", "ss01";
+    font-family: "Figtree Variable", "Figtree", system-ui, sans-serif;
+    font-feature-settings: "kern";
     text-rendering: optimizeLegibility;
     letter-spacing: -0.006em;
     -webkit-tap-highlight-color: transparent;
@@ -167,9 +165,12 @@
   /* Touch screens get Android's ripple instead of hover colours (src/lib/ripple.ts; hover
      colours are mouse-only: tailwind.config.ts). */
 
-  h1, h2, h3, h4, h5, h6 {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
-    letter-spacing: -0.022em;
+  /* Display type is the serif: page titles, names on profiles and groups, the wordmark.
+     It reads best at a book weight, so bold display text is set at medium. */
+  h1, h2, h3, h4, h5, h6, .font-display {
+    font-family: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
+    font-optical-sizing: auto;
+    letter-spacing: -0.012em;
   }
 
   .safe-area-bottom {

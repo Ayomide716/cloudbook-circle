@@ -225,7 +225,7 @@ const Settings = () => {
         <Navigation currentUserId={currentUserId || undefined} />
         {/* The page's shape in grey while settings load, instead of a spinner. */}
         <div className="mx-auto max-w-[600px] space-y-6 px-4 py-4 sm:py-6" aria-busy="true">
-          <h1 className="font-display text-[22px] font-bold tracking-tight sm:text-3xl">Settings</h1>
+          <h1 className="font-display text-[22px] font-medium tracking-tight sm:text-3xl">Settings</h1>
           {[3, 1, 6].map((rows, i) => (
             <div key={i} className="space-y-2">
               <Skeleton className="h-3 w-24 rounded-full" />

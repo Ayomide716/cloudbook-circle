@@ -71,7 +71,7 @@ const PostDetail = () => {
           <button type="button" onClick={goBack} aria-label="Back" className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-secondary">
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <h1 className="min-w-0 truncate font-display text-lg font-bold">
+          <h1 className="min-w-0 truncate font-display text-lg font-medium">
             {post ? `${post.profiles.full_name?.split(" ")[0] || "Someone"}'s post` : "Post"}
           </h1>
         </header>

@@ -505,7 +505,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
             <StoryBubble label="Your story" onClick={() => setIsCreating(true)} ariaLabel="Create a story" ring="none" add>
               <Avatar className="h-full w-full">
                 <AvatarImage src={myProfile?.avatar_url || undefined} className="object-cover" />
-                <AvatarFallback className="bg-secondary font-display text-xl font-bold text-foreground">{myProfile?.full_name?.[0]?.toUpperCase() || <User className="h-7 w-7 text-muted-foreground" />}</AvatarFallback>
+                <AvatarFallback className="bg-secondary font-display text-xl font-medium text-foreground">{myProfile?.full_name?.[0]?.toUpperCase() || <User className="h-7 w-7 text-muted-foreground" />}</AvatarFallback>
               </Avatar>
             </StoryBubble>
           )}

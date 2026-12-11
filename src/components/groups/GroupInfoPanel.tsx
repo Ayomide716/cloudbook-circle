@@ -117,7 +117,7 @@ const GroupInfoPanel = ({ group, members, currentUserId, onClose, onChanged, onC
           <AvatarFallback><GroupInitials id={group.id} name={group.name} className="text-4xl" /></AvatarFallback>
         </Avatar>
         <div className="mt-4 flex max-w-full items-center gap-1">
-          <h2 className="min-w-0 break-words font-display text-2xl font-bold leading-tight">{group.name}</h2>
+          <h2 className="min-w-0 break-words font-display text-2xl font-medium leading-tight">{group.name}</h2>
           {(isAdmin || isCreator) && (
             <Button variant="ghost" size="icon" className="h-9 w-9 flex-shrink-0 rounded-full text-muted-foreground" aria-label="Edit group name, description and picture" title="Edit group" onClick={() => setShowEdit(true)}>
               <Pencil className="h-4 w-4" />

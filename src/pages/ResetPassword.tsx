@@ -67,7 +67,7 @@ const ResetPassword = () => {
   return (
     <AuthShell showPanel={false}>
       <AuthBrand always />
-      <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight">Choose a new password</h1>
+      <h1 className="font-display text-[28px] font-medium leading-tight tracking-tight">Choose a new password</h1>
 
       {status === "checking" && (
         <p className="flex items-center gap-2 py-6 text-[15px] text-muted-foreground" role="status">

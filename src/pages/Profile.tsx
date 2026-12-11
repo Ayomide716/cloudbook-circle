@@ -1049,7 +1049,7 @@ const Profile = () => {
                       ← Back
                     </Button>
                     <div>
-                      <h2 className="font-display font-bold text-xl">{selectedAlbum.name}</h2>
+                      <h2 className="font-display font-medium text-xl">{selectedAlbum.name}</h2>
                       {selectedAlbum.description &&
                   <p className="text-sm text-muted-foreground">{selectedAlbum.description}</p>
                   }
@@ -1174,7 +1174,7 @@ const Profile = () => {
                     <div className="w-16 h-16 rounded-2xl gradient-brand-soft flex items-center justify-center mx-auto mb-4">
                       <FolderOpen className="h-7 w-7 text-primary" />
                     </div>
-                    <p className="font-display font-semibold text-lg mb-1">No albums</p>
+                    <p className="font-display font-medium text-lg mb-1">No albums</p>
                     <p className="text-sm text-muted-foreground">
                       {isOwnProfile ? "Create your first photo album!" : "This user hasn't created any albums yet."}
                     </p>
@@ -1203,7 +1203,7 @@ const Profile = () => {
                       }
                             <div className="absolute inset-0 bg-gradient-to-t from-background/80 to-transparent" />
                             <div className="absolute bottom-0 left-0 right-0 p-4">
-                              <h3 className="font-display font-bold text-foreground">{album.name}</h3>
+                              <h3 className="font-display font-medium text-foreground">{album.name}</h3>
                               <p className="text-xs text-muted-foreground">{album.photos.length} photo{album.photos.length !== 1 ? "s" : ""}</p>
                             </div>
                           </div>

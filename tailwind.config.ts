@@ -24,9 +24,10 @@ export default {
         drawer: "cubic-bezier(0.32, 0.72, 0, 1)",
       },
       fontFamily: {
-        // The phone's own type: San Francisco on Apple devices, Roboto on Android.
-        sans: ["-apple-system", "BlinkMacSystemFont", '"SF Pro Text"', "Inter", '"Segoe UI"', "Roboto", "system-ui", "sans-serif"],
-        display: ["-apple-system", "BlinkMacSystemFont", '"SF Pro Display"', "Inter", '"Segoe UI"', "Roboto", "system-ui", "sans-serif"],
+        // UI in Figtree (clean sans); display and long reading in Newsreader (serif).
+        sans: ['"Figtree Variable"', "Figtree", "system-ui", "sans-serif"],
+        display: ['"Newsreader Variable"', "Newsreader", "Georgia", '"Times New Roman"', "serif"],
+        serif: ['"Newsreader Variable"', "Newsreader", "Georgia", '"Times New Roman"', "serif"],
       },
       colors: {
         border: "hsl(var(--border))",

@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/figtree";
+import "@fontsource-variable/newsreader/opsz.css";
 import "./index.css";
 import { reloadOnNewVersion, watchForUpdates } from "./lib/app-updates";
 import { isNative } from "./lib/native/platform";

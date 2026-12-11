@@ -240,7 +240,7 @@ export const AppNavigation = ({ currentUserId, hideMobileTopBar = false }: Navig
             <div className="flex items-center gap-1 shrink-0">
             {/* The wordmark: "ember." in the display font. */}
             <Link to="/" className="shrink-0 flex items-center" aria-label="Ember home">
-              <Wordmark className="text-[28px]" />
+              <Wordmark className="text-[30px]" />
             </Link>
             </div>
 
@@ -393,7 +393,7 @@ export const AppNavigation = ({ currentUserId, hideMobileTopBar = false }: Navig
                             </AvatarFallback>
                           </Avatar>
                           <div>
-                            <p className="font-semibold font-display">{userProfile?.full_name || "User"}</p>
+                            <p className="font-medium font-display">{userProfile?.full_name || "User"}</p>
                             <p className="text-xs text-muted-foreground">View your profile</p>
                           </div>
                         </div>

@@ -420,7 +420,7 @@ const Groups = () => {
                   {group.image_url ? (
                     <img src={group.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
                   ) : (
-                    <span className="font-display text-lg font-bold text-foreground" aria-hidden="true">{groupInitials(group.name)}</span>
+                    <span className="font-display text-lg font-medium text-foreground" aria-hidden="true">{groupInitials(group.name)}</span>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">

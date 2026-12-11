@@ -432,7 +432,7 @@ export default function Reels() {
           <button aria-label="Back" onClick={() => navigate("/")} className="text-white/70 hover:text-white transition-colors">
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <h1 className="text-white font-display font-bold text-xl">Reels</h1>
+          <h1 className="text-white font-display font-medium text-xl">Reels</h1>
         </div>
         {tabSwitch("desktop")}
         <div className="flex items-center gap-4">
@@ -461,7 +461,7 @@ export default function Reels() {
           <span className="mb-5 flex h-20 w-20 items-center justify-center rounded-[28px] bg-primary">
             <Film className="h-9 w-9" />
           </span>
-          <p className="font-display text-xl font-bold">{tab === "friends" && reels.length > 0 ? "No reels from friends yet" : "No reels yet"}</p>
+          <p className="font-display text-xl font-medium">{tab === "friends" && reels.length > 0 ? "No reels from friends yet" : "No reels yet"}</p>
           <p className="mt-1.5 max-w-xs text-sm text-white/60">{tab === "friends" && reels.length > 0 ? "When your friends post reels, they'll show up here." : "Share a short video and be the first."}</p>
           <Button onClick={() => setShowUpload(true)} className="mt-6 rounded-full px-6">
             <Plus className="h-4 w-4 mr-1.5" /> Create a reel

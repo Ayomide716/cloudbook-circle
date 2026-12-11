@@ -327,7 +327,7 @@ const Explore = () => {
                       {g.image_url ? (
                         <img src={g.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
                       ) : (
-                        <span className="font-display text-2xl font-bold text-foreground" aria-hidden="true">{groupInitials(g.name)}</span>
+                        <span className="font-display text-2xl font-medium text-foreground" aria-hidden="true">{groupInitials(g.name)}</span>
                       )}
                     </div>
                     <div className="p-2.5">

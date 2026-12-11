@@ -64,7 +64,7 @@ const ForgotPassword = () => {
       <AnimatePresence mode="wait" initial={false}>
         {!sentTo ? (
           <motion.div key="ask" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.2 }}>
-            <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight">Forgot your password?</h1>
+            <h1 className="font-display text-[28px] font-medium leading-tight tracking-tight">Forgot your password?</h1>
             <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">
               Enter the email you signed up with and we'll send you a link to choose a new one.
             </p>
@@ -99,7 +99,7 @@ const ForgotPassword = () => {
             <motion.div initial={{ scale: 0.4, rotate: -12 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 16 }} className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-[28px] bg-primary/10">
               <Mail className="h-9 w-9 text-primary" />
             </motion.div>
-            <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight">Check your email</h1>
+            <h1 className="font-display text-[28px] font-medium leading-tight tracking-tight">Check your email</h1>
             <p className="mx-auto mt-2 max-w-sm text-[15px] leading-relaxed text-muted-foreground">
               If <span className="font-semibold text-foreground">{sentTo}</span> has an Ember account, a link to reset your password is on its way. It can take a minute; check your spam folder too.
             </p>
