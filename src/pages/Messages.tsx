@@ -1111,6 +1111,7 @@ const Messages = () => {
           theme={chatTheme}
           isFirstInGroup={isFirstInGroup}
           otherName={selectedConversation?.full_name}
+          otherAvatar={selectedConversation?.avatar_url}
           starred={isStarred(message.id)}
           onToggleStar={handleToggleStar}
           onForward={setForwarding}
@@ -1127,7 +1128,7 @@ const Messages = () => {
       </>
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps -- starVersion stands for the starred list
-  }, [msgRows, unreadRow, unread, selection, currentUserId, highlightedMessageId, chatTheme, getReplyMessage, selectedConversation?.full_name, starVersion, handleToggleStar, retrySend, startSelect, toggleSelected, askDelete, togglePin, pins, showInfo, showRead, isSelfChat]);
+  }, [msgRows, unreadRow, unread, selection, currentUserId, highlightedMessageId, chatTheme, getReplyMessage, selectedConversation?.full_name, selectedConversation?.avatar_url, starVersion, handleToggleStar, retrySend, startSelect, toggleSelected, askDelete, togglePin, pins, showInfo, showRead, isSelfChat]);
 
   const rowDayLabel = useCallback((index: number) => {
     const row = msgRows[index];

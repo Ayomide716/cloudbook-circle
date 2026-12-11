@@ -79,6 +79,8 @@ interface ChatBubbleProps {
   isFirstInGroup?: boolean;
   /** The other person's name, shown on quotes of their messages. */
   otherName?: string | null;
+  /** The other person's photo, beside their voice notes. */
+  otherAvatar?: string | null;
   starred?: boolean;
   onToggleStar?: (message: ChatMessage) => void;
   onForward?: (message: ChatMessage) => void;
@@ -109,6 +111,7 @@ const ChatBubble = ({
   theme = "default",
   isFirstInGroup = true,
   otherName,
+  otherAvatar,
   starred = false,
   onToggleStar,
   onForward,
@@ -378,7 +381,7 @@ const ChatBubble = ({
           )}
           {/* Voice */}
           {isVoice && message.image_url && (
-            <VoiceMessagePlayer audioUrl={message.image_url} duration={voiceSeconds(message.content)} isOwnMessage={isCurrentUser} />
+            <VoiceMessagePlayer audioUrl={message.image_url} duration={voiceSeconds(message.content)} isOwnMessage={isCurrentUser} avatarUrl={isCurrentUser ? undefined : otherAvatar} name={isCurrentUser ? undefined : otherName} />
           )}
           {/* Video */}
           {isVideo && src && (
