@@ -1,0 +1,259 @@
+import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
+import { BackHandler, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar } from "@/components/Avatar";
+import { Video } from "@/components/call/Video";
+import { PressableScale } from "@/components/PressableScale";
+import { Text } from "@/components/Text";
+import { useCalls, type ActiveCall } from "@/lib/calls/CallProvider";
+import { formatDuration } from "@/lib/calls/ice";
+import { useCallSession } from "@/lib/calls/session";
+import { haptic } from "@/lib/haptics";
+import { useUserId } from "@/lib/session";
+import { useSystemBars } from "@/lib/system-bars";
+import { Icon, type IconName } from "@/icons/Icon";
+import { fonts, launch, spring } from "@/theme/tokens";
+
+const INK = "#F4EFE6";
+const SOFT = "hsla(40, 20%, 92%, 0.66)";
+const HANG_UP = "hsl(4, 66%, 50%)";
+
+/** The call screen: calm and dark, the person's name in the serif, controls in one glass row. */
+export default function CallRoute() {
+  const { active, endCall } = useCalls();
+  const me = useUserId();
+  useSystemBars({ icons: "light" });
+
+  // The call ended (here or on the other side): leave the screen.
+  useEffect(() => {
+    if (!active && router.canGoBack()) router.back();
+    else if (!active) router.replace("/");
+  }, [active]);
+
+  // The back button doesn't drop a call by accident; the red button does.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    return () => sub.remove();
+  }, []);
+
+  if (!active || !me) return <View style={{ flex: 1, backgroundColor: launch.dark }} />;
+  return <CallScreen key={active.key} call={active} me={me} onEnd={endCall} />;
+}
+
+function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: ReturnType<typeof useCalls>["endCall"] }) {
+  const s = useCallSession(call, me, onEnd);
+  const insets = useSafeAreaInsets();
+  const [controls, setControls] = useState(true);
+  const remoteVideo = !call.isVoiceOnly && !!s.remote && (s.remoteMedia.video || s.remoteMedia.screen);
+  const localVideo = !call.isVoiceOnly && !!s.local && s.camera;
+  const statusText =
+    s.status === "connected"
+      ? formatDuration(s.seconds)
+      : s.status === "reconnecting"
+        ? "Reconnecting…"
+        : s.status === "ringing"
+          ? "Ringing…"
+          : "Connecting…";
+
+  // Controls fade away during a video call and come back with a tap.
+  useEffect(() => {
+    if (!remoteVideo || !controls) return;
+    const t = setTimeout(() => setControls(false), 4000);
+    return () => clearTimeout(t);
+  }, [remoteVideo, controls]);
+
+  return (
+    <Pressable style={styles.root} onPress={() => remoteVideo && setControls((c) => !c)} accessible={false}>
+      {remoteVideo ? (
+        <Animated.View entering={FadeIn.duration(300)} style={StyleSheet.absoluteFill}>
+          <Video stream={s.remote!} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+      ) : (
+        <View style={styles.center}>
+          <Breathing active={s.status !== "connected"}>
+            <Avatar uri={call.peer.avatar} name={call.peer.name} size={120} />
+          </Breathing>
+          {!s.remoteMedia.audio && s.status === "connected" && (
+            <Text variant="second" color={SOFT} style={{ marginTop: 18 }}>
+              {call.peer.name.split(" ")[0]} is muted
+            </Text>
+          )}
+        </View>
+      )}
+
+      {(controls || !remoteVideo) && (
+        <Animated.View
+          entering={FadeIn.duration(180)}
+          exiting={FadeOut.duration(180)}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="box-none"
+        >
+          {remoteVideo && (
+            <LinearGradient colors={["rgba(0,0,0,0.5)", "transparent"]} style={[styles.shade, { height: insets.top + 120 }]} />
+          )}
+          <View style={[styles.head, { paddingTop: insets.top + 28 }]} pointerEvents="none">
+            <Text style={styles.name} numberOfLines={1}>
+              {call.peer.name}
+            </Text>
+            <Text variant="second" color={SOFT} style={{ fontVariant: ["tabular-nums"] }}>
+              {call.isVoiceOnly && s.status !== "connected" ? `Voice call · ${statusText}` : statusText}
+            </Text>
+          </View>
+          {remoteVideo && (
+            <LinearGradient colors={["transparent", "rgba(0,0,0,0.55)"]} style={[styles.shadeBottom, { height: insets.bottom + 180 }]} />
+          )}
+          <View style={[styles.controls, { bottom: insets.bottom + 28 }]}>
+            <View style={styles.glass}>
+              <Control
+                icon={s.speaker ? "Volume2" : "VolumeX"}
+                label={s.speaker ? "Speaker on" : "Speaker off"}
+                on={s.speaker}
+                onPress={s.toggleSpeaker}
+              />
+              {!call.isVoiceOnly && (
+                <Control
+                  icon={s.camera ? "Video" : "VideoOff"}
+                  label={s.camera ? "Turn camera off" : "Turn camera on"}
+                  on={s.camera}
+                  onPress={s.toggleCamera}
+                />
+              )}
+              {!call.isVoiceOnly && s.camera && <Control icon="SwitchCamera" label="Switch camera" onPress={s.flip} />}
+              <Control icon={s.mic ? "Mic" : "MicOff"} label={s.mic ? "Mute" : "Unmute"} on={s.mic} onPress={s.toggleMic} />
+            </View>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="End call"
+              scaleTo={0.9}
+              onPress={() => {
+                haptic.medium();
+                s.end("hangup");
+              }}
+              style={styles.hangUp}
+            >
+              <Icon name="PhoneOff" size={26} color="#fff" />
+            </PressableScale>
+          </View>
+        </Animated.View>
+      )}
+
+      {localVideo && <SelfView stream={s.local!} mirror={s.front} />}
+    </Pressable>
+  );
+}
+
+function Control({ icon, label, onPress, on = true }: { icon: IconName; label: string; onPress: () => void; on?: boolean }) {
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      scaleTo={0.9}
+      onPress={() => {
+        haptic.tick();
+        onPress();
+      }}
+      style={[styles.ctrl, !on && { backgroundColor: INK }]}
+    >
+      <Icon name={icon} size={23} color={on ? INK : launch.dark} />
+    </PressableScale>
+  );
+}
+
+function Breathing({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = active ? withRepeat(withTiming(1, { duration: 2200, easing: Easing.out(Easing.quad) }), -1, false) : withTiming(0);
+  }, [active, p]);
+  const ring = useAnimatedStyle(() => ({ opacity: 0.35 * (1 - p.value), transform: [{ scale: 1 + p.value * 0.5 }] }));
+  return (
+    <View style={styles.breath}>
+      <Animated.View style={[styles.ring, ring]} />
+      {children}
+    </View>
+  );
+}
+
+const SELF_W = 104;
+const SELF_H = 152;
+const EDGE = 16;
+
+/** You, small, in a corner. Drag it to another corner and it springs there. */
+function SelfView({ stream, mirror }: { stream: NonNullable<ReturnType<typeof useCallSession>["local"]>; mirror: boolean }) {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const left = EDGE;
+  const right = width - SELF_W - EDGE;
+  const top = insets.top + 96;
+  const bottom = height - SELF_H - insets.bottom - 140;
+  const x = useSharedValue(right);
+  const y = useSharedValue(top);
+  const start = useSharedValue({ x: 0, y: 0 });
+  const pan = usePanGesture({
+    onActivate: () => {
+      start.value = { x: x.value, y: y.value };
+    },
+    onUpdate: (e) => {
+      x.value = start.value.x + e.translationX;
+      y.value = start.value.y + e.translationY;
+    },
+    onDeactivate: (e) => {
+      const toX = x.value + e.velocityX * 0.15 > width / 2 - SELF_W / 2 ? right : left;
+      const toY = y.value + e.velocityY * 0.15 > height / 2 - SELF_H / 2 ? bottom : top;
+      x.value = withSpring(toX, { ...spring.soft, velocity: e.velocityX });
+      y.value = withSpring(toY, { ...spring.soft, velocity: e.velocityY });
+    },
+  });
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }] }));
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View entering={FadeIn.duration(250)} style={[styles.self, style]}>
+        <Video stream={stream} mirror={mirror} zOrder={1} style={StyleSheet.absoluteFill} />
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: launch.dark },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 60 },
+  head: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 4 },
+  name: { fontFamily: fonts.serif, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: INK },
+  shade: { position: "absolute", top: 0, left: 0, right: 0 },
+  shadeBottom: { position: "absolute", bottom: 0, left: 0, right: 0 },
+  controls: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: 22 },
+  glass: { flexDirection: "row", gap: 10, padding: 8, borderRadius: 999, backgroundColor: "hsla(40, 20%, 92%, 0.1)" },
+  ctrl: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "hsla(40, 20%, 92%, 0.12)",
+  },
+  hangUp: { width: 68, height: 68, borderRadius: 34, alignItems: "center", justifyContent: "center", backgroundColor: HANG_UP },
+  breath: { alignItems: "center", justifyContent: "center" },
+  ring: { position: "absolute", width: 120, height: 120, borderRadius: 60, backgroundColor: launch.dot.dark },
+  self: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: SELF_W,
+    height: SELF_H,
+    borderRadius: 18,
+    overflow: "hidden",
+    backgroundColor: "#000",
+  },
+});

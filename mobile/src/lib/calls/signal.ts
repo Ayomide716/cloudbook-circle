@@ -1,0 +1,40 @@
+/**
+ * Ringing works exactly as on the web, so a phone on the native app and a phone on the web app
+ * can call each other: each signed-in person listens on `calls-<their id>`, and a caller sends
+ * call-request / call-ended / call-rejected / call-busy to it in one HTTP request.
+ */
+import { supabase } from "@/lib/supabase";
+
+const URL = process.env.EXPO_PUBLIC_SUPABASE_URL!;
+const KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+
+export type RingEvent = "call-request" | "call-ended" | "call-rejected" | "call-busy";
+export const RING_EVENTS: RingEvent[] = ["call-request", "call-ended", "call-rejected", "call-busy"];
+export const userCallTopic = (userId: string) => `calls-${userId}`;
+/** The two people's ids, sorted and joined: the same room name the web app uses. */
+export const callRoom = (a: string, b: string) => `video-call-${[a, b].sort().join("-")}`;
+
+export async function ring(to: string, event: RingEvent, payload: Record<string, unknown>) {
+  const token = (await supabase.auth.getSession()).data.session?.access_token;
+  try {
+    await fetch(`${URL}/realtime/v1/api/broadcast`, {
+      method: "POST",
+      headers: { apikey: KEY, Authorization: `Bearer ${token ?? KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ topic: userCallTopic(to), event, payload: { ...payload, to }, private: false }] }),
+    });
+  } catch {
+    // Offline: the other side's ring times out by itself.
+  }
+}
+
+/** Rings (or stops ringing) the other phone through its notification, for when Ember is closed there. */
+export function pushRing(to: string, action: "ring" | "cancel", isVoiceOnly = false) {
+  supabase.functions.invoke("call-push", { body: { to, action, isVoiceOnly } }).catch(() => {});
+}
+
+/** supabase.channel() hands back an existing channel with the same name; a call needs a fresh one. */
+export async function freshChannel(name: string) {
+  const stale = supabase.getChannels().filter((c) => c.topic === `realtime:${name}`);
+  await Promise.all(stale.map((c) => supabase.removeChannel(c)));
+  return supabase.channel(name);
+}
