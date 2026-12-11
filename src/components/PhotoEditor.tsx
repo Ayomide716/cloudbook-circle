@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Loader2, RotateCw, X } from "@/components/icons";
+import { Check, Crop, Loader2, RotateCw, SlidersHorizontal, Sparkles, X } from "@/components/icons";
+import { m as motion } from "framer-motion";
 import { Slider } from "@/components/ui/slider";
 import DarkStatusBar from "@/components/DarkStatusBar";
 import { cn } from "@/lib/utils";
@@ -149,14 +150,14 @@ const PhotoEditor = ({ source, onCancel, onDone }: PhotoEditorProps) => {
   };
 
   return createPortal(
-    <div className="pointer-events-auto fixed inset-0 z-[140] flex flex-col bg-neutral-950 text-white animate-in fade-in-0 duration-200" role="dialog" aria-label="Edit photo">
+    <div className="pointer-events-auto fixed inset-0 z-[140] flex flex-col bg-[hsl(30_8%_7%)] text-white animate-in fade-in-0 duration-200" role="dialog" aria-label="Edit photo">
       <DarkStatusBar />
       <div className="flex items-center justify-between px-2 pt-[calc(env(safe-area-inset-top)+0.25rem)] pb-1">
-        <button type="button" onClick={onCancel} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10" aria-label="Cancel">
+        <button type="button" onClick={onCancel} className="press flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10" aria-label="Cancel">
           <X className="h-6 w-6" />
         </button>
-        <span className="text-[15px] font-semibold">Edit photo</span>
-        <button type="button" onClick={save} disabled={!img || saving} className="flex h-11 items-center gap-1.5 rounded-full px-4 text-[15px] font-semibold text-primary disabled:opacity-50" aria-label="Done">
+        <span className="font-display text-[19px] font-medium">Edit photo</span>
+        <button type="button" onClick={save} disabled={!img || saving} className="press flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-[15px] font-semibold text-primary-foreground disabled:opacity-50" aria-label="Done">
           {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : <><Check className="h-5 w-5" /> Done</>}
         </button>
       </div>
@@ -202,17 +203,17 @@ const PhotoEditor = ({ source, onCancel, onDone }: PhotoEditorProps) => {
       </div>
 
       {/* Tools */}
-      <div className="space-y-3 px-4 pb-2">
+      <div key={tab} className="space-y-3 px-4 pb-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 duration-200">
         {tab === "crop" && (
           <div className="space-y-3">
             <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide" data-no-tab-swipe="">
               {ASPECTS.map((a) => (
                 <button key={a.id} type="button" onClick={() => setAspect(a)} aria-pressed={aspect.id === a.id}
-                  className={cn("h-9 shrink-0 rounded-full px-4 text-sm font-semibold", aspect.id === a.id ? "bg-white text-black" : "bg-white/10 text-white")}>
+                  className={cn("press h-9 shrink-0 rounded-full px-4 text-sm font-semibold transition-colors", aspect.id === a.id ? "bg-white text-black" : "bg-white/10 text-white")}>
                   {a.label}
                 </button>
               ))}
-              <button type="button" onClick={() => setRotation((r) => (r + 1) % 4)} className="ml-auto flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-4 text-sm font-semibold" aria-label="Rotate">
+              <button type="button" onClick={() => setRotation((r) => (r + 1) % 4)} className="press ml-auto flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-4 text-sm font-semibold" aria-label="Rotate">
                 <RotateCw className="h-4 w-4" /> Rotate
               </button>
             </div>
@@ -225,8 +226,8 @@ const PhotoEditor = ({ source, onCancel, onDone }: PhotoEditorProps) => {
         {tab === "filter" && img && (
           <div className="flex gap-3 overflow-x-auto px-1 pb-1 pt-1.5 scrollbar-hide" data-no-tab-swipe="">
             {PHOTO_FILTERS.map((f) => (
-              <button key={f.id} type="button" onClick={() => setFilter(f)} aria-pressed={filter.id === f.id} className="flex shrink-0 flex-col items-center gap-1.5">
-                <span className={cn("block h-16 w-16 overflow-hidden rounded-xl ring-2", filter.id === f.id ? "ring-white" : "ring-transparent")}>
+              <button key={f.id} type="button" onClick={() => setFilter(f)} aria-pressed={filter.id === f.id} className="press flex shrink-0 flex-col items-center gap-1.5">
+                <span className={cn("block h-16 w-16 overflow-hidden rounded-2xl ring-2 ring-offset-2 ring-offset-[hsl(30_8%_7%)] transition-shadow", filter.id === f.id ? "ring-primary" : "ring-transparent")}>
                   <img src={img.src} alt="" className="h-full w-full object-cover" style={{ filter: f.css }} />
                 </span>
                 <span className={cn("text-xs", filter.id === f.id ? "font-semibold text-white" : "text-white/70")}>{f.label}</span>
@@ -246,13 +247,18 @@ const PhotoEditor = ({ source, onCancel, onDone }: PhotoEditorProps) => {
           </div>
         )}
       </div>
-      <div className="grid grid-cols-3 border-t border-white/10 pb-[env(safe-area-inset-bottom)]" role="tablist" aria-label="Editing tools">
-        {(["crop", "filter", "adjust"] as const).map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={cn("h-12 text-sm font-semibold capitalize", tab === t ? "text-white" : "text-white/50")}>
-            {t === "crop" ? "Crop" : t === "filter" ? "Filters" : "Adjust"}
-          </button>
-        ))}
+      <div className="grid grid-cols-3 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1" role="tablist" aria-label="Editing tools">
+        {(["crop", "filter", "adjust"] as const).map((t) => {
+          const Icon = t === "crop" ? Crop : t === "filter" ? Sparkles : SlidersHorizontal;
+          return (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+              className={cn("relative flex h-14 flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors", tab === t ? "text-white" : "text-white/50")}>
+              {tab === t && <motion.span layoutId="photo-editor-tab" className="absolute inset-x-3 inset-y-1 rounded-2xl bg-white/10" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+              <Icon className="relative h-5 w-5" />
+              <span className="relative">{t === "crop" ? "Crop" : t === "filter" ? "Filters" : "Adjust"}</span>
+            </button>
+          );
+        })}
       </div>
     </div>,
     document.body,

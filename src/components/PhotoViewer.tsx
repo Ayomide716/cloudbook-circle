@@ -36,6 +36,10 @@ const PhotoViewer = ({ images, index, onIndexChange, caption, actions }: PhotoVi
   const [touching, setTouching] = useState(false);
   const gesture = useRef<{ start: Point; pan: Point; zoom: number; dist: number; pinched: boolean } | null>(null);
   const lastTap = useRef(0);
+  // One tap hides the buttons and caption so only the photo shows (tap again to bring them back).
+  const [bare, setBare] = useState(false);
+  const tapTimer = useRef<number>();
+  useEffect(() => { if (!open) setBare(false); return () => window.clearTimeout(tapTimer.current); }, [open]);
 
   // Opening: the photo grows out of the thumbnail you tapped, then the viewer is as before.
   const origin = useRef<ReturnType<typeof takeTapOrigin>>(null);
@@ -157,6 +161,7 @@ const PhotoViewer = ({ images, index, onIndexChange, caption, actions }: PhotoVi
       const now = Date.now();
       if (now - lastTap.current < DOUBLE_TAP_MS) {
         lastTap.current = 0;
+        window.clearTimeout(tapTimer.current);
         if (zoom > 1) {
           setZoom(1);
           setPan({ x: 0, y: 0 });
@@ -165,7 +170,10 @@ const PhotoViewer = ({ images, index, onIndexChange, caption, actions }: PhotoVi
           setZoom(2.5);
           setPan({ x: (box.left + box.width / 2 - end.clientX) * 1.5, y: (box.top + box.height / 2 - end.clientY) * 1.5 });
         }
-      } else lastTap.current = now;
+      } else {
+        lastTap.current = now;
+        tapTimer.current = window.setTimeout(() => setBare((b) => !b), DOUBLE_TAP_MS);
+      }
     }
     setPull(0);
   };
@@ -208,7 +216,7 @@ const PhotoViewer = ({ images, index, onIndexChange, caption, actions }: PhotoVi
             Photo {current + 1} of {images.length}. Use the arrow keys or swipe to see the others.
           </DialogPrimitive.Description>
 
-          <div className="flex h-16 shrink-0 items-center justify-between px-3 pt-[env(safe-area-inset-top)] transition-opacity duration-200" style={{ opacity: pull || fading ? 0 : 1 }}>
+          <div className="flex h-16 shrink-0 items-center justify-between px-3 pt-[env(safe-area-inset-top)] transition-opacity duration-200" style={{ opacity: pull || fading || bare ? 0 : 1, pointerEvents: bare ? "none" : undefined }}>
             <button type="button" onClick={close} className="glass-chip press flex h-10 w-10 items-center justify-center rounded-full" aria-label="Close">
               <X className="h-5 w-5" />
             </button>
@@ -268,8 +276,8 @@ const PhotoViewer = ({ images, index, onIndexChange, caption, actions }: PhotoVi
             )}
           </div>
 
-          <div style={{ opacity: pull || fading ? 0 : 1 }} className="shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 transition-opacity duration-200 motion-safe:animate-in motion-safe:slide-in-from-bottom-3 fade-in-0 duration-300">
-            {caption && <div className="mx-auto mb-3 max-w-2xl text-sm text-white/85">{caption}</div>}
+          <div style={{ opacity: pull || fading || bare ? 0 : 1, pointerEvents: bare ? "none" : undefined }} className="shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 transition-opacity duration-200 motion-safe:animate-in motion-safe:slide-in-from-bottom-3 fade-in-0 duration-300">
+            {caption && <div className="select-text mx-auto mb-3 max-w-2xl text-[15px] leading-relaxed text-white/90">{caption}</div>}
             {actions && <div className="mx-auto mb-3 flex max-w-2xl items-center gap-2">{actions}</div>}
             {images.length > 1 && (
               <div className="flex justify-center gap-1.5">
@@ -278,11 +286,11 @@ const PhotoViewer = ({ images, index, onIndexChange, caption, actions }: PhotoVi
                     key={i}
                     type="button"
                     onClick={() => onIndexChange(i)}
-                    className="flex h-6 w-4 items-center justify-center"
+                    className="flex h-6 min-w-4 items-center justify-center"
                     aria-label={`Show photo ${i + 1}`}
                     aria-current={i === current}
                   >
-                    <span className={i === current ? "h-2 w-2 rounded-full bg-white" : "h-1.5 w-1.5 rounded-full bg-white/45"} />
+                    <span className={cn("h-1.5 rounded-full transition-all duration-300", i === current ? "w-4 bg-white" : "w-1.5 bg-white/45")} />
                   </button>
                 ))}
               </div>

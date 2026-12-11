@@ -19,7 +19,7 @@ import ChatSettingsModal from "@/components/ChatSettingsModal";
 import ContactInfoPanel from "@/components/chat/ContactInfoPanel";
 import { AnimatePresence } from "framer-motion";
 import MessageSearch from "@/components/MessageSearch";
-import AIChatCompanion from "@/components/AIChatCompanion";
+import AIChatCompanion, { AIMark } from "@/components/AIChatCompanion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -1211,27 +1211,20 @@ const Messages = () => {
               <div className="flex-1 overflow-y-auto max-md:px-3 max-md:pb-24">
                 {/* AI Companion Entry */}
                 {features.cloudBuddy && (
-                <div
+                <button
+                  type="button"
                   className={cn(
-                    "flex items-center gap-3 p-3 sm:p-4 cursor-pointer transition-all duration-200 active:scale-[0.98] border-b",
+                    "press mb-1 flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-colors",
                     showAIChat ? "bg-accent" : "hover:bg-accent/50"
                   )}
                   onClick={() => { setShowAIChat(true); setSelectedConversation(null); setSelectedGroupId(null); }}
                 >
-                  <Avatar className="h-12 w-12 flex-shrink-0 gradient-brand">
-                    <AvatarFallback className="bg-secondary text-foreground">
-                      <Bot className="h-5 w-5" />
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className="font-semibold">CloudBuddy</p>
-                      <Sparkles className="h-3.5 w-3.5 text-primary" />
-                    </div>
-                    <p className="text-sm text-muted-foreground truncate">AI companion • Ask me anything!</p>
+                  <AIMark className="h-12 w-12" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">Ember AI</p>
+                    <p className="truncate text-sm text-muted-foreground">Ask for a caption, a plan or a reply</p>
                   </div>
-                  <div className="h-3 w-3 rounded-full bg-green-500 flex-shrink-0" />
-                </div>
+                </button>
                 )}
                 {/* All · Unread · Groups, as on WhatsApp */}
                 {!showArchived && (
