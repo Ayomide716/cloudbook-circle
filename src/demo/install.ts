@@ -216,10 +216,32 @@ export function installDemo() {
       });
       return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
     }
+    if (url.pathname.startsWith("/storage/v1/object")) return respond({ Key: url.pathname, Id: crypto.randomUUID() });
     if (url.pathname.startsWith("/rest/v1/")) return rest(url, init);
     if (url.pathname.startsWith("/auth/v1/user")) return respond(user);
     if (url.pathname.startsWith("/auth/v1/token")) return respond({ access_token: jwt, refresh_token: "demo", expires_in: 2592000, expires_at: exp, token_type: "bearer", user });
     return respond({});
+  };
+  // Uploads (photos, videos) "succeed" straight away in the preview; nothing leaves the browser.
+  const open = XMLHttpRequest.prototype.open;
+  const send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (this: XMLHttpRequest & { __demo?: boolean }, method: string, u: string | URL, ...rest: unknown[]) {
+    this.__demo = new URL(String(u), location.href).hostname !== location.hostname;
+    return (open as (...a: unknown[]) => void).call(this, method, u, ...rest);
+  };
+  XMLHttpRequest.prototype.send = function (this: XMLHttpRequest & { __demo?: boolean }, body?: Document | XMLHttpRequestBodyInit | null) {
+    if (!this.__demo) return send.call(this, body);
+    const xhr = this;
+    Object.defineProperty(xhr, "status", { value: 200 });
+    Object.defineProperty(xhr, "responseText", { value: "{}" });
+    let p = 0;
+    const tick = () => {
+      p = Math.min(100, p + 25);
+      (xhr.upload.onprogress as ((e: ProgressEvent) => void) | null)?.(new ProgressEvent("progress", { lengthComputable: true, loaded: p, total: 100 }));
+      if (p < 100) setTimeout(tick, 150);
+      else xhr.onload?.call(xhr, new ProgressEvent("load"));
+    };
+    setTimeout(tick, 150);
   };
   // The realtime socket has nowhere to connect in the preview.
   const RealWS = window.WebSocket;
