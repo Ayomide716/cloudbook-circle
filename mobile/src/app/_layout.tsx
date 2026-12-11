@@ -105,6 +105,7 @@ function Shell() {
             <Stack.Screen name="create/[kind]" />
             <Stack.Screen name="reel-new" options={{ animation: "slide_from_bottom", contentStyle: { backgroundColor: "#000" } }} />
             <Stack.Screen name="story-new" options={{ animation: "slide_from_bottom", contentStyle: { backgroundColor: "#000" } }} />
+            <Stack.Screen name="video/[id]" options={{ animation: "fade_from_bottom", contentStyle: { backgroundColor: "#000" } }} />
             <Stack.Screen
               name="story/[userId]"
               options={{ animation: "fade", presentation: "transparentModal", contentStyle: { backgroundColor: "transparent" } }}

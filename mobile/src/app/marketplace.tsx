@@ -28,6 +28,7 @@ export default function Marketplace() {
     <Screen
       title="Marketplace"
       back
+      padded
       actions={
         <IconButton
           icon="Plus"

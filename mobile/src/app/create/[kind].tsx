@@ -22,7 +22,7 @@ import { playSound } from "@/lib/sounds";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
-import { ease, radius } from "@/theme/tokens";
+import { ease, fonts, radius, space } from "@/theme/tokens";
 
 type Kind = "event" | "listing" | "page" | "group";
 type Photo = { uri: string; width: number; height: number };
@@ -252,7 +252,9 @@ export default function Create() {
 
         {kind === "event" && (
           <View style={{ gap: 8 }}>
-            <Text variant="second">When</Text>
+            <Text variant="second" style={styles.label}>
+              When
+            </Text>
             <ChoiceRow
               items={days.map((d, i) => ({ key: String(i), label: dayLabel(d, i) }))}
               value={String(day)}
@@ -268,44 +270,59 @@ export default function Create() {
                 That time has already passed today.
               </Text>
             )}
-            <Text variant="second" style={{ marginTop: 6 }}>
+            <Text variant="second" style={[styles.label, { marginTop: 6 }]}>
               How long
             </Text>
-            <Chips options={LENGTHS} value={length} onChange={setLength} />
+            <View style={styles.bleed}>
+              <Chips options={LENGTHS} value={length} onChange={setLength} />
+            </View>
           </View>
         )}
 
         {kind === "listing" && (
           <View style={{ gap: 8 }}>
-            <Text variant="second">Category</Text>
-            <Chips options={LISTING_CATEGORIES.map((c) => ({ value: c, label: c }))} value={category} onChange={setCategory} />
-            <Text variant="second" style={{ marginTop: 6 }}>
+            <Text variant="second" style={styles.label}>
+              Category
+            </Text>
+            <View style={styles.bleed}>
+              <Chips options={LISTING_CATEGORIES.map((c) => ({ value: c, label: c }))} value={category} onChange={setCategory} />
+            </View>
+            <Text variant="second" style={[styles.label, { marginTop: 6 }]}>
               Condition
             </Text>
-            <Chips options={CONDITIONS.map((c) => ({ value: c, label: c }))} value={condition} onChange={setCondition} />
+            <View style={styles.bleed}>
+              <Chips options={CONDITIONS.map((c) => ({ value: c, label: c }))} value={condition} onChange={setCondition} />
+            </View>
           </View>
         )}
 
         {kind === "group" && (
           <View style={{ gap: 8 }}>
-            <Text variant="second">What it's about</Text>
-            <Chips
-              options={GROUP_CATEGORIES.map((c) => ({ value: c.value as string, label: c.label }))}
-              value={groupCategory}
-              onChange={setGroupCategory}
-            />
-            <Text variant="second" style={{ marginTop: 6 }}>
+            <Text variant="second" style={styles.label}>
+              What it's about
+            </Text>
+            <View style={styles.bleed}>
+              {" "}
+              <Chips
+                options={GROUP_CATEGORIES.map((c) => ({ value: c.value as string, label: c.label }))}
+                value={groupCategory}
+                onChange={setGroupCategory}
+              />
+            </View>
+            <Text variant="second" style={[styles.label, { marginTop: 6 }]}>
               Who can join
             </Text>
-            <Chips
-              scroll={false}
-              options={[
-                { value: "public" as const, label: "Anyone" },
-                { value: "private" as const, label: "People you approve" },
-              ]}
-              value={privacy}
-              onChange={setPrivacy}
-            />
+            <View style={styles.bleed}>
+              <Chips
+                scroll={false}
+                options={[
+                  { value: "public" as const, label: "Anyone" },
+                  { value: "private" as const, label: "People you approve" },
+                ]}
+                value={privacy}
+                onChange={setPrivacy}
+              />
+            </View>
             <Text variant="second" tone="muted">
               {privacy === "public"
                 ? "Anyone can find it, join and see its posts."
@@ -316,8 +333,12 @@ export default function Create() {
 
         {kind === "page" && (
           <View style={{ gap: 8 }}>
-            <Text variant="second">Category</Text>
-            <Chips options={PAGE_CATEGORIES} value={pageCategory} onChange={setPageCategory} />
+            <Text variant="second" style={styles.label}>
+              Category
+            </Text>
+            <View style={styles.bleed}>
+              <Chips options={PAGE_CATEGORIES} value={pageCategory} onChange={setPageCategory} />
+            </View>
           </View>
         )}
 
@@ -331,7 +352,6 @@ export default function Create() {
           onChangeText={setDescription}
           multiline
           maxLength={2000}
-          style={{ minHeight: 96, textAlignVertical: "top", paddingTop: 12 }}
         />
 
         <Button
@@ -386,6 +406,9 @@ function ChoiceRow({ items, value, onChange }: { items: { key: string; label: st
 }
 
 const styles = StyleSheet.create({
+  // Chips scroll to the screen edges, with the first one lined up with the fields.
+  bleed: { marginHorizontal: -space.page },
+  label: { fontFamily: fonts.sansSemiBold, marginLeft: 2 },
   photos: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   photo: { width: "31.5%", aspectRatio: 1, borderRadius: 14, overflow: "hidden" },
   cover: { width: "100%", aspectRatio: 16 / 9 },

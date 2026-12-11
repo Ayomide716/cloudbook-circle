@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { LinearGradient } from "expo-linear-gradient";
+import { compressVideo } from "../../modules/ember-media";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -86,7 +87,9 @@ export default function Compose() {
     const v: Video = { uri: a.uri, mime: a.mimeType ?? "video/mp4", progress: 0 };
     setVideo(v);
     try {
-      const url = await uploadMedia("post-videos", v.uri, v.mime, (progress) =>
+      // Shrunk to 720p on the phone first, so it uploads and plays fast.
+      const small = await compressVideo(v.uri);
+      const url = await uploadMedia("post-videos", small, small === v.uri ? v.mime : "video/mp4", (progress) =>
         setVideo((cur) => (cur?.uri === v.uri ? { ...cur, progress } : cur))
       );
       setVideo((cur) => (cur?.uri === v.uri ? { ...cur, url, progress: 1 } : cur));

@@ -217,7 +217,16 @@ export default function Settings() {
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderRadius: radius.card, borderWidth: 1, marginBottom: 6 },
+  card: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    padding: 14,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    marginBottom: 6,
+    marginHorizontal: space.page,
+  },
   chips: { paddingVertical: 12, marginHorizontal: -space.page + 14 },
   input: {
     height: 46,

@@ -1,7 +1,7 @@
 import { useEvent } from "expo";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useVideoPlayer, VideoView, type VideoThumbnail } from "expo-video";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { memo, useEffect, useRef, useState } from "react";
 import { Pressable, Share, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, useExclusiveGestures, useLongPressGesture, usePanGesture, useTapGesture } from "react-native-gesture-handler";
@@ -33,34 +33,24 @@ type Props = {
 
 /** One reel, full screen. Tap to pause, double-tap to like; the video's thin progress line at the bottom. */
 export const ReelItem = memo(function ReelItem({ reel, height, active, near, muted, bottom, onToggleMute, onLike, onComments }: Props) {
-  const player = useVideoPlayer(near ? reel.video : null, (p) => {
+  // Cached on the phone: a reel seen once plays at once the next time.
+  const player = useVideoPlayer(near ? { uri: reel.video, useCaching: true } : null, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
   });
   const [paused, setPaused] = useState(false);
   const [burst, setBurst] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  // The video's own shape. Tall videos fill the screen; anything wider (square, landscape)
-  // shows whole on a soft blur of itself instead of being cropped and blown up.
+  // The video's own shape. Full-screen-shaped videos fill the screen; anything wider (4:5,
+  // square, landscape) shows whole on black bars, never cropped and blown up.
   const [ratio, setRatio] = useState<number | null>(null);
-  // A reel saved without a cover gets its backdrop from one of its own frames.
-  const [still, setStill] = useState<VideoThumbnail | null>(null);
   useEffect(() => {
-    const sub = player.addListener("sourceLoad", ({ availableVideoTracks, duration }) => {
+    const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
       const size = availableVideoTracks?.[0]?.size;
-      if (size?.width && size?.height) {
-        const r = size.width / size.height;
-        setRatio(r);
-        if (r > 0.8 && !reel.thumbnail) {
-          player
-            .generateThumbnailsAsync([Math.min(1, (duration || 2) / 2)], { maxWidth: 240 })
-            .then(([t]) => t && setStill(t))
-            .catch(() => {});
-        }
-      }
+      if (size?.width && size?.height) setRatio(size.width / size.height);
     });
     return () => sub.remove();
-  }, [player, reel.thumbnail]);
+  }, [player]);
   const { status } = useEvent(player, "statusChange", { status: player.status });
   const { currentTime } = useEvent(player, "timeUpdate", {
     currentTime: 0,
@@ -197,22 +187,12 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
   });
 
   const ready = status === "readyToPlay";
-  // Cover only when the video is close to the screen's own shape (about 9:16 to 3:4).
-  const fit: "cover" | "contain" = ratio === null || ratio <= 0.8 ? "cover" : "contain";
+  // Cover only when the video is already close to the screen's shape (9:16 up to about 3:5);
+  // until its shape is known it shows whole.
+  const fit: "cover" | "contain" = ratio !== null && ratio <= 0.62 ? "cover" : "contain";
 
   return (
     <View style={{ height, backgroundColor: "#000" }}>
-      {fit === "contain" && (reel.thumbnail || still) && (
-        <>
-          <Image
-            source={reel.thumbnail ? { uri: reel.thumbnail } : still}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            blurRadius={40}
-          />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.3)" }]} />
-        </>
-      )}
       {reel.thumbnail && !ready && <Image source={{ uri: reel.thumbnail }} style={StyleSheet.absoluteFill} contentFit={fit} />}
       {near && (
         <VideoView

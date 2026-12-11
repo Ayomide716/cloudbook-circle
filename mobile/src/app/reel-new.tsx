@@ -10,7 +10,7 @@ import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View, useWindowD
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { trimVideo } from "../../modules/ember-media";
+import { compressVideo, trimVideo } from "../../modules/ember-media";
 import { BackButton } from "@/components/BackButton";
 import { Button } from "@/components/Button";
 import { PressableScale } from "@/components/PressableScale";
@@ -204,8 +204,10 @@ export default function NewReel() {
     try {
       // Cut first (only if something was trimmed), then upload the reel and its cover.
       const cut = trim.start > 0.05 || trim.end < duration - 0.05;
-      const file = cut ? await trimVideo(video.uri, trim.start * 1000, trim.end * 1000) : video.uri;
-      const url = await uploadMedia("post-videos", file, cut ? "video/mp4" : video.mime, (p) => {
+      const cutFile = cut ? await trimVideo(video.uri, trim.start * 1000, trim.end * 1000) : video.uri;
+      // Then shrink it to 720p on the phone, so it uploads and plays fast.
+      const file = await compressVideo(cutFile);
+      const url = await uploadMedia("post-videos", file, file !== video.uri ? "video/mp4" : video.mime, (p) => {
         progress.value = withTiming(0.05 + p * 0.85, { duration: 200 });
       });
       let thumbnail: string | null = null;

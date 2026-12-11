@@ -7,7 +7,22 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Presentation
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -21,6 +36,7 @@ class TrimException(message: String) : CodedException(message)
  * quality and adds almost nothing to the app. The cut starts on the keyframe at or before
  * `start`, usually a fraction of a second earlier.
  */
+@OptIn(UnstableApi::class)
 class EmberMediaModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("EmberMedia")
@@ -29,6 +45,62 @@ class EmberMediaModule : Module() {
       val context = appContext.reactContext ?: throw TrimException("Ember isn't ready yet")
       trim(context, uri, (startMs * 1000).toLong(), (endMs * 1000).toLong())
     }
+
+    // Re-encodes a video to H.264 with its short side at most `shortSide` px and about
+    // `bitrate` bits a second (AAC sound), with the phone's hardware encoder. Resolves with the
+    // new file, or the original when it's already small enough. Transformer runs on the main
+    // thread's looper; the encoding itself happens in the background.
+    AsyncFunction("compressVideo") { uri: String, shortSide: Int, bitrate: Int, promise: Promise ->
+      val context = appContext.reactContext ?: return@AsyncFunction promise.reject(TrimException("Ember isn't ready yet"))
+      compress(context, uri, shortSide, bitrate, promise)
+    }.runOnQueue(Queues.MAIN)
+  }
+
+  private fun compress(context: Context, input: String, shortSide: Int, bitrate: Int, promise: Promise) {
+    val uri = Uri.parse(input)
+    // Already small (short side and bit rate both within the target): keep it as it is.
+    val r = MediaMetadataRetriever()
+    try {
+      if (uri.scheme == "file") r.setDataSource(uri.path) else r.setDataSource(context, uri)
+      val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+      val h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+      val br = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: Int.MAX_VALUE
+      if (w > 0 && h > 0 && minOf(w, h) <= shortSide && br <= bitrate * 3 / 2) {
+        promise.resolve(input)
+        return
+      }
+    } catch (_: Exception) {
+    } finally {
+      try {
+        r.release()
+      } catch (_: Exception) {
+      }
+    }
+
+    val out = File(context.cacheDir, "ember-video-${System.currentTimeMillis()}.mp4")
+    val item = EditedMediaItem.Builder(MediaItem.fromUri(uri))
+      .setEffects(Effects(listOf(), listOf(Presentation.createForShortSide(shortSide))))
+      .build()
+    val encoders = DefaultEncoderFactory.Builder(context)
+      .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bitrate).build())
+      .setEnableFallback(true)
+      .build()
+    val transformer = Transformer.Builder(context)
+      .setVideoMimeType(MimeTypes.VIDEO_H264)
+      .setAudioMimeType(MimeTypes.AUDIO_AAC)
+      .setEncoderFactory(encoders)
+      .addListener(object : Transformer.Listener {
+        override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+          promise.resolve(Uri.fromFile(out).toString())
+        }
+
+        override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+          out.delete()
+          promise.reject(TrimException("Couldn't prepare that video: ${exportException.message ?: "unknown problem"}"))
+        }
+      })
+      .build()
+    transformer.start(item, out.absolutePath)
   }
 
   private fun setSource(context: Context, extractor: MediaExtractor, uri: Uri) {

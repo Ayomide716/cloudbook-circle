@@ -63,6 +63,7 @@ export default function Events() {
     <Screen
       title="Events"
       back
+      padded
       actions={
         <IconButton
           icon="Plus"

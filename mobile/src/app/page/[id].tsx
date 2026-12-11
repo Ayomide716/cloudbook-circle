@@ -24,12 +24,12 @@ export default function PagePage() {
   const follow = useFollow();
   if (!p)
     return (
-      <Screen title="Page" back>
+      <Screen title="Page" back padded>
         {null}
       </Screen>
     );
   return (
-    <Screen title={p.name} back>
+    <Screen title={p.name} back padded>
       <View style={[styles.cover, { backgroundColor: colors.secondary }]}>
         {p.cover_url ? <Image source={{ uri: p.cover_url }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
       </View>

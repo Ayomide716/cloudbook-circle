@@ -18,7 +18,7 @@ import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
 import { POST_BACKGROUNDS } from "@shared/post-backgrounds";
-import { trimVideo } from "../../modules/ember-media";
+import { compressVideo, trimVideo } from "../../modules/ember-media";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { PressableScale } from "@/components/PressableScale";
@@ -142,8 +142,9 @@ export default function NewStory() {
 
       if (video && media) {
         const tooLong = media.duration > STORY_VIDEO_MAX + 0.5;
-        const file = tooLong ? await trimVideo(media.uri, 0, STORY_VIDEO_MAX * 1000) : media.uri;
-        const url = await uploadMedia("post-videos", file, tooLong ? "video/mp4" : media.mime);
+        const cut = tooLong ? await trimVideo(media.uri, 0, STORY_VIDEO_MAX * 1000) : media.uri;
+        const file = await compressVideo(cut);
+        const url = await uploadMedia("post-videos", file, file !== media.uri ? "video/mp4" : media.mime);
         await addStory(me, url, "video", { caption, overlay: hasOverlay ? overlay : null });
       } else {
         // The picture as you see it (the poll stays live on top, so it's left out of the picture).

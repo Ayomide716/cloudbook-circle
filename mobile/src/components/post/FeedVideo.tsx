@@ -1,4 +1,5 @@
 import { useEvent } from "expo";
+import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -26,7 +27,8 @@ export function FeedVideo({ postId, uri, alwaysActive = false }: { postId: strin
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(focus !== undefined && !alwaysActive);
   const [ratio, setRatio] = useState(1);
-  const player = useVideoPlayer(uri, (p) => {
+  // Cached on the phone: watched once, it plays at once next time.
+  const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = true;
   });
   const { status } = useEvent(player, "statusChange", { status: player.status });
@@ -55,19 +57,17 @@ export function FeedVideo({ postId, uri, alwaysActive = false }: { postId: strin
     if (focus !== undefined && focus !== postId && !alwaysActive) setPaused(false);
   }, [focus, postId, alwaysActive]);
 
+  // A tap opens the video full screen (as on Facebook), carrying on from where it is.
   const tap = () => {
     haptic.tick();
-    if (!auto && !started) {
-      setStarted(true);
-      setMuted(false);
-      return;
-    }
-    if (muted) {
-      setMuted(false);
-      setPaused(false);
-      return;
-    }
-    setPaused((p) => !p);
+    player.pause();
+    router.push({ pathname: "/video/[id]", params: { id: postId, t: String(Math.floor(player.currentTime || 0)) } });
+  };
+  const toggleSound = () => {
+    haptic.tick();
+    if (!auto && !started) setStarted(true);
+    setMuted((m) => !m);
+    setPaused(false);
   };
 
   return (
@@ -80,21 +80,22 @@ export function FeedVideo({ postId, uri, alwaysActive = false }: { postId: strin
         surfaceType="textureView"
         pointerEvents="none"
       />
-      <Pressable
-        style={StyleSheet.absoluteFill}
-        onPress={tap}
-        accessibilityRole="button"
-        accessibilityLabel={!playing ? "Play video" : muted ? "Turn sound on" : "Pause video"}
-      />
+      <Pressable style={StyleSheet.absoluteFill} onPress={tap} accessibilityRole="button" accessibilityLabel="Open video full screen" />
       {!playing && status !== "loading" && (
         <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} pointerEvents="none" style={styles.play}>
           <Icon name="Play" size={30} color="rgba(255,255,255,0.95)" solid />
         </Animated.View>
       )}
       {playing && (
-        <View pointerEvents="none" style={styles.sound}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={muted ? "Turn sound on" : "Mute"}
+          hitSlop={10}
+          onPress={toggleSound}
+          style={styles.sound}
+        >
           <Icon name={muted ? "VolumeX" : "Volume2"} size={15} color="#fff" />
-        </View>
+        </Pressable>
       )}
     </View>
   );

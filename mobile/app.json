@@ -103,6 +103,17 @@
           "color": "#B5593A",
           "defaultChannel": "ember_v2"
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "useLegacyPackaging": true,
+            "extraProguardRules": "# Calls: WebRTC is reached from native code by name.\n-keep class org.webrtc.** { *; }\n-keep class com.oney.WebRTCModule.** { *; }\n-keep class com.zxcpoiu.incallmanager.** { *; }\n# Ember's own media module.\n-keep class expo.modules.embermedia.** { *; }"
+          }
+        }
       ]
     ],
     "experiments": {

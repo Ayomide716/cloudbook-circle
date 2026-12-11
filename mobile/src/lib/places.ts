@@ -221,8 +221,9 @@ export const MARKET_CATEGORIES = [
   "Toys",
   "Other",
 ];
-const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
-export const formatPrice = (n: number) => priceFormat.format(n).replace(/\.00$/, "");
+/** Prices are in naira, as the listing form asks: "₦10,000". */
+const priceFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+export const formatPrice = (n: number) => `₦${priceFormat.format(n)}`;
 
 export function useListings() {
   return useQuery({

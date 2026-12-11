@@ -31,7 +31,7 @@ export default function Archive() {
   });
   const w = (width - space.page * 2 - 8) / 3;
   return (
-    <Screen title="Story archive" back>
+    <Screen title="Story archive" back padded>
       {(q.data ?? []).length === 0 && !q.isLoading ? (
         <EmptyState icon="History" title="No stories yet" body="Stories you share stay here after they disappear from your bubble." />
       ) : (

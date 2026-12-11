@@ -21,17 +21,18 @@ export default function ListingPage() {
   const l = useListings().data?.find((x) => x.id === id);
   if (!l)
     return (
-      <Screen title="Listing" back>
+      <Screen title="Listing" back padded>
         {<EmptyState icon="ShoppingBag" title="This listing is gone" body="It may have sold or been taken down." />}
       </Screen>
     );
   const w = width - space.page * 2;
   return (
-    <Screen title="Listing" back>
+    <Screen title="Listing" back padded>
       {(l.image_urls ?? []).length > 0 && (
         <ScrollView
           horizontal
-          pagingEnabled
+          snapToInterval={w + 8}
+          decelerationRate="fast"
           showsHorizontalScrollIndicator={false}
           style={{ marginHorizontal: -space.page }}
           contentContainerStyle={{ paddingHorizontal: space.page, gap: 8 }}

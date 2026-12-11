@@ -45,6 +45,8 @@ export function Screen({ title, back, actions, tab, padded = false, children }: 
   const tabBar = useTabBar();
   useSystemBars();
   const y = useSharedValue(0);
+  // A tab's own page has no back button: its actions sit beside the big title, not up in the bar.
+  const inline = !back && !!actions;
   const ref = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
 
   useEffect(() => {
@@ -94,11 +96,12 @@ export function Screen({ title, back, actions, tab, padded = false, children }: 
           entering={FadeInUp.duration(420)
             .easing(ease.out)
             .withInitialValues({ transform: [{ translateY: 6 }] })}
-          style={[styles.bigTitle, bigTitle]}
+          style={[styles.bigTitle, inline && styles.titleRow, bigTitle]}
         >
-          <Text variant="pageTitle" accessibilityRole="header">
+          <Text variant="pageTitle" accessibilityRole="header" style={inline ? { flex: 1 } : undefined}>
             {title}
           </Text>
+          {inline && <View style={styles.inlineActions}>{actions}</View>}
         </Animated.View>
         {padded ? <View style={{ paddingHorizontal: space.page }}>{children}</View> : children}
       </Animated.ScrollView>
@@ -118,7 +121,7 @@ export function Screen({ title, back, actions, tab, padded = false, children }: 
             {title}
           </Text>
         </Animated.View>
-        <View style={[styles.side, styles.right]}>{actions}</View>
+        <View style={[styles.side, styles.right]}>{inline ? null : actions}</View>
       </View>
     </View>
   );
@@ -131,4 +134,6 @@ const styles = StyleSheet.create({
   right: { justifyContent: "flex-end" },
   center: { flex: 1, alignItems: "center" },
   bigTitle: { paddingHorizontal: space.page, paddingTop: 4, paddingBottom: 12 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  inlineActions: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

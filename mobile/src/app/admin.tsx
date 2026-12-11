@@ -84,7 +84,7 @@ export default function Admin() {
   const s = stats.data;
   const open = (reports.data ?? []).filter((r) => r.status === "pending" || r.status === "open");
   return (
-    <Screen title="Admin" back>
+    <Screen title="Admin" back padded>
       <View style={styles.stats}>
         {[
           ["People", s?.users],

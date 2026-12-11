@@ -58,7 +58,7 @@ export default function Friends() {
 
   const reqs = requests.data ?? [];
   return (
-    <Screen title="Friends" back>
+    <Screen title="Friends" back padded>
       <View style={{ marginHorizontal: -space.page + 14, marginBottom: 8 }}>
         <Chips
           value={filter}
