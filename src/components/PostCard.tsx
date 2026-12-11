@@ -255,8 +255,13 @@ const PostCard = ({
     reactionBusy.current = true;
     const previous = userReaction;
     const removing = previous === reactionType;
-    // A pop when you like or react (not when you take it back), as on Facebook.
-    if (!removing) { playSound("like"); haptic(); setFloatingReaction({ type: reactionType, key: Date.now() }); }
+    // A sound and a tap when you react (not when you take it back). A plain like is just the heart
+    // filling in; a face picked from the picker also floats up once.
+    if (!removing) {
+      playSound("like");
+      haptic();
+      if (reactionType !== "like") setFloatingReaction({ type: reactionType, key: Date.now() });
+    }
     onReactionToggle(reactionType);
 
     // Offline: kept on the phone and sent once you're back online.
