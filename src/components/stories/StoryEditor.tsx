@@ -293,7 +293,7 @@ const StoryEditor = ({ photo, currentUserId, onCancel, onDone }: StoryEditorProp
                 className={cn(
                   "block max-w-[80cqw] whitespace-pre-wrap text-center font-bold leading-tight",
                   isSticker(item.kind) ? "rounded-xl bg-white px-3 py-1.5 text-[17px] text-neutral-900 shadow-lg" : "text-[26px]",
-                  item.kind === "mention" && "text-[#e8552b]",
+                  item.kind === "mention" && "text-[#E39A7C]",
                   item.kind === "text" && item.pill && "rounded-xl px-3 py-1",
                   item.kind === "text" && !item.pill && "[text-shadow:0_1px_6px_rgba(0,0,0,0.45)]",
                 )}

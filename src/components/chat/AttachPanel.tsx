@@ -20,14 +20,14 @@ interface AttachPanelProps {
 }
 
 const OPTIONS = [
-  { key: "gallery", label: "Gallery", icon: Images, color: "text-blue-500" },
-  { key: "camera", label: "Camera", icon: Camera, color: "text-rose-500" },
-  { key: "video", label: "Video", icon: Video, color: "text-violet-500" },
-  { key: "location", label: "Location", icon: MapPin, color: "text-emerald-500" },
-  { key: "contact", label: "Contact", icon: UserRound, color: "text-sky-500" },
-  { key: "document", label: "Document", icon: FileText, color: "text-indigo-500" },
-  { key: "poll", label: "Poll", icon: BarChart3, color: "text-amber-500" },
-  { key: "event", label: "Event", icon: CalendarDays, color: "text-pink-500" },
+  { key: "gallery", label: "Gallery", icon: Images, color: "text-foreground" },
+  { key: "camera", label: "Camera", icon: Camera, color: "text-foreground" },
+  { key: "video", label: "Video", icon: Video, color: "text-foreground" },
+  { key: "location", label: "Location", icon: MapPin, color: "text-foreground" },
+  { key: "contact", label: "Contact", icon: UserRound, color: "text-foreground" },
+  { key: "document", label: "Document", icon: FileText, color: "text-foreground" },
+  { key: "poll", label: "Poll", icon: BarChart3, color: "text-foreground" },
+  { key: "event", label: "Event", icon: CalendarDays, color: "text-foreground" },
 ] as const;
 
 /**

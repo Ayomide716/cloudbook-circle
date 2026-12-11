@@ -52,7 +52,7 @@
      <Dialog open={open} onOpenChange={setOpen}>
        <DialogTrigger asChild>
          <Button variant="ghost" size="sm" className="text-muted-foreground gap-2">
-           <BarChart3 className="h-5 w-5 text-orange-500" />
+           <BarChart3 className="h-5 w-5 text-primary" />
            <span className="hidden sm:inline">Poll</span>
          </Button>
        </DialogTrigger>
