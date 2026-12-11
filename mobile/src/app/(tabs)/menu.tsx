@@ -75,12 +75,6 @@ export default function Menu() {
         ))}
       </View>
 
-      {(__DEV__ || process.env.EXPO_PUBLIC_REVIEW === "1") && (
-        <Group title="FOR REVIEW" index={1}>
-          <Row icon="LayoutDashboard" label="Shared parts" second="Every shared part on one page" onPress={() => router.push("/parts")} />
-        </Group>
-      )}
-
       <Group index={2}>
         <Row
           icon="History"
