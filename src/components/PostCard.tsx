@@ -746,7 +746,7 @@ const PostCard = ({
               className="mt-2.5 flex min-h-[230px] items-center justify-center rounded-2xl px-6 py-8 text-center"
               style={{ backgroundImage: postBackground }}
             >
-              <p className="whitespace-pre-wrap break-words text-2xl font-bold leading-snug text-white drop-shadow-sm">{plainMentions(post.content)}</p>
+              <p className={cn("whitespace-pre-wrap break-words font-display font-medium leading-snug text-white drop-shadow-sm", post.content.length > 90 ? "text-[22px]" : "text-[26px]")}>{plainMentions(post.content)}</p>
             </div>
           ) : (
             <PostContent content={post.content} standalone={!post.image_url && !post.video_url && photos.length === 0 && !post.poll} />

@@ -86,6 +86,6 @@ test.describe("account", () => {
   test("an expired reset link explains what to do", async ({ page }) => {
     await page.goto("/reset-password");
     await expect(page.getByText(/expired or was already used/)).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByRole("link", { name: "Back to sign in" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to log in" })).toBeVisible();
   });
 });

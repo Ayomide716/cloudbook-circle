@@ -21,7 +21,7 @@ const PushTestCard = () => {
   };
 
   return (
-    <Card className="p-4">
+    <Card className="rounded-2xl p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Push notifications</p>

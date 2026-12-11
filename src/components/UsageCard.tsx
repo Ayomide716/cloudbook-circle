@@ -51,7 +51,7 @@ const UsageCard = () => {
   }, []);
 
   return (
-    <Card className="p-4">
+    <Card className="rounded-2xl p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
       <div className="mb-3 flex items-center justify-between gap-2">
         <p className="text-sm font-medium">Supabase usage (free plan)</p>
         <a href={usagePage()} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-primary hover:underline">
