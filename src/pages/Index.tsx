@@ -387,7 +387,7 @@ const Index = () => {
                       <Loader2 className="h-6 w-6 animate-spin text-primary" />
                     )}
                     {!hasNextPage && allPosts.length > 0 && (
-                      <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Check className="h-4 w-4" /> You're all caught up!</p>
+                      <p className="flex items-center gap-1.5 text-[14px] text-muted-foreground"><Check className="h-4 w-4" /> You're all caught up</p>
                     )}
                   </div>
                 </>

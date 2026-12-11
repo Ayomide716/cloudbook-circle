@@ -249,6 +249,34 @@
     .press:active { transform: none; opacity: 0.7; }
   }
 
+  /* Rows inside the feed (people, reels, groups, memories): the same edges, title and tiles as
+     the posts around them, so the whole feed reads as one column. */
+  .feed-row {
+    @apply overflow-hidden rounded-2xl border bg-card py-4;
+  }
+  .feed-row-head {
+    @apply flex items-baseline justify-between px-4 pb-3;
+  }
+  .feed-row-title {
+    @apply font-display text-[17px] font-medium leading-tight tracking-[-0.01em];
+  }
+  .feed-row-link {
+    @apply text-[14px] font-medium text-muted-foreground hover:text-foreground;
+  }
+  .feed-row-track {
+    @apply flex snap-x gap-2.5 overflow-x-auto px-4 pb-0.5;
+  }
+  .feed-tile {
+    @apply overflow-hidden rounded-[14px] border border-border/80 bg-secondary/40;
+  }
+  /* A small round control over a photo, in the same frosted glass as the tab bar. */
+  .glass-chip {
+    background: hsl(0 0% 0% / 0.28);
+    -webkit-backdrop-filter: blur(10px) saturate(160%);
+    backdrop-filter: blur(10px) saturate(160%);
+    box-shadow: inset 0 0 0 1px hsl(0 0% 100% / 0.22);
+  }
+
   /* The phone tab bar: a floating pill of frosted glass. Warm paper tint, a bright hairline
      edge and a soft top highlight, with a low shadow so it sits just above the page. */
   .glass-dock {

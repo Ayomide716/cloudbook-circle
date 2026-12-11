@@ -587,7 +587,7 @@ const PostCard = ({
   return (
     <Card className="feed-section overflow-hidden rounded-2xl">
       {/* Header */}
-      <div className="px-4 pb-3 pt-3.5 sm:px-5 sm:pt-4">
+      <div className={cn("px-4 pt-3.5 sm:px-5 sm:pt-4", post.image_url || post.video_url || photos.length > 0 || post.poll || postLink ? "pb-3" : "pb-0.5")}>
         <div className="flex items-center gap-3">
           <Link to={`/profile/${post.profiles.id}`} aria-label={post.profiles.full_name || "Profile"}>
             <Avatar className="h-10 w-10">
