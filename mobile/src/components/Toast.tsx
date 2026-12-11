@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptic } from "@/lib/haptics";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
-import { ease, fonts, radius, spring } from "@/theme/tokens";
+import { ease, fonts, spring } from "@/theme/tokens";
 import { Text } from "./Text";
 
 type Tone = "default" | "success" | "error";
@@ -71,7 +71,7 @@ function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
               solid
             />
           )}
-          <Text variant="body" color={colors.background} numberOfLines={1} style={styles.text}>
+          <Text variant="body" color={colors.background} numberOfLines={3} style={styles.text}>
             {item.text}
           </Text>
           {item.action && (
@@ -108,8 +108,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     paddingHorizontal: 16,
-    height: 44,
-    borderRadius: radius.round,
+    paddingVertical: 11,
+    minHeight: 44,
+    borderRadius: 22,
     shadowOpacity: 0.22,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 },

@@ -12,6 +12,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { openProfile } from "@/lib/nav";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { welcomeDoneKey } from "../welcome";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
@@ -56,6 +58,16 @@ export default function Home() {
   const me = useMyProfile().data;
   useSystemBars();
   const feed = useFeed(userId, "foryou");
+  // A new account (under a week old) gets the welcome once, as on the web.
+  useEffect(() => {
+    if (!me?.id || !me.created_at) return;
+    if (Date.now() - Date.parse(me.created_at) > 7 * 864e5) return;
+    AsyncStorage.getItem(welcomeDoneKey(me.id))
+      .then((done) => {
+        if (!done) router.push("/welcome");
+      })
+      .catch(() => {});
+  }, [me?.id, me?.created_at]);
   const [refreshing, setRefreshing] = useState(false);
   const [commentsFor, setCommentsFor] = useState<Post | null>(null);
   const shift = useSharedValue(0);

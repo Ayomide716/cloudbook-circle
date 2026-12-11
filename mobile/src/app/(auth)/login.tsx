@@ -1,7 +1,8 @@
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useRef, useState, type ComponentRef } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import * as IntentLauncher from "expo-intent-launcher";
+import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { nameProblem, tidyName } from "@shared/name-check";
@@ -16,7 +17,9 @@ import { haptic } from "@/lib/haptics";
 import { WEB_URL } from "@/lib/links";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
-import { ease, space, spring } from "@/theme/tokens";
+import { Icon } from "@/icons/Icon";
+import { useTheme } from "@/theme/ThemeProvider";
+import { ease, fonts, space, spring } from "@/theme/tokens";
 
 /** Log in, or create an account (the name field folds open). */
 export default function Login() {
@@ -28,6 +31,8 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  // After signing up, the address waiting for its confirmation link (a screen of its own).
+  const [waiting, setWaiting] = useState<string | null>(null);
   const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
   const passRef = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -48,7 +53,7 @@ export default function Login() {
           options: { data: { full_name: tidyName(name) }, emailRedirectTo: `${WEB_URL}/` },
         });
         if (error) throw error;
-        if (!data.session) toast.show(`Check ${email.trim()} for a link to finish signing up.`, "success");
+        if (!data.session) setWaiting(email.trim());
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
@@ -60,6 +65,8 @@ export default function Login() {
       setBusy(false);
     }
   };
+
+  if (waiting) return <CheckEmail email={waiting} onBack={() => setWaiting(null)} />;
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -185,8 +192,82 @@ export default function Login() {
   );
 }
 
+/** After signing up: which address to check, and buttons to open the mail app or send it again. */
+function CheckEmail({ email, onBack }: { email: string; onBack: () => void }) {
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
+  const { colors } = useTheme();
+  const [sending, setSending] = useState(false);
+  const [resent, setResent] = useState(false);
+  const resend = async () => {
+    setSending(true);
+    const { error } = await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${WEB_URL}/` } });
+    setSending(false);
+    if (error) return toast.show(friendlyError(error), "error");
+    haptic.success();
+    setResent(true);
+  };
+  const openMail = async () => {
+    try {
+      if (Platform.OS === "android") {
+        await IntentLauncher.startActivityAsync("android.intent.action.MAIN", {
+          category: "android.intent.category.APP_EMAIL",
+          flags: 268435456,
+        });
+      } else {
+        await Linking.openURL("message:");
+      }
+    } catch {
+      toast.show("Open your email app to find the link.");
+    }
+  };
+  return (
+    <View style={[styles.flex, styles.page, { paddingTop: insets.top + 64, paddingBottom: insets.bottom + 24 }]}>
+      <Animated.View entering={FadeInDown.duration(420).easing(ease.out)} style={{ flex: 1 }}>
+        <View style={[styles.mailIcon, { backgroundColor: colors.secondary }]}>
+          <Icon name="Mail" size={34} color={colors.primary} />
+        </View>
+        <Text variant="pageTitle" style={{ marginTop: 28 }}>
+          Check your email
+        </Text>
+        <Text variant="body" tone="muted" style={{ marginTop: 10, lineHeight: 23 }}>
+          We sent a link to{" "}
+          <Text variant="body" style={{ fontFamily: fonts.sansSemiBold }}>
+            {email}
+          </Text>
+          . Tap it to confirm your account, then come back here and log in.
+        </Text>
+        <Text variant="second" tone="muted" style={{ marginTop: 12 }}>
+          It can take a minute. Check your spam folder too.
+        </Text>
+      </Animated.View>
+      <View style={{ gap: 10 }}>
+        <Button label="Open email app" size="lg" full onPress={openMail} />
+        <Button
+          label={resent ? "Sent again" : "Send the link again"}
+          variant="outline"
+          size="lg"
+          full
+          loading={sending}
+          disabled={resent}
+          onPress={resend}
+        />
+        <PressableScale style={styles.switchRow} onPress={onBack}>
+          <Text variant="body" tone="muted">
+            Wrong address?{" "}
+            <Text variant="name" tone="primary">
+              Go back
+            </Text>
+          </Text>
+        </PressableScale>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  mailIcon: { width: 72, height: 72, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   page: { paddingHorizontal: space.xl },
   form: { marginTop: 28, gap: 16 },
   forgot: { alignSelf: "flex-end", marginTop: 8, paddingHorizontal: 2 },

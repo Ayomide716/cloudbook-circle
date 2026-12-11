@@ -32,6 +32,7 @@ export const Field = forwardRef<ComponentRef<typeof TextInput>, Props>(function 
           cursorColor={colors.primary}
           secureTextEntry={secret && !shown}
           accessibilityLabel={label}
+          importantForAutofill="yes"
           {...rest}
           onFocus={(e) => {
             setFocused(true);
