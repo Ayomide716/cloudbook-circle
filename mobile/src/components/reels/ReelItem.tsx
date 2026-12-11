@@ -1,9 +1,10 @@
 import { useEvent } from "expo";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { useVideoPlayer, VideoView, type VideoThumbnail } from "expo-video";
 import { memo, useEffect, useRef, useState } from "react";
-import { Pressable, Share, StyleSheet, View } from "react-native";
+import { Pressable, Share, StyleSheet, View, useWindowDimensions } from "react-native";
+import { GestureDetector, useExclusiveGestures, useLongPressGesture, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming, Easing } from "react-native-reanimated";
 import { Avatar } from "@/components/Avatar";
 import { HeartBurst } from "@/components/post/HeartBurst";
@@ -42,14 +43,24 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
   // The video's own shape. Tall videos fill the screen; anything wider (square, landscape)
   // shows whole on a soft blur of itself instead of being cropped and blown up.
   const [ratio, setRatio] = useState<number | null>(null);
+  // A reel saved without a cover gets its backdrop from one of its own frames.
+  const [still, setStill] = useState<VideoThumbnail | null>(null);
   useEffect(() => {
-    const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
+    const sub = player.addListener("sourceLoad", ({ availableVideoTracks, duration }) => {
       const size = availableVideoTracks?.[0]?.size;
-      if (size?.width && size?.height) setRatio(size.width / size.height);
+      if (size?.width && size?.height) {
+        const r = size.width / size.height;
+        setRatio(r);
+        if (r > 0.8 && !reel.thumbnail) {
+          player
+            .generateThumbnailsAsync([Math.min(1, (duration || 2) / 2)], { maxWidth: 240 })
+            .then(([t]) => t && setStill(t))
+            .catch(() => {});
+        }
+      }
     });
     return () => sub.remove();
-  }, [player]);
-  const last = useRef(0);
+  }, [player, reel.thumbnail]);
   const { status } = useEvent(player, "statusChange", { status: player.status });
   const { currentTime } = useEvent(player, "timeUpdate", {
     currentTime: 0,
@@ -83,23 +94,92 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
   }, [currentTime, player, progress]);
   const bar = useAnimatedStyle(() => ({ transform: [{ scaleX: progress.value }] }));
 
-  const tap = () => {
-    const now = Date.now();
-    if (now - last.current < 280) {
-      last.current = 0;
+  // As on the web (and TikTok): a tap pauses or plays; a double tap on the left or right third
+  // goes back or forward 10 seconds, in the middle it likes. Hold near an edge for double speed;
+  // hold in the middle to pause and clear the screen. Drag along the line at the bottom to seek.
+  const { width } = useWindowDimensions();
+  const [fast, setFast] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [seekFlash, setSeekFlash] = useState<{ side: -1 | 1; n: number } | null>(null);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const resumeAfterScrub = useRef(false);
+  const seekBy = (secs: number) => {
+    const d = player.duration || 0;
+    if (!d) return;
+    player.currentTime = Math.min(d - 0.1, Math.max(0, player.currentTime + secs));
+  };
+  const single = useTapGesture({
+    runOnJS: true,
+    maxDuration: 250,
+    onActivate: () => {
+      haptic.tick();
+      setPaused((p) => !p);
+    },
+  });
+  const double = useTapGesture({
+    runOnJS: true,
+    numberOfTaps: 2,
+    maxDelay: 250,
+    onActivate: (e) => {
+      const x = e.x / width;
+      if (x < 0.35 || x > 0.65) {
+        const side = x < 0.35 ? -1 : 1;
+        haptic.light();
+        seekBy(side * 10);
+        setSeekFlash((f) => ({ side, n: (f?.n ?? 0) + 1 }));
+        return;
+      }
       haptic.light();
       setBurst((b) => b + 1);
       if (!reel.liked) onLike(reel, true);
-      return;
-    }
-    last.current = now;
-    setTimeout(() => {
-      if (last.current === now) {
-        haptic.tick();
-        setPaused((p) => !p);
+    },
+  });
+  const hold = useLongPressGesture({
+    runOnJS: true,
+    minDuration: 300,
+    onActivate: (e) => {
+      const x = e.x / width;
+      haptic.light();
+      if (x < 0.22 || x > 0.78) {
+        player.playbackRate = 2;
+        setFast(true);
+      } else {
+        player.pause();
+        setHeld(true);
       }
-    }, 290);
+    },
+    onFinalize: () => {
+      player.playbackRate = 1;
+      setFast(false);
+      setHeld((h) => {
+        if (h && active && !paused) player.play();
+        return false;
+      });
+    },
+  });
+  const touches = useExclusiveGestures(hold, double, single);
+  const scrubTo = (x: number) => {
+    const d = player.duration || 0;
+    const r = Math.min(1, Math.max(0, (x - 16) / (width - 32)));
+    setScrub(r);
+    if (d) player.currentTime = r * d;
   };
+  const scrubPan = usePanGesture({
+    runOnJS: true,
+    activeOffsetX: [-4, 4],
+    failOffsetY: [-12, 12],
+    onActivate: (e) => {
+      resumeAfterScrub.current = player.playing;
+      player.pause();
+      haptic.tick();
+      scrubTo(e.absoluteX);
+    },
+    onUpdate: (e) => scrubTo(e.absoluteX),
+    onFinalize: () => {
+      setScrub(null);
+      if (resumeAfterScrub.current && active && !paused) player.play();
+    },
+  });
 
   const ready = status === "readyToPlay";
   // Cover only when the video is close to the screen's own shape (about 9:16 to 3:4).
@@ -107,8 +187,16 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
 
   return (
     <View style={{ height, backgroundColor: "#000" }}>
-      {fit === "contain" && reel.thumbnail && (
-        <Image source={{ uri: reel.thumbnail }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} />
+      {fit === "contain" && (reel.thumbnail || still) && (
+        <>
+          <Image
+            source={reel.thumbnail ? { uri: reel.thumbnail } : still}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            blurRadius={40}
+          />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.3)" }]} />
+        </>
       )}
       {reel.thumbnail && !ready && <Image source={{ uri: reel.thumbnail }} style={StyleSheet.absoluteFill} contentFit={fit} />}
       {near && (
@@ -121,8 +209,36 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
           pointerEvents="none"
         />
       )}
-      {/* The tap layer sits over the video: Android's video view keeps touches to itself otherwise. */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={tap} accessibilityLabel={paused ? "Play" : "Pause"} accessibilityRole="button" />
+      {/* The touch layer sits over the video: Android's video view keeps touches to itself otherwise. */}
+      <GestureDetector gesture={touches}>
+        <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={paused ? "Play" : "Pause"} accessibilityRole="button" />
+      </GestureDetector>
+      {fast && (
+        <Animated.View
+          entering={FadeIn.duration(120)}
+          exiting={FadeOut.duration(120)}
+          pointerEvents="none"
+          style={[styles.fast, { bottom: bottom + 60 }]}
+        >
+          <Text style={styles.fastText} color="#fff">
+            2× speed
+          </Text>
+        </Animated.View>
+      )}
+      {seekFlash && (
+        <Animated.View
+          key={seekFlash.n}
+          entering={FadeIn.duration(100)}
+          exiting={FadeOut.duration(300)}
+          pointerEvents="none"
+          style={[styles.seek, seekFlash.side < 0 ? { left: 24 } : { right: 24 }]}
+        >
+          <Icon name={seekFlash.side < 0 ? "RotateCcw" : "RotateCw"} size={22} color="#fff" />
+          <Text style={styles.fastText} color="#fff">
+            10s
+          </Text>
+        </Animated.View>
+      )}
 
       {paused && (
         <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} pointerEvents="none" style={styles.playGlyph}>
@@ -133,7 +249,7 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
 
       <LinearGradient pointerEvents="none" colors={["transparent", "rgba(0,0,0,0.55)"]} style={[styles.shade, { height: bottom + 200 }]} />
 
-      <View style={[styles.side, { bottom: bottom + 18 }]}>
+      <View style={[styles.side, { bottom: bottom + 18 }, held && styles.away]}>
         <Action
           icon="Heart"
           solid={reel.liked}
@@ -168,7 +284,7 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
         />
       </View>
 
-      <View style={[styles.info, { bottom: bottom + 18 }]}>
+      <View style={[styles.info, { bottom: bottom + 18 }, held && styles.away]}>
         <View style={styles.author}>
           <Avatar uri={reel.author.avatar} name={reel.author.name} size={34} />
           <Text variant="name" color="#fff" numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -184,9 +300,25 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
         )}
       </View>
 
-      <View style={[styles.track, { bottom: bottom - 6 }]} pointerEvents="none">
-        <Animated.View style={[styles.fill, bar]} />
-      </View>
+      {/* The line at the bottom: drag along it to seek. Its touch area is taller than it looks. */}
+      <GestureDetector gesture={scrubPan}>
+        <View style={[styles.scrubZone, { bottom: bottom - 20 }]}>
+          <View style={[styles.track, scrub !== null && styles.trackBig]}>
+            {scrub !== null ? (
+              <View style={[styles.fillStatic, { width: `${scrub * 100}%` }]} />
+            ) : (
+              <Animated.View style={[styles.fill, bar]} />
+            )}
+          </View>
+        </View>
+      </GestureDetector>
+      {scrub !== null && (
+        <View pointerEvents="none" style={[styles.scrubTime, { bottom: bottom + 24 }]}>
+          <Text style={styles.fastText} color="#fff">
+            {clock(scrub * (player.duration || 0))} / {clock(player.duration || 0)}
+          </Text>
+        </View>
+      )}
     </View>
   );
 });
@@ -216,7 +348,42 @@ function Action({
   );
 }
 
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
 const styles = StyleSheet.create({
+  away: { opacity: 0 },
+  fast: {
+    position: "absolute",
+    alignSelf: "center",
+    paddingHorizontal: 12,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  fastText: { fontFamily: "Figtree-SemiBold", fontSize: 13 },
+  seek: {
+    position: "absolute",
+    top: "45%",
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.35)",
+  },
+  scrubZone: { position: "absolute", left: 0, right: 0, height: 30, justifyContent: "center", paddingHorizontal: 16 },
+  trackBig: { height: 6, borderRadius: 3 },
+  fillStatic: { height: "100%", backgroundColor: "#fff" },
+  scrubTime: {
+    position: "absolute",
+    alignSelf: "center",
+    paddingHorizontal: 12,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
   playGlyph: {
     position: "absolute",
     alignSelf: "center",
@@ -235,9 +402,6 @@ const styles = StyleSheet.create({
   info: { position: "absolute", left: 16, right: 84, gap: 8 },
   author: { flexDirection: "row", alignItems: "center", gap: 10 },
   track: {
-    position: "absolute",
-    left: 16,
-    right: 16,
     height: 2,
     borderRadius: 1,
     overflow: "hidden",
