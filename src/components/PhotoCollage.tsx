@@ -20,7 +20,7 @@ const Blur = ({ src, inFlow }: { src?: string; inFlow?: boolean }) =>
       src={src}
       alt=""
       aria-hidden="true"
-      className={cn("pointer-events-none scale-110 object-cover blur-xl", inFlow ? "block max-h-[600px] w-full" : "absolute inset-0 h-full w-full")}
+      className={cn("pointer-events-none scale-110 object-cover blur-xl", inFlow ? "block max-h-[min(125cqw,600px)] w-full" : "absolute inset-0 h-full w-full")}
     />
   ) : null;
 
@@ -83,17 +83,20 @@ const PhotoCollage = ({ images, onOpen, onDoubleTap, previews, className }: Phot
       <button
         type="button"
         onClick={() => tap(0)}
-        className={cn("no-press relative flex w-full justify-center overflow-hidden bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", className)}
+        // A tall photo is trimmed to a 4:5 portrait frame (as on Instagram), so the post's
+        // likes and comments stay on screen; tapping opens the whole photo. Wide and square
+        // ones keep their shape. (125cqw = 5/4 of this frame's width.)
+        className={cn("no-press relative flex w-full justify-center overflow-hidden bg-muted/30 [container-type:inline-size] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", className)}
         aria-label="Open photo"
       >
         {previews?.[0] ? (
           // The preview holds the photo's shape, so nothing jumps when it arrives.
           <>
             <Blur src={previews[0]} inFlow />
-            <img src={images[0]} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "absolute inset-0 h-full w-full object-contain")} />
+            <img src={images[0]} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "absolute inset-0 h-full w-full object-cover")} />
           </>
         ) : (
-          <img src={images[0]} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "w-full max-h-[600px] object-contain")} />
+          <img src={images[0]} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "block w-full max-h-[min(125cqw,600px)] object-cover")} />
         )}
       </button>
     );

@@ -170,7 +170,7 @@ const FeedVideo = ({ src, onDoubleTap, className }: FeedVideoProps) => {
         onEnded={() => setShowBar(true)}
         className={cn(
           "block w-full",
-          inPip ? "h-full object-contain" : cn("sm:max-h-[600px]", shape !== null && shape < 0.8 ? "object-cover sm:object-contain" : "object-contain")
+          inPip ? "h-full object-contain" : cn("sm:max-h-[600px]", shape !== null && shape < 0.8 ? "object-cover" : "object-contain")
         )}
         style={inPip ? undefined : { aspectRatio: shape ? String(Math.max(shape, 0.8)) : "16/9" }}
       />
