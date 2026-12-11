@@ -263,8 +263,24 @@
   .feed-row-link {
     @apply text-[14px] font-medium text-muted-foreground hover:text-foreground;
   }
+  /* A sideways row: it settles on a whole tile, keeps the same 16px edge at both ends (the end
+     spacer, since a scroller's right padding is dropped in some browsers), and a swipe on it
+     never moves the page or the tabs behind it. */
   .feed-row-track {
-    @apply flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-0.5;
+    @apply flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-0.5;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .story-track {
+    overscroll-behavior-x: contain;
+  }
+  .story-track::after {
+    content: "";
+    flex: 0 0 2px;
+  }
+  .feed-row-track::after {
+    content: "";
+    flex: 0 0 6px;
   }
   .feed-tile {
     @apply overflow-hidden rounded-[14px] border border-border/80 bg-secondary/40;
