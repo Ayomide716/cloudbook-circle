@@ -3,7 +3,7 @@ name: Native app
 # Checks the React Native app in mobile/ on every pull request (types only: quick and cheap).
 #
 # The installable Android APK (no Expo account needed: Expo's prebuild makes the Android
-# project and Gradle builds it, signed with a test key) and the emulator screenshots are built
+# project and Gradle builds it, signed with the release key from the repo secrets) and the emulator screenshots are built
 # only when asked for, to save Actions minutes and storage: run this workflow by hand
 # (Actions > Native app > Run workflow), or push a tag that starts with "native-v".
 on:
@@ -117,8 +117,44 @@ jobs:
           android { splits { abi { enable true; reset(); include "arm64-v8a", "x86_64"; universalApk false } } }
           GRADLE
 
+      # The release key lives only in two repo secrets (EMBER_KEYSTORE_BASE64 and
+      # EMBER_KEYSTORE_PASSWORD, alias "ember"; see docs/android.md). Every APK must be signed with
+      # the same key, or it won't install over the last one, so the build stops without it.
+      - name: Sign with the release key
+        env:
+          EMBER_KEYSTORE_BASE64: ${{ secrets.EMBER_KEYSTORE_BASE64 }}
+          EMBER_KEYSTORE_PASSWORD: ${{ secrets.EMBER_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$EMBER_KEYSTORE_BASE64" ] || [ -z "$EMBER_KEYSTORE_PASSWORD" ]; then
+            echo "::error::The EMBER_KEYSTORE_BASE64 and EMBER_KEYSTORE_PASSWORD secrets are missing (see docs/android.md)."
+            exit 1
+          fi
+          printf '%s' "$EMBER_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > android/app/ember-release.keystore
+          if ! keytool -list -keystore android/app/ember-release.keystore -storepass "$EMBER_KEYSTORE_PASSWORD" -alias ember > /dev/null; then
+            echo "::error::The keystore didn't open with that password, or has no key called \"ember\"."
+            exit 1
+          fi
+          echo "Release key:"
+          keytool -list -v -keystore android/app/ember-release.keystore -storepass "$EMBER_KEYSTORE_PASSWORD" -alias ember | grep -E 'SHA256:'
+          printf '\n' >> android/app/build.gradle
+          cat >> android/app/build.gradle <<'GRADLE'
+          android {
+              signingConfigs {
+                  emberRelease {
+                      storeFile file('ember-release.keystore')
+                      storePassword System.getenv('EMBER_KEYSTORE_PASSWORD')
+                      keyAlias 'ember'
+                      keyPassword System.getenv('EMBER_KEYSTORE_PASSWORD')
+                  }
+              }
+              buildTypes { release { signingConfig signingConfigs.emberRelease } }
+          }
+          GRADLE
+
       - name: Build the APK
         working-directory: mobile/android
+        env:
+          EMBER_KEYSTORE_PASSWORD: ${{ secrets.EMBER_KEYSTORE_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64,arm64-v8a
 
       - name: Name the APKs

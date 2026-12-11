@@ -50,19 +50,29 @@ npm run android:sync   # build the website and copy it into android/
 npm run android        # …and open it in Android Studio (run it on a phone or emulator from there)
 ```
 
-## Play Store (later)
+## The release key
 
-The APKs from GitHub are signed with a shared **test key** (`android/app/ember-test.keystore`) so they
-install over each other. The Play Store needs your own private upload key instead:
+Every APK from GitHub (the web-shell app and the native app) is signed with one private release key.
+No key is kept in the repo: the workflows rebuild it from two repo secrets.
 
-1. Create one, and keep it safe and out of the repo (git ignores keystores):
-   `keytool -genkeypair -v -keystore ember-upload.jks -alias ember -keyalg RSA -keysize 2048 -validity 10000`
-2. Build with it by setting `EMBER_UPLOAD_KEYSTORE` (the path), `EMBER_UPLOAD_STORE_PASSWORD`,
-   `EMBER_UPLOAD_KEY_ALIAS` and `EMBER_UPLOAD_KEY_PASSWORD`, then run `./gradlew bundleRelease` in
-   `android/`. That gives a `.aab` file to upload to Play Console.
+1. On a computer with Java (Android Studio includes it), make the key. Pick a long password and keep it
+   in your password manager:
+   `keytool -genkeypair -v -storetype PKCS12 -keystore ember-release.keystore -alias ember -keyalg RSA -keysize 4096 -validity 10000`
+2. Turn the file into text:
+   - Mac: `base64 -i ember-release.keystore | pbcopy` (copies it)
+   - Linux: `base64 -w0 ember-release.keystore`
+   - Windows (PowerShell): `[Convert]::ToBase64String([IO.File]::ReadAllBytes("ember-release.keystore")) | Set-Clipboard`
+3. In GitHub: Settings > Secrets and variables > Actions > New repository secret. Add
+   `EMBER_KEYSTORE_BASE64` (that text) and `EMBER_KEYSTORE_PASSWORD` (the password).
+4. Keep a backup of `ember-release.keystore` somewhere private (not the repo). GitHub never shows a
+   secret again, and without the key no later APK can install over the ones people have.
 
-Phones that installed a test APK will need to uninstall it once before installing from the Play Store,
-because Android only installs an update signed with the same key.
+The APK builds stop with an error if the secrets are missing. Phones with an APK signed by an older key
+have to uninstall it once, because Android only installs an update signed with the same key.
+
+For the Play Store later, the same key works as the upload key: `./gradlew bundleRelease` in `android/`
+with `EMBER_UPLOAD_KEYSTORE` (the file's path), `EMBER_UPLOAD_STORE_PASSWORD`, `EMBER_UPLOAD_KEY_ALIAS`
+(`ember`) and `EMBER_UPLOAD_KEY_PASSWORD` set gives the `.aab` to upload.
 
 ## Not in the app yet
 

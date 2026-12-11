@@ -24,15 +24,9 @@ android {
         }
     }
     signingConfigs {
-        // Test builds (the APKs from GitHub): always the same key, so each new APK installs over
-        // the last one. This key is not a secret and must never be used for the Play Store.
-        test {
-            storeFile file('ember-test.keystore')
-            storePassword 'android'
-            keyAlias 'ember-test'
-            keyPassword 'android'
-        }
-        // Play Store builds: the upload key comes from the environment (see docs/android.md).
+        // The release key comes from the environment: the workflows decode it from the
+        // EMBER_KEYSTORE_BASE64 and EMBER_KEYSTORE_PASSWORD repo secrets (see docs/android.md).
+        // No key is kept in the repo.
         if (System.getenv('EMBER_UPLOAD_KEYSTORE')) {
             upload {
                 storeFile file(System.getenv('EMBER_UPLOAD_KEYSTORE'))
@@ -43,11 +37,8 @@ android {
         }
     }
     buildTypes {
-        debug {
-            signingConfig signingConfigs.test
-        }
         release {
-            signingConfig System.getenv('EMBER_UPLOAD_KEYSTORE') ? signingConfigs.upload : signingConfigs.test
+            signingConfig System.getenv('EMBER_UPLOAD_KEYSTORE') ? signingConfigs.upload : signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

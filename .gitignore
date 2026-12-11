@@ -34,3 +34,7 @@ android/app/google-services.json
 # Taste skill (40 MB of photos and page parts): downloaded at session start by the cloud
 # environment's setup script, pinned in .claude/skills/SOURCES.md, not committed.
 /.claude/skills/design-taste-frontend/
+
+# Signing keys never go in the repo (see docs/android.md).
+*.keystore
+*.jks

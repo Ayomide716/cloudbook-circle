@@ -9,14 +9,17 @@ type Prefs = {
   keySounds: boolean;
   /** Has posted a reel here before, so making one skips the intro and opens the videos. */
   postedReel: boolean;
+  /** Download app updates on mobile data too. Off: updates wait for Wi-Fi. */
+  updatesOnMobileData: boolean;
 };
 
-const DEFAULTS: Prefs = { tapSounds: false, keySounds: true, postedReel: false };
+const DEFAULTS: Prefs = { tapSounds: false, keySounds: true, postedReel: false, updatesOnMobileData: false };
 const KEY = "ember.prefs";
 let state: Prefs = DEFAULTS;
 const listeners = new Set<() => void>();
 
-AsyncStorage.getItem(KEY)
+/** Resolves once the saved settings have been read. */
+export const prefsReady: Promise<void> = AsyncStorage.getItem(KEY)
   .then((raw) => {
     if (raw) state = { ...DEFAULTS, ...JSON.parse(raw) };
     listeners.forEach((l) => l());

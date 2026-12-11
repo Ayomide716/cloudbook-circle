@@ -34,7 +34,8 @@ module.exports = ({ config }) => {
       ...config.updates,
       url: `https://u.expo.dev/${projectId}`,
       requestHeaders: { "expo-channel-name": "production" },
-      checkAutomatically: "ON_LOAD",
+      // Checked from the app instead (src/lib/updates.ts): Wi-Fi only unless Settings allows mobile data.
+      checkAutomatically: "NEVER",
       fallbackToCacheTimeout: 0,
     };
   } else {

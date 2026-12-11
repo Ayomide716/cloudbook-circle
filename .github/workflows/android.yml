@@ -66,8 +66,31 @@ jobs:
           printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           node -e "const j=require('./android/app/google-services.json'); if(!j.client?.some(c=>c.client_info?.android_client_info?.package_name==='app.ember.social')) { console.error('::error::google-services.json is not for app.ember.social'); process.exit(1) }"
 
+      # The release key lives only in two repo secrets (see docs/android.md). Releases must be signed
+      # with it so each one installs over the last; pull requests without it build with a debug key.
+      - name: Get the release key
+        env:
+          EMBER_KEYSTORE_BASE64: ${{ secrets.EMBER_KEYSTORE_BASE64 }}
+          EMBER_KEYSTORE_PASSWORD: ${{ secrets.EMBER_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$EMBER_KEYSTORE_BASE64" ] || [ -z "$EMBER_KEYSTORE_PASSWORD" ]; then
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              echo "No release key: this check build uses a debug key."
+              exit 0
+            fi
+            echo "::error::The EMBER_KEYSTORE_BASE64 and EMBER_KEYSTORE_PASSWORD secrets are missing (see docs/android.md)."
+            exit 1
+          fi
+          printf '%s' "$EMBER_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/ember-release.keystore"
+          keytool -list -keystore "$RUNNER_TEMP/ember-release.keystore" -storepass "$EMBER_KEYSTORE_PASSWORD" -alias ember > /dev/null
+          echo "EMBER_UPLOAD_KEYSTORE=$RUNNER_TEMP/ember-release.keystore" >> "$GITHUB_ENV"
+
       - name: Build the APK
         working-directory: android
+        env:
+          EMBER_UPLOAD_STORE_PASSWORD: ${{ secrets.EMBER_KEYSTORE_PASSWORD }}
+          EMBER_UPLOAD_KEY_PASSWORD: ${{ secrets.EMBER_KEYSTORE_PASSWORD }}
+          EMBER_UPLOAD_KEY_ALIAS: ember
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace

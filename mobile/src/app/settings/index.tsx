@@ -23,6 +23,7 @@ import { playSound } from "@/lib/sounds";
 import { signOut } from "@/lib/push";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
+import { checkForUpdate } from "@/lib/updates";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { useTheme, type ThemePref } from "@/theme/ThemeProvider";
@@ -144,7 +145,25 @@ export default function Settings() {
         />
       </Group>
 
-      <Group title="PRIVACY" index={3}>
+      <Group title="UPDATES" index={3}>
+        <Row
+          icon="Download"
+          label="Update on mobile data"
+          second={prefs.updatesOnMobileData ? "Updates download on any connection" : "Updates wait for Wi-Fi, to save your data"}
+          trailing={
+            <Switch
+              label="Update on mobile data"
+              value={prefs.updatesOnMobileData}
+              onChange={(v) => {
+                setPref("updatesOnMobileData", v);
+                if (v) checkForUpdate(true);
+              }}
+            />
+          }
+        />
+      </Group>
+
+      <Group title="PRIVACY" index={4}>
         <Row
           icon="Clock"
           label="Show when you were last online"
@@ -167,7 +186,7 @@ export default function Settings() {
         />
       </Group>
 
-      <Group title="ACCOUNT" index={4}>
+      <Group title="ACCOUNT" index={5}>
         <Row icon="KeyRound" label="Change password" second="We'll email you a link to choose a new one" onPress={resetPassword} />
         <Row icon="Flag" label="Report a problem" second="Or shake your phone, on any screen" onPress={reportProblem} />
         <Row icon="FileText" label="Terms of Service" onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/terms`)} />
@@ -175,7 +194,7 @@ export default function Settings() {
         <Row icon="LogOut" label="Log out" onPress={() => signOut()} />
       </Group>
 
-      <Group title="DANGER ZONE" index={5}>
+      <Group title="DANGER ZONE" index={6}>
         <Row
           icon="Trash2"
           label="Delete your account"
