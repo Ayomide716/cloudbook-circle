@@ -437,7 +437,9 @@ const ChatBubble = ({
               {chatLink && !isMedia && <LinkPreview url={chatLink} className="mt-1.5 mb-0.5 max-w-[280px] bg-background/90 text-foreground" />}
             </>
           ) : isVoice ? (
-            <div className="flex justify-end px-1 pb-0.5">{meta}</div>
+            // The time sits on the line of the note's length, as on WhatsApp (left of your own
+            // photo on your notes, in the corner on theirs).
+            <div className={cn("-mt-[18px] flex px-1 pb-0.5", isCurrentUser ? "justify-start pl-[84px]" : "justify-end")}>{meta}</div>
           ) : (
             meta
           )}

@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Archive, ArchiveRestore, BellOff, BellRing, Check, CheckCheck, ChevronDown, Pin, PinOff } from "@/components/icons";
+import { Archive, ArchiveRestore, BellOff, BellRing, Check, CheckCheck, ChevronDown, Mic, Pin, PinOff } from "@/components/icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuTrigger } from "@/components/ui/action-menu";
 import type { ChatPrefs } from "@/lib/chat-prefs";
@@ -166,7 +166,13 @@ const ConversationRow = ({
               <span className="font-medium text-primary">typing…</span>
             ) : draft ? (
               <><span className="font-medium text-primary">Draft: </span>{draft}</>
-            ) : preview ?? (lastMessage ? (lastMessage.deleted_at ? "Message unsent" : previewText(lastMessage.content)) : "")}
+            ) : preview ?? (lastMessage ? (lastMessage.deleted_at ? "Message unsent" : lastMessage.content?.startsWith("🎤") ? (
+              // A voice note reads as a mic and its length, as on WhatsApp.
+              <span className="inline-flex items-center gap-1">
+                <Mic className={cn("h-3.5 w-3.5 -translate-y-px", unread && lastMessage.sender_id !== currentUserId ? "text-primary" : "")} fill="currentColor" aria-label="Voice message" />
+                {lastMessage.content.match(/\((\d+:\d{2})\)\s*$/)?.[1] ?? "Voice message"}
+              </span>
+            ) : previewText(lastMessage.content)) : "")}
           </p>
           {muted && <BellOff className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" aria-label="Muted" />}
           {pinned && <Pin className="h-3.5 w-3.5 flex-shrink-0 rotate-45 text-muted-foreground" aria-label="Pinned" />}
