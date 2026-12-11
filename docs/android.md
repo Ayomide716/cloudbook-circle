@@ -67,7 +67,7 @@ No key is kept in the repo: the workflows rebuild it from two repo secrets.
 4. Keep a backup of `ember-release.keystore` somewhere private (not the repo). GitHub never shows a
    secret again, and without the key no later APK can install over the ones people have.
 
-The APK builds stop with an error if the secrets are missing. Phones with an APK signed by an older key
+Until the secrets are added, native APKs keep the old test key (so they install over earlier test APKs), pull request check builds use a debug key, and releases of the web-shell app from main stop with an error. Phones with an APK signed by an older key
 have to uninstall it once, because Android only installs an update signed with the same key.
 
 For the Play Store later, the same key works as the upload key: `./gradlew bundleRelease` in `android/`
