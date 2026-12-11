@@ -78,6 +78,7 @@ import { unlockChats, unlockWithPassword } from "@/lib/chat-lock";
 import { EventComposer, PollComposer } from "@/components/chat/ChatComposers";
 import { DeleteMessageDialog, MessageInfoDialog, PinnedBar } from "@/components/chat/MessageDialogs";
 import { publicUrl } from "@/lib/native/platform";
+import BackButton from "@/components/ui/back-button";
 
 interface Profile {
   id: string;
@@ -1427,9 +1428,7 @@ const Messages = () => {
                     </div>
                   ) : (
                   <div className="border-b p-2.5 sm:p-4 max-md:pt-[max(0.625rem,env(safe-area-inset-top))] flex items-center gap-2 sm:gap-3 flex-shrink-0 bg-card">
-                    <Button variant="ghost" size="icon" className="md:hidden h-10 w-10 -ml-1 touch-target [&_svg]:size-6" aria-label="Back to conversations" onClick={() => { setSelectedConversation(null); setReplyingTo(null); setEditingMessage(null); }}>
-                      <ArrowLeft className="h-5 w-5" />
-                    </Button>
+                    <BackButton onClick={() => { setSelectedConversation(null); setReplyingTo(null); setEditingMessage(null); }} label="Back to conversations" className="mr-0.5 md:hidden" />
                     <button type="button" className="press flex min-w-0 flex-1 items-center gap-2 rounded-xl py-0.5 pr-1 text-left sm:gap-3" onClick={() => setShowContact(true)} aria-label={`${selectedConversation.full_name || "Contact"}, contact info`}>
                     <div className="relative flex-shrink-0">
                       <Avatar className="h-10 w-10">

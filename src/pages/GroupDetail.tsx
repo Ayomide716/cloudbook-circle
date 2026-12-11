@@ -38,6 +38,7 @@ import { categoryLabel } from "@/lib/group-categories";
 import { cancelDelete, deleteLater } from "@/lib/pending-deletes";
 import { ToastAction } from "@/components/ui/toast";
 import PersonRow from "@/components/PersonRow";
+import BackButton from "@/components/ui/back-button";
 
 interface Group {
   id: string;
@@ -679,14 +680,7 @@ const GroupDetail = () => {
             ) : (
               <div className="h-32 w-full bg-gradient-to-br from-primary/20 via-secondary to-secondary sm:h-40 sm:rounded-2xl" />
             )}
-            <button
-              type="button"
-              onClick={() => navigate("/groups")}
-              className="glass-chip press absolute left-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] flex h-10 w-10 items-center justify-center rounded-full md:top-3"
-              aria-label="Back to groups"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
+            <BackButton onClick={() => navigate("/groups")} label="Back to groups" tone="glass" className="absolute left-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] md:top-3" />
           </div>
 
           <div className="relative -mt-5 rounded-t-[22px] bg-background px-4 pb-4 pt-4 sm:mt-0 sm:px-1">

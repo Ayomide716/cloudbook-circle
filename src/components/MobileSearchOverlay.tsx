@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import EmptyState from "@/components/EmptyState";
 import PersonRow from "@/components/PersonRow";
+import BackButton from "@/components/ui/back-button";
 
 interface SearchResult {
   type: "user" | "post" | "group";
@@ -146,9 +147,7 @@ export default function MobileSearchOverlay({ open, onClose }: MobileSearchOverl
     <div className="fixed inset-x-0 top-0 bottom-[var(--keyboard-inset,0px)] z-[100] bg-background flex flex-col animate-in fade-in slide-in-from-bottom-4 duration-200">
       {/* A small title row; the search box itself sits at the bottom, where the thumb is. */}
       <div className="flex items-center gap-1 px-2 pb-1 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)]">
-        <button aria-label="Back" onClick={onClose} className="rounded-full p-2 transition-all hover:bg-secondary active:scale-95">
-          <ArrowLeft className="h-5 w-5 text-foreground" />
-        </button>
+        <BackButton onClick={onClose} />
         <h2 className="font-display text-[22px]">Search</h2>
       </div>
 
