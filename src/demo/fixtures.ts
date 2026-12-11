@@ -170,7 +170,7 @@ const group_members: Row[] = groups.flatMap((g, gi) =>
     id: id(700 + gi * 10 + pi),
     group_id: g.id,
     user_id: P(pi),
-    role: pi === 0 ? "admin" : "member",
+    role: pi === 0 ? "admin" : gi === 0 && pi === 2 ? "moderator" : "member",
     joined_at: ago(60 * 24 * 20),
     last_read_at: ago(200),
     muted_until: null,
@@ -199,6 +199,18 @@ const group_posts: Row[] = groups.slice(0, 3).map((g, gi) => ({
   image_url: gi === 1 ? pic("gpost1") : null,
   created_at: ago(40 + gi * 120),
 }));
+
+// More from Lagos Runners, so its page reads like a busy group.
+group_posts.push(
+  { id: id(860), group_id: groups[0].id, user_id: P(4), content: "Sunrise at Bar Beach after the 10K. Same time next week?", image_url: pic("gpost-run1"), created_at: ago(180), pinned_at: null },
+  { id: id(861), group_id: groups[0].id, user_id: P(1), content: "Reminder: water stations at the 5K and 10K marks. Bring a bottle.", image_url: null, created_at: ago(60 * 26), pinned_at: ago(60 * 20) },
+  { id: id(862), group_id: groups[0].id, user_id: P(3), content: "New here! Is the Saturday run okay for beginners?", image_url: null, created_at: ago(60 * 30), pinned_at: null },
+);
+const group_join_requests: Row[] = [5, 6, 7].map((pi, i) => ({ id: id(870 + i), group_id: groups[0].id, user_id: P(pi), created_at: ago(30 + i * 90) }));
+const events: Row[] = [
+  { id: id(880), group_id: groups[0].id, name: "Saturday long run", start_date: new Date(now + 2 * 864e5).toISOString(), location: "Bar Beach, Victoria Island", cover_image: null },
+  { id: id(881), group_id: groups[0].id, name: "Lagos City 10K", start_date: new Date(now + 16 * 864e5).toISOString(), location: "Lekki Phase 1", cover_image: null },
+];
 
 const notifications: Row[] = [
   ["reaction", 1, "liked your photo", 6],
@@ -259,6 +271,8 @@ export const tables: Record<string, Row[]> = {
   group_members,
   group_messages,
   group_posts,
+  group_join_requests,
+  events,
   notifications,
   comments,
   reactions,
