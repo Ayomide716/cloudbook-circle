@@ -110,7 +110,7 @@ import { friendlyError } from "@/lib/utils";
      if (error) {
        toast({ title: "Error sharing post", variant: "destructive" });
      } else {
-       toast({ title: "Post shared!" });
+       toast({ title: "Post shared", variant: "success" });
        onOpenChange(false);
        setContent("");
        setShareTarget("profile");
