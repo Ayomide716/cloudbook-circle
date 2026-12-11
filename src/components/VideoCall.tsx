@@ -517,13 +517,13 @@ const VideoCall = ({
         : "Connecting…";
   const showRemoteVideo = !isVoiceOnly && !!remoteStream && (remoteMedia.video || remoteMedia.screen);
   const initial = remoteUserName?.[0]?.toUpperCase() || "U";
-  const micButton = (size: "sm" | "md") => (
-    <CallButton label={isAudioEnabled ? "Mute microphone" : "Unmute microphone"} tone={isAudioEnabled ? "default" : "off"} size={size} onClick={toggleAudio}>
+  const micButton = (size: "sm" | "md", caption?: string) => (
+    <CallButton label={isAudioEnabled ? "Mute microphone" : "Unmute microphone"} tone={isAudioEnabled ? "default" : "off"} size={size} onClick={toggleAudio} caption={caption}>
       {isAudioEnabled ? <Mic /> : <MicOff />}
     </CallButton>
   );
-  const endButton = (size: "sm" | "lg") => (
-    <CallButton label="End call" tone="end" size={size} onClick={() => handleEndCall("hangup")}>
+  const endButton = (size: "sm" | "md" | "lg", caption?: string) => (
+    <CallButton label="End call" tone="end" size={size} onClick={() => handleEndCall("hangup")} caption={caption}>
       <PhoneOff />
     </CallButton>
   );
@@ -538,11 +538,18 @@ const VideoCall = ({
           role="dialog"
           aria-label={`${isVoiceOnly ? "Voice" : "Video"} call with ${remoteUserName}`}
           className={cn(
-            "fixed inset-0 z-50 flex flex-col text-white animate-in fade-in-0 duration-200",
-            isVoiceOnly ? "bg-gradient-to-b from-neutral-900 via-neutral-950 to-black" : "bg-black"
+            "fixed inset-0 z-50 flex flex-col overflow-hidden text-white animate-in fade-in-0 zoom-in-[0.98] duration-300",
+            showRemoteVideo ? "bg-black" : "bg-[#17130F]"
           )}
         >
           <DarkStatusBar />
+          {/* No picture to show: their photo, blown up and blurred, warms the whole screen. */}
+          {!showRemoteVideo && (
+            <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+              {remoteUserAvatar && <img src={remoteUserAvatar} alt="" className="call-backdrop absolute inset-0 h-full w-full scale-125 object-cover opacity-50 blur-3xl saturate-[1.2]" />}
+              <div className="absolute inset-0 bg-[radial-gradient(120%_80%_at_50%_30%,rgb(201_100_66/0.22),transparent_60%),linear-gradient(to_bottom,rgb(23_19_15/0.35),rgb(23_19_15/0.9))]" />
+            </div>
+          )}
           {/* Header */}
           <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 px-4 pb-6 pt-[calc(env(safe-area-inset-top)+0.75rem)] bg-gradient-to-b from-black/70 to-transparent">
             <div className="flex items-center gap-2 min-w-0">
@@ -574,22 +581,24 @@ const VideoCall = ({
                 className={cn("h-full w-full", remoteMedia.screen ? "object-contain" : "object-cover sm:object-contain")}
               />
             ) : (
-              <div className="flex h-full w-full flex-col items-center justify-center px-6 text-center">
-                <div className="relative">
-                  {!isConnected && [0, 1].map((i) => (
+              <div className="relative flex h-full w-full flex-col items-center px-6 pt-[calc(env(safe-area-inset-top)+18vh)] text-center">
+                <div className="relative call-avatar-in">
+                  {/* Ringing: soft rings breathing out. Connected: one slow glow. */}
+                  {(isConnected ? [0] : [0, 1, 2]).map((i) => (
                     <span
-                      key={i}
-                      className="absolute inset-0 rounded-full border-2 border-white/20 animate-ping"
-                      style={{ animationDelay: `${i * 700}ms`, animationDuration: "2s" }}
+                      key={`${isConnected}-${i}`}
+                      aria-hidden="true"
+                      className={cn("absolute inset-0 rounded-full", isConnected ? "call-glow bg-white/10" : "call-ring border border-white/30")}
+                      style={{ animationDelay: `${i * 800}ms` }}
                     />
                   ))}
-                  <Avatar className="h-28 w-28 sm:h-32 sm:w-32 ring-4 ring-white/10">
-                    <AvatarImage src={remoteUserAvatar || undefined} alt="" />
+                  <Avatar className="relative h-32 w-32 ring-1 ring-white/20 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.7)] sm:h-36 sm:w-36">
+                    <AvatarImage src={remoteUserAvatar || undefined} alt="" className="object-cover" />
                     <AvatarFallback className="text-4xl bg-primary/30 text-white">{initial}</AvatarFallback>
                   </Avatar>
                 </div>
-                <p className="mt-5 text-2xl font-semibold">{remoteUserName}</p>
-                <p className="mt-1 text-sm text-white/60 tabular-nums" aria-live="polite">
+                <p className="mt-7 max-w-full break-words font-display text-[32px] font-medium leading-tight">{remoteUserName}</p>
+                <p className="mt-1.5 text-[15px] text-white/65 tabular-nums" aria-live="polite">
                   {statusText}
                   {isConnected && !isVoiceOnly && !remoteMedia.video && " · camera off"}
                 </p>
@@ -622,27 +631,30 @@ const VideoCall = ({
           </div>
 
           {/* Controls */}
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2.5 sm:gap-3 bg-gradient-to-t from-black/80 to-transparent px-4 pt-8 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-            {micButton("md")}
+          <div className={cn(
+            "call-controls-in absolute inset-x-0 bottom-0 flex items-start justify-center gap-1 px-3 pt-10 pb-[calc(env(safe-area-inset-bottom)+1.75rem)] sm:gap-2",
+            showRemoteVideo && "bg-gradient-to-t from-black/80 to-transparent"
+          )}>
+            {micButton("md", isAudioEnabled ? "Mute" : "Unmute")}
             {!isVoiceOnly && (
-              <CallButton label={isVideoEnabled ? "Turn camera off" : "Turn camera on"} tone={isVideoEnabled ? "default" : "off"} onClick={toggleVideo}>
+              <CallButton label={isVideoEnabled ? "Turn camera off" : "Turn camera on"} tone={isVideoEnabled ? "default" : "off"} onClick={toggleVideo} caption="Camera">
                 {isVideoEnabled ? <Video /> : <VideoOff />}
               </CallButton>
             )}
-            {endButton("lg")}
             {!isVoiceOnly && isConnected && canShareScreen() && (
-              <CallButton label={isScreenSharing ? "Stop sharing screen" : "Share screen"} tone={isScreenSharing ? "on" : "default"} onClick={toggleScreenShare}>
+              <CallButton label={isScreenSharing ? "Stop sharing screen" : "Share screen"} tone={isScreenSharing ? "on" : "default"} onClick={toggleScreenShare} caption="Share">
                 {isScreenSharing ? <MonitorOff /> : <Monitor />}
               </CallButton>
             )}
             {!isVoiceOnly && isConnected && !canShareScreen() && (
-              <CallButton label="Switch camera" onClick={switchCamera}>
+              <CallButton label="Switch camera" onClick={switchCamera} caption="Flip">
                 <SwitchCamera />
               </CallButton>
             )}
-            <CallButton label={isSpeakerMuted ? "Turn sound on" : "Turn sound off"} tone={isSpeakerMuted ? "off" : "default"} onClick={toggleSpeaker}>
+            <CallButton label={isSpeakerMuted ? "Turn sound on" : "Turn sound off"} tone={isSpeakerMuted ? "off" : "default"} onClick={toggleSpeaker} caption="Speaker">
               {isSpeakerMuted ? <VolumeX /> : <Volume2 />}
             </CallButton>
+            {endButton("md", "End")}
           </div>
         </div>
       ) : (
@@ -656,7 +668,7 @@ const VideoCall = ({
           className={cn(
             "fixed z-50 bottom-24 right-3 md:bottom-6 md:right-6 touch-none select-none cursor-grab active:cursor-grabbing",
             "overflow-hidden text-white shadow-2xl ring-1 ring-white/10 animate-in fade-in-0 zoom-in-95 duration-200",
-            showRemoteVideo ? "h-60 w-40 sm:h-64 sm:w-44 rounded-2xl bg-black" : "w-[min(20rem,calc(100vw-1.5rem))] rounded-full bg-neutral-900/95 backdrop-blur-xl"
+            showRemoteVideo ? "h-60 w-40 sm:h-64 sm:w-44 rounded-2xl bg-black" : "w-[min(20rem,calc(100vw-1.5rem))] rounded-full bg-[#1F1A15]/95 backdrop-blur-xl"
           )}
         >
           {showRemoteVideo ? (
@@ -681,7 +693,7 @@ const VideoCall = ({
             </>
           ) : (
             <div className="flex items-center gap-2.5 p-2 pl-2.5">
-              <Avatar className={cn("h-10 w-10 shrink-0 ring-2", isConnected ? "ring-green-500/70" : "ring-yellow-500/70 animate-pulse")}>
+              <Avatar className={cn("h-10 w-10 shrink-0 ring-2", isConnected ? "ring-[#6FBF73]/70" : "ring-[#E3A15A]/70 animate-pulse")}>
                 <AvatarImage src={remoteUserAvatar || undefined} alt="" />
                 <AvatarFallback className="bg-primary/30 text-white">{initial}</AvatarFallback>
               </Avatar>

@@ -16,6 +16,8 @@ import GifPicker from "@/components/GifPicker";
 import ChatBubble from "@/components/ChatBubble";
 import type { ChatMessage } from "@/components/ChatBubble";
 import ChatSettingsModal from "@/components/ChatSettingsModal";
+import ContactInfoPanel from "@/components/chat/ContactInfoPanel";
+import { AnimatePresence } from "framer-motion";
 import MessageSearch from "@/components/MessageSearch";
 import AIChatCompanion from "@/components/AIChatCompanion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -208,6 +210,9 @@ const Messages = () => {
   const chatTheme = sharedTheme ?? ownTheme;
   const [disappearingMinutes, setDisappearingMinutes] = useState<number | null>(null);
   const [showChatSettings, setShowChatSettings] = useState(false);
+  // The person's page inside the chat (tap their name or photo).
+  const [showContact, setShowContact] = useState(false);
+  useEffect(() => { setShowContact(false); }, [selectedConversation?.id]);
   const [showMessageSearch, setShowMessageSearch] = useState(false);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   
@@ -1367,6 +1372,26 @@ const Messages = () => {
               ) : selectedConversation ? (
                 <>
                   <WallpaperLayer wallpaper={dmWallpaper} />
+                  <AnimatePresence>
+                    {showContact && currentUserId && (
+                      <ContactInfoPanel
+                        key="contact"
+                        person={selectedConversation}
+                        currentUserId={currentUserId}
+                        isSelfChat={isSelfChat}
+                        onClose={() => setShowContact(false)}
+                        onCall={(voice) => { if (callPeer) startCall(callPeer, voice); }}
+                        onSearch={() => { setShowContact(false); setShowMessageSearch(true); }}
+                        onOpenGallery={(tab) => setGallery({ scope: { kind: "dm", otherId: selectedConversation.id }, tab })}
+                        onWallpaper={() => setWallpaperOpen(true)}
+                        onSettings={() => setShowChatSettings(true)}
+                        muted={chatPrefs.muted.includes(selectedConversation.id)}
+                        onToggleMute={() => toggleChatPref("muted", selectedConversation.id)}
+                        locked={isLocked(selectedConversation.id)}
+                        onToggleLock={isSelfChat || (isLocked(selectedConversation.id) && !showLocked) ? undefined : () => { setShowContact(false); void toggleLock(selectedConversation.id); }}
+                      />
+                    )}
+                  </AnimatePresence>
                   {/* Picking messages: what you can do with them, in the header's place (as on WhatsApp). */}
                   {selection ? (
                     <div className="border-b p-2.5 sm:p-4 max-md:pt-[max(0.625rem,env(safe-area-inset-top))] flex items-center gap-1 flex-shrink-0 bg-card" role="toolbar" aria-label="Selected messages">
@@ -1403,7 +1428,8 @@ const Messages = () => {
                     <Button variant="ghost" size="icon" className="md:hidden h-10 w-10 -ml-1 touch-target [&_svg]:size-6" aria-label="Back to conversations" onClick={() => { setSelectedConversation(null); setReplyingTo(null); setEditingMessage(null); }}>
                       <ArrowLeft className="h-5 w-5" />
                     </Button>
-                    <div className="relative">
+                    <button type="button" className="press flex min-w-0 flex-1 items-center gap-2 rounded-xl py-0.5 pr-1 text-left sm:gap-3" onClick={() => setShowContact(true)} aria-label={`${selectedConversation.full_name || "Contact"}, contact info`}>
+                    <div className="relative flex-shrink-0">
                       <Avatar className="h-10 w-10">
                         <AvatarImage src={selectedConversation.avatar_url || undefined} />
                         <AvatarFallback>{selectedConversation.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
@@ -1422,6 +1448,7 @@ const Messages = () => {
                         <OnlineStatusIndicator userId={selectedConversation.id} showText currentUserId={currentUserId || undefined} />
                       )}
                     </div>
+                    </button>
 
                     <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                     {/* Search and settings sit in a menu on phones, so the name has room. */}
