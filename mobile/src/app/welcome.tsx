@@ -83,7 +83,7 @@ export default function Welcome() {
     if (!picked?.[0]) return;
     setUploading(true);
     try {
-      const p = await preparePhoto(picked[0].uri, picked[0].width, picked[0].height, 800);
+      const p = await preparePhoto(picked[0].uri, picked[0].width, picked[0].height, 400);
       setAvatar(p.uri);
       const url = await uploadMedia("avatars", p.uri, "image/webp");
       const { error } = await supabase.from("profiles").update({ avatar_url: url }).eq("id", me);

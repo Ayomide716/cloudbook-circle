@@ -18,7 +18,7 @@ import { useToast } from "@/components/Toast";
 import { takePendingPhotos, type PickedPhoto } from "@/lib/compose-store";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
-import { preparePhoto, uploadMedia } from "@/lib/media";
+import { preparePhoto, uploadPhoto } from "@/lib/media";
 import { cancelUpload, coverOf, postUpload, setUploadCover, startUpload, useUpload } from "@/lib/uploads";
 import { useFriends, type Friend } from "@/lib/people";
 import { gradientOf } from "@/lib/gradients";
@@ -103,7 +103,7 @@ export default function Compose() {
     fresh.forEach(async (p) => {
       try {
         const prepared = await preparePhoto(p.uri, p.width, p.height);
-        const url = await uploadMedia("post-images", prepared.uri, "image/webp", (progress) =>
+        const url = await uploadPhoto("post-images", prepared, (progress) =>
           setPhotos((cur) => cur.map((x) => (x.key === p.key ? { ...x, progress } : x)))
         );
         setPhotos((cur) => cur.map((x) => (x.key === p.key ? { ...x, url, preview: prepared.preview, progress: 1 } : x)));

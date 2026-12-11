@@ -1,3 +1,4 @@
+import { smallPhoto } from "@shared/photo-sizes";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -355,7 +356,7 @@ export default function Groups() {
                         {p.content}
                       </Text>
                     )}
-                    {!!p.image_url && <Image source={{ uri: p.image_url }} style={styles.postImg} contentFit="cover" />}
+                    {!!p.image_url && <Image source={{ uri: smallPhoto(p.image_url) }} style={styles.postImg} contentFit="cover" />}
                   </PressableScale>
                 ))
               )}

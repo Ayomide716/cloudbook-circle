@@ -4,6 +4,7 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Pressable } from "react-native";
 import { useTheme } from "@/theme/ThemeProvider";
 import { space } from "@/theme/tokens";
+import { smallPhoto } from "@shared/photo-sizes";
 import { Text } from "../Text";
 
 type Props = { urls: string[]; previews?: string[]; onDoubleTap?: () => void; onOpen?: (i: number) => void };
@@ -37,7 +38,7 @@ export function PhotoGrid({ urls, previews = [], onDoubleTap, onOpen }: Props) {
       style={[style, { backgroundColor: colors.secondary, overflow: "hidden" }]}
     >
       <Image
-        source={{ uri: urls[i] }}
+        source={{ uri: smallPhoto(urls[i]) }}
         placeholder={previews[i] ? { uri: previews[i] } : undefined}
         placeholderContentFit="cover"
         contentFit="cover"

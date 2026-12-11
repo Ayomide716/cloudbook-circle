@@ -20,7 +20,7 @@ import { useToast } from "@/components/Toast";
 import { useCalls } from "@/lib/calls/CallProvider";
 import { usePerson, useThread, useTyping, type Message } from "@/lib/chats";
 import { haptic } from "@/lib/haptics";
-import { preparePhoto, uploadMedia } from "@/lib/media";
+import { preparePhoto, uploadMedia, uploadPhoto } from "@/lib/media";
 import { pickMedia } from "@/lib/pick";
 import { compressVideo } from "../../../modules/ember-media";
 import { GIPHY_STICKER, stickerMessage } from "@/lib/stickers";
@@ -166,7 +166,7 @@ export default function Chat() {
       thread
         .send({ content: "", image_url: p.uri }, async () => {
           const prepared = await preparePhoto(p.uri, p.width, p.height, 1600);
-          return uploadMedia("chat-images", prepared.uri, "image/webp");
+          return uploadPhoto("chat-images", prepared);
         })
         .catch((e) => toast.show((e as Error).message, "error"));
     }

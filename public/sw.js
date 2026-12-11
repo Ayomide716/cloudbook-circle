@@ -2,7 +2,9 @@
 const CACHE_VERSION = "ember-v5";
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const DYNAMIC_CACHE = `dynamic-${CACHE_VERSION}`;
-const IMAGE_CACHE = `images-${CACHE_VERSION}`;
+// Photos keep one cache across releases: a new release shouldn't make everyone download every
+// photo again. It's bounded (trimCache) and entries expire after 7 days (cacheFirst).
+const IMAGE_CACHE = "images-kept-v1";
 
 const PRECACHE_ASSETS = [
   "/",
@@ -27,7 +29,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    const old = keys.filter((key) => !key.includes(CACHE_VERSION));
+    const old = keys.filter((key) => !key.includes(CACHE_VERSION) && key !== IMAGE_CACHE);
     await Promise.all(old.map((key) => caches.delete(key)));
     await self.clients.claim();
     if (old.length === 0) return; // first install: nothing to update

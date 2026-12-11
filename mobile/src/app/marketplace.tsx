@@ -1,3 +1,4 @@
+import { smallPhoto } from "@shared/photo-sizes";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -61,7 +62,7 @@ export default function Marketplace() {
               <PressableScale scaleTo={0.97} onPress={() => router.push({ pathname: "/listing/[id]", params: { id: l.id } })}>
                 <View style={[styles.photo, { width: w, height: w, backgroundColor: colors.secondary }]}>
                   {l.image_urls?.[0] ? (
-                    <Image source={{ uri: l.image_urls[0] }} style={StyleSheet.absoluteFill} contentFit="cover" transition={160} />
+                    <Image source={{ uri: smallPhoto(l.image_urls[0]) }} style={StyleSheet.absoluteFill} contentFit="cover" transition={160} />
                   ) : (
                     <Icon name="ShoppingBag" size={26} color={colors.mutedForeground} />
                   )}

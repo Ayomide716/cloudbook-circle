@@ -1,3 +1,4 @@
+import { smallPhoto } from "@shared/photo-sizes";
 import { Image } from "expo-image";
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
@@ -134,7 +135,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
             {giphySticker && <Image source={{ uri: giphySticker }} style={styles.sticker} contentFit="contain" autoplay />}
             {photo && (
               <Image
-                source={{ uri: photo }}
+                source={{ uri: smallPhoto(photo) }}
                 style={[styles.photo, { borderRadius: 16 }]}
                 contentFit="cover"
                 transition={160}

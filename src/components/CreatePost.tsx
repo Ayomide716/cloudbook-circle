@@ -60,7 +60,7 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
     setEditing(null);
     setSavingEdit(oldUrl);
     try {
-      const url = await uploadPhoto("post-images", currentUser.id, edited);
+      const url = await uploadPhoto("post-images", currentUser.id, edited, { small: true });
       originals.current[url] = edited;
       setImageUrls((list) => list.map((u) => (u === oldUrl ? url : u)));
     } catch (error) {
@@ -189,7 +189,7 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
     setUploadingPhotos(previews);
     try {
       const urls = await Promise.all(files.map(async (f) => {
-        const url = await uploadPhoto("post-images", currentUser.id, f);
+        const url = await uploadPhoto("post-images", currentUser.id, f, { small: true });
         originals.current[url] = f;
         return url;
       }));

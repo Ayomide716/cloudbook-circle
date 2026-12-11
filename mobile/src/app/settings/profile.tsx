@@ -74,7 +74,7 @@ export default function EditProfile() {
     if (!picked?.[0]) return;
     setUploading(which);
     try {
-      const p = await preparePhoto(picked[0].uri, picked[0].width, picked[0].height, which === "avatar" ? 800 : 1600);
+      const p = await preparePhoto(picked[0].uri, picked[0].width, picked[0].height, which === "avatar" ? 400 : 1600);
       const url = await uploadMedia(which === "avatar" ? "avatars" : "post-images", p.uri, "image/webp");
       const { error } = await supabase
         .from("profiles")

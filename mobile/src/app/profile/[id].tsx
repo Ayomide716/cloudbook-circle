@@ -1,3 +1,4 @@
+import { smallPhoto } from "@shared/photo-sizes";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -257,7 +258,7 @@ export default function ProfilePage() {
               {photos.map((u, i) => (
                 <Image
                   key={u + i}
-                  source={{ uri: u }}
+                  source={{ uri: smallPhoto(u) }}
                   style={{ width: tile, height: tile, borderRadius: 6, backgroundColor: colors.secondary }}
                   contentFit="cover"
                 />

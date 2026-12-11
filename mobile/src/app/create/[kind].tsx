@@ -15,7 +15,7 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
-import { preparePhoto, uploadMedia, type MediaFolder } from "@/lib/media";
+import { preparePhoto, uploadPhoto, type MediaFolder } from "@/lib/media";
 import { pickPhotos } from "@/lib/pick";
 import { useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
@@ -104,7 +104,7 @@ export default function Create() {
     for (const p of photos) {
       try {
         const prepared = await preparePhoto(p.uri, p.width, p.height);
-        urls.push(await uploadMedia(folder, prepared.uri, "image/webp"));
+        urls.push(await uploadPhoto(folder, prepared));
       } catch {
         failed++;
       }

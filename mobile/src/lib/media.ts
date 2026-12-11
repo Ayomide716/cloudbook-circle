@@ -1,9 +1,11 @@
 /**
- * Photos are shrunk on the phone before upload (longest side 1920 px, WebP), as on the web, so
- * a 6 MB camera photo goes up as a few hundred KB. Every file goes to Cloudflare R2 through the
- * same media-upload function the web app uses.
+ * Photos are shrunk on the phone before upload (longest side 1600 px, WebP), so a 6 MB camera
+ * photo goes up as a couple of hundred KB, with a feed-size copy (720 px) beside it that the feed
+ * and chats show (see @shared/photo-sizes). Every file goes to Cloudflare R2 through the same
+ * media-upload function the web app uses.
  */
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { SMALL_PHOTO, withSmall } from "@shared/photo-sizes";
 import { supabase } from "./supabase";
 
 export type MediaFolder =
@@ -18,15 +20,34 @@ export type MediaFolder =
 
 type Ticket = { uploadUrl: string; headers: Record<string, string>; publicUrl: string };
 
-export type PreparedPhoto = { uri: string; width: number; height: number; preview: string | null };
+export type PreparedPhoto = {
+  uri: string;
+  width: number;
+  height: number;
+  preview: string | null;
+  /** The feed-size copy, when the photo is bigger than that. */
+  small: string | null;
+};
 
-/** A smaller WebP copy for upload, and a tiny blurred preview saved with the post. */
-export async function preparePhoto(uri: string, width: number, height: number, max = 1920): Promise<PreparedPhoto> {
+/** A smaller WebP copy for upload, a feed-size copy, and a tiny blurred preview saved with the post. */
+export async function preparePhoto(uri: string, width: number, height: number, max = 1600): Promise<PreparedPhoto> {
   const scale = Math.min(1, max / Math.max(width, height));
   const ctx = ImageManipulator.manipulate(uri);
   if (scale < 1) ctx.resize({ width: Math.round(width * scale) });
   const img = await ctx.renderAsync();
-  const out = await img.saveAsync({ format: SaveFormat.WEBP, compress: 0.82 });
+  const out = await img.saveAsync({ format: SaveFormat.WEBP, compress: 0.8 });
+  let small: string | null = null;
+  if (Math.max(out.width, out.height) > SMALL_PHOTO * 1.25) {
+    try {
+      const k = SMALL_PHOTO / Math.max(out.width, out.height);
+      const copy = await (
+        await ImageManipulator.manipulate(out.uri).resize({ width: Math.round(out.width * k) }).renderAsync()
+      ).saveAsync({ format: SaveFormat.WEBP, compress: 0.75 });
+      small = copy.uri;
+    } catch {
+      // The full photo is enough.
+    }
+  }
   let preview: string | null = null;
   try {
     const tiny = await (
@@ -37,7 +58,7 @@ export async function preparePhoto(uri: string, width: number, height: number, m
   } catch {
     // A preview is a nicety.
   }
-  return { uri: out.uri, width: out.width, height: out.height, preview };
+  return { uri: out.uri, width: out.width, height: out.height, preview, small };
 }
 
 /** Uploads a local file and resolves with its public address, reporting progress from 0 to 1. */
@@ -94,4 +115,20 @@ export async function uploadMedia(
     });
     return data.publicUrl;
   });
+}
+
+/**
+ * Uploads a prepared photo and its feed-size copy, and resolves with the photo's address (the
+ * copy's address saved after #). If the copy fails, the photo goes up on its own.
+ */
+export async function uploadPhoto(
+  folder: MediaFolder,
+  photo: Pick<PreparedPhoto, "uri" | "small">,
+  onProgress?: (p: number) => void
+): Promise<string> {
+  const share = photo.small ? 0.85 : 1;
+  const url = await uploadMedia(folder, photo.uri, "image/webp", (p) => onProgress?.(p * share));
+  if (!photo.small) return url;
+  const small = await uploadMedia(folder, photo.small, "image/webp", (p) => onProgress?.(share + p * (1 - share))).catch(() => null);
+  return withSmall(url, small);
 }

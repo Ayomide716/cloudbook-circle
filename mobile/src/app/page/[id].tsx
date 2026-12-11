@@ -1,3 +1,4 @@
+import { smallPhoto } from "@shared/photo-sizes";
 import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -74,7 +75,7 @@ export default function PagePage() {
               {shortTime(x.created_at)}
             </Text>
             {!!x.content && <Text variant="body">{x.content}</Text>}
-            {!!x.image_url && <Image source={{ uri: x.image_url }} style={styles.img} contentFit="cover" />}
+            {!!x.image_url && <Image source={{ uri: smallPhoto(x.image_url) }} style={styles.img} contentFit="cover" />}
           </View>
         ))
       )}
