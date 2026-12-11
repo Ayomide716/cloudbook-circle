@@ -1,17 +1,18 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { SlideInUp, SlideOutUp, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptic } from "@/lib/haptics";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
-import { ease, radius, spring } from "@/theme/tokens";
+import { ease, fonts, radius, spring } from "@/theme/tokens";
 import { Text } from "./Text";
 
 type Tone = "default" | "success" | "error";
-type ToastItem = { id: number; text: string; tone: Tone };
-type ToastApi = { show: (text: string, tone?: Tone) => void };
+type Action = { label: string; onPress: () => void };
+type ToastItem = { id: number; text: string; tone: Tone; action?: Action };
+type ToastApi = { show: (text: string, tone?: Tone, opts?: { action?: Action; ms?: number }) => void };
 
 const ToastContext = createContext<ToastApi>({ show: () => {} });
 
@@ -22,11 +23,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const seq = useRef(0);
   const hide = useCallback(() => setItem(null), []);
   const show = useCallback(
-    (text: string, tone: Tone = "default") => {
+    (text: string, tone: Tone = "default", opts?: { action?: Action; ms?: number }) => {
       if (tone === "error") haptic.error();
-      setItem({ id: ++seq.current, text, tone });
+      setItem({ id: ++seq.current, text, tone, action: opts?.action });
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(hide, 2800);
+      timer.current = setTimeout(hide, opts?.ms ?? (opts?.action ? 5000 : 2800));
     },
     [hide]
   );
@@ -73,6 +74,22 @@ function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
           <Text variant="body" color={colors.background} numberOfLines={1} style={styles.text}>
             {item.text}
           </Text>
+          {item.action && (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={10}
+              onPress={() => {
+                haptic.light();
+                item.action!.onPress();
+                onDismiss();
+              }}
+              style={styles.action}
+            >
+              <Text style={styles.actionText} color={colors.primary}>
+                {item.action.label}
+              </Text>
+            </Pressable>
+          )}
         </Animated.View>
       </GestureDetector>
     </View>
@@ -99,4 +116,13 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   text: { flexShrink: 1 },
+  action: {
+    marginLeft: 6,
+    paddingLeft: 12,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: "rgba(128,128,128,0.45)",
+    height: 24,
+    justifyContent: "center",
+  },
+  actionText: { fontFamily: fonts.sansSemiBold, fontSize: 15 },
 });

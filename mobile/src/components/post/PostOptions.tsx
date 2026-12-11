@@ -1,8 +1,9 @@
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useState } from "react";
-import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "@/components/Button";
+import { useConfirm } from "@/components/Confirm";
 import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
@@ -58,6 +59,8 @@ export function PostOptions({
   onEdited: (content: string) => void;
 }) {
   const toast = useToast();
+  const confirm = useConfirm();
+  const qc = useQueryClient();
   const drop = useDropPost();
   const [mode, setMode] = useState<"menu" | "edit" | "report">("menu");
   useEffect(() => {
@@ -68,38 +71,50 @@ export function PostOptions({
     onClose();
   };
 
-  const remove = () =>
-    Alert.alert("Delete this post?", "It's removed for everyone. This can't be undone.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          close();
-          const { error } = await supabase.from("posts").delete().eq("id", post.id).eq("user_id", userId);
-          if (error) return toast.show(friendlyError(error), "error");
-          haptic.success();
-          drop(post.id);
-          toast.show("Post deleted");
+  // Deleting hides the post at once; it's only removed for good once the Undo has gone.
+  const remove = async () => {
+    close();
+    const yes = await confirm({ title: "Delete this post?", body: "It's removed for everyone.", confirm: "Delete", danger: true });
+    if (!yes) return;
+    const saved = [...qc.getQueriesData({ queryKey: ["feed"] }), ...qc.getQueriesData({ queryKey: ["post-list"] })];
+    drop(post.id);
+    haptic.success();
+    let undone = false;
+    const timer = setTimeout(async () => {
+      if (undone) return;
+      const { error } = await supabase.from("posts").delete().eq("id", post.id).eq("user_id", userId);
+      if (error) {
+        saved.forEach(([key, data]) => qc.setQueryData(key, data));
+        toast.show(friendlyError(error), "error");
+      }
+    }, 5200);
+    toast.show("Post deleted", "default", {
+      ms: 5000,
+      action: {
+        label: "Undo",
+        onPress: () => {
+          undone = true;
+          clearTimeout(timer);
+          saved.forEach(([key, data]) => qc.setQueryData(key, data));
         },
       },
-    ]);
+    });
+  };
 
-  const block = () =>
-    Alert.alert(`Block ${post.author.name}?`, "You won't see each other's posts or messages, and they won't be told.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Block",
-        style: "destructive",
-        onPress: async () => {
-          close();
-          const { error } = await supabase.rpc("block_user", { _target: post.user_id });
-          if (error) return toast.show(friendlyError(error), "error");
-          drop(post.id);
-          toast.show(`${post.author.name} is blocked`);
-        },
-      },
-    ]);
+  const block = async () => {
+    close();
+    const yes = await confirm({
+      title: `Block ${post.author.name}?`,
+      body: "You won't see each other's posts or messages, and they won't be told.",
+      confirm: "Block",
+      danger: true,
+    });
+    if (!yes) return;
+    const { error } = await supabase.rpc("block_user", { _target: post.user_id });
+    if (error) return toast.show(friendlyError(error), "error");
+    drop(post.id);
+    toast.show(`${post.author.name} is blocked`);
+  };
 
   return (
     <Sheet open={open} onClose={close} height={mode === "menu" ? "fit" : 0.62} expandTo={mode === "menu" ? undefined : 0.92}>

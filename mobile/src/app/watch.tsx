@@ -4,6 +4,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { shortTime } from "@shared/time";
 import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
 import { LoadError } from "@/components/LoadError";
 import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
@@ -18,7 +19,7 @@ export default function Watch() {
   const { colors } = useTheme();
   const q = useWatch();
   return (
-    <Screen title="Watch" back padded>
+    <Screen title="Watch" back padded actions={<IconButton icon="Plus" label="Post a video" onPress={() => router.push("/watch-new")} />}>
       {q.isLoading ? (
         <View style={{ gap: 12 }}>
           {[0, 1].map((i) => (

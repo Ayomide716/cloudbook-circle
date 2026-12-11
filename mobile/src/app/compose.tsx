@@ -3,7 +3,6 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { LinearGradient } from "expo-linear-gradient";
-import { compressVideo } from "../../modules/ember-media";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -20,6 +19,7 @@ import { takePendingPhotos, type PickedPhoto } from "@/lib/compose-store";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadMedia } from "@/lib/media";
+import { cancelUpload, coverOf, postUpload, setUploadCover, startUpload, useUpload } from "@/lib/uploads";
 import { useFriends, type Friend } from "@/lib/people";
 import { gradientOf } from "@/lib/gradients";
 import { pickPhotos } from "@/lib/pick";
@@ -39,7 +39,7 @@ const EXPIRY = [
   { key: "30d", label: "30 days", ms: 2592e6 },
 ] as const;
 
-type Video = { uri: string; mime: string; url?: string; progress: number; failed?: boolean };
+type Video = { uri: string; mime: string; job: string };
 // Videos are shrunk to 720p before upload, so a big recording usually ends up well under the
 // 100 MB the server takes; this only turns away files too big to shrink in reasonable time.
 const VIDEO_MAX_MB = 1000;
@@ -86,19 +86,10 @@ export default function Compose() {
     // A video stands alone in a post, as on the web.
     setPhotos([]);
     setBg(null);
-    const v: Video = { uri: a.uri, mime: a.mimeType ?? "video/mp4", progress: 0 };
-    setVideo(v);
-    try {
-      // Shrunk to 720p on the phone first, so it uploads and plays fast.
-      const small = await compressVideo(v.uri);
-      const url = await uploadMedia("post-videos", small, small === v.uri ? v.mime : "video/mp4", (progress) =>
-        setVideo((cur) => (cur?.uri === v.uri ? { ...cur, progress } : cur))
-      );
-      setVideo((cur) => (cur?.uri === v.uri ? { ...cur, url, progress: 1 } : cur));
-    } catch (e) {
-      setVideo((cur) => (cur?.uri === v.uri ? { ...cur, failed: true } : cur));
-      toast.show(friendlyError(e), "error");
-    }
+    // It starts shrinking and uploading now, and carries on in the background after Post.
+    if (video) cancelUpload(video.job);
+    const mime = a.mimeType ?? "video/mp4";
+    setVideo({ uri: a.uri, mime, job: startUpload({ uri: a.uri, mime, folder: "post-videos" }) });
   };
 
   const addPhotos = (picked: PickedPhoto[]) => {
@@ -132,16 +123,17 @@ export default function Compose() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const uploading = photos.some((p) => !p.url && !p.failed) || (!!video && !video.url && !video.failed);
+  const job = useUpload(video?.job ?? null);
+  // A video nobody posted is dropped when the composer closes.
+  const videoJob = useRef<string | null>(null);
+  videoJob.current = video?.job ?? null;
+  const sent = useRef(false);
+  useEffect(() => () => void (videoJob.current && !sent.current && cancelUpload(videoJob.current)), []);
+  const uploading = photos.some((p) => !p.url && !p.failed);
   const ready = photos.filter((p) => p.url);
   const pollOptions = poll ? poll.options.map((o) => o.trim()).filter(Boolean) : [];
   const pollReady = !!poll && poll.question.trim().length > 0 && pollOptions.length >= 2;
-  const canPost =
-    !posting &&
-    !uploading &&
-    (!poll || pollReady) &&
-    !(video && !video.url) &&
-    (text.trim().length > 0 || ready.length > 0 || !!video?.url || pollReady);
+  const canPost = !posting && !uploading && (!poll || pollReady) && (text.trim().length > 0 || ready.length > 0 || !!video || pollReady);
   const plain = photos.length === 0 && !video && !poll;
   const onColour = bg && plain && text.length <= BACKGROUND_MAX_LENGTH ? gradientOf(bg) : null;
 
@@ -151,6 +143,37 @@ export default function Compose() {
     haptic.light();
     const urls = ready.map((p) => p.url!);
     const e = EXPIRY[expiry];
+    if (video) {
+      // A video post goes up in the background: the cover in the corner shows how far it is.
+      const words = text.trim();
+      const where = place.trim() || null;
+      const expires = e.ms ? new Date(Date.now() + e.ms).toISOString() : null;
+      const people = tagged.map((t) => t.id);
+      sent.current = true;
+      setUploadCover(video.job, await coverOf(videoPlayer));
+      postUpload(video.job, async (url) => {
+        const { data, error } = await supabase
+          .from("posts")
+          .insert({
+            content: words,
+            user_id: userId,
+            image_url: null,
+            image_urls: [],
+            video_url: url,
+            location: where,
+            expires_at: expires,
+          })
+          .select("id")
+          .single();
+        if (error) throw error;
+        if (data && people.length) await supabase.from("post_tags").insert(people.map((id) => ({ post_id: data.id, user_id: id })));
+        playSound("posted");
+        await qc.invalidateQueries({ queryKey: ["feed"] });
+        return data ? `/post/${data.id}` : undefined;
+      });
+      router.back();
+      return;
+    }
     try {
       const words = text.trim() || (pollReady ? `📊 ${poll!.question.trim()}` : "");
       const { data, error } = await supabase
@@ -160,7 +183,7 @@ export default function Compose() {
           user_id: userId,
           image_url: urls[0] ?? null,
           image_urls: urls,
-          video_url: video?.url ?? null,
+          video_url: null,
           ...(onColour ? { background: bg } : {}),
           location: place.trim() || null,
           expires_at: e.ms ? new Date(Date.now() + e.ms).toISOString() : null,
@@ -352,15 +375,23 @@ export default function Compose() {
               nativeControls={false}
               pointerEvents="none"
             />
-            {!video.url && !video.failed && (
-              <View style={[styles.progress, { width: `${Math.max(6, video.progress * 100)}%`, backgroundColor: colors.primary }]} />
+            {job && job.state !== "done" && job.state !== "failed" && (
+              <View style={[styles.progress, { width: `${Math.max(6, job.progress * 100)}%`, backgroundColor: colors.primary }]} />
             )}
-            {video.failed && (
+            {job?.state === "failed" && (
               <View style={[StyleSheet.absoluteFill, styles.center]}>
                 <Icon name="AlertCircle" size={22} color="#fff" />
               </View>
             )}
-            <PressableScale accessibilityLabel="Remove video" hitSlop={8} onPress={() => setVideo(null)} style={styles.remove}>
+            <PressableScale
+              accessibilityLabel="Remove video"
+              hitSlop={8}
+              onPress={() => {
+                cancelUpload(video.job);
+                setVideo(null);
+              }}
+              style={styles.remove}
+            >
               <Icon name="X" size={14} color="#fff" />
             </PressableScale>
           </Animated.View>

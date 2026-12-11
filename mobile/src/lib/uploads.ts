@@ -40,12 +40,16 @@ type Job = Upload & {
 
 const jobs = new Map<string, Job>();
 const listeners = new Set<() => void>();
+let all: Upload[] = [];
 let snapshot: Upload[] = [];
 const emit = () => {
-  snapshot = [...jobs.values()]
-    .filter((j) => j.posting)
-    .map(({ id, cover, state, progress, posting, open }) => ({ id, cover, state, progress, posting, open }));
+  all = [...jobs.values()].map(({ id, cover, state, progress, posting, open }) => ({ id, cover, state, progress, posting, open }));
+  snapshot = all.filter((j) => j.posting);
   listeners.forEach((l) => l());
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
 };
 const set = (id: string, patch: Partial<Job>) => {
   const j = jobs.get(id);
@@ -126,6 +130,12 @@ export function startUpload(opts: {
   return id;
 }
 
+/** The corner's picture, when it's only known at Post (a still from the composer's player). */
+export function setUploadCover(id: string, cover: string | null) {
+  const j = jobs.get(id);
+  if (j && cover) j.cover = cover;
+}
+
 /**
  * Post was tapped: show the progress in the corner and save the post once the video is up.
  * `save` gets the video's address (and the cover's) and may return a screen to open on tap.
@@ -159,13 +169,13 @@ export function cancelUpload(id: string) {
 
 /** Posts that aren't up yet, for the corner. */
 export function useUploads(): Upload[] {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => snapshot
-  );
+  return useSyncExternalStore(subscribe, () => snapshot);
+}
+
+/** One job, posted or not (a composer shows its progress while you write). */
+export function useUpload(id: string | null): Upload | null {
+  const list = useSyncExternalStore(subscribe, () => all);
+  return id ? (list.find((u) => u.id === id) ?? null) : null;
 }
 
 /** A still from the player (at `at` seconds) saved as a small picture, for the corner. */

@@ -3,7 +3,8 @@ import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useMemo, useRef, useState, type ComponentRef } from "react";
-import { Alert, StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
+import { useConfirm } from "@/components/Confirm";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { encodeMentions, MENTION_RE, mentionName, mentionQueryAt, plainMentions, rankPeople, type Mention } from "@shared/mentions";
 import { shortTime } from "@shared/time";
@@ -68,6 +69,7 @@ const QUICK = ["😁", "🥰", "😂", "😳", "😏", "😅", "🥺", "🔥"];
 export function CommentsSheet({ post = null, reelId = null, userId, onClose, onAdded }: Props) {
   const { colors } = useTheme();
   const toast = useToast();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const update = useUpdatePost();
   const me = useMyProfile().data;
@@ -231,27 +233,21 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     setEditing(null);
   };
 
-  const remove = (c: Comment) =>
-    Alert.alert("Delete comment?", "This can't be undone.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          haptic.warning();
-          const before = qc.getQueryData<Comment[]>(key);
-          const gone = (before ?? []).filter((x) => x.id === c.id || x.parent_id === c.id).length || 1;
-          qc.setQueryData<Comment[]>(key, (l) => (l ?? []).filter((x) => x.id !== c.id && x.parent_id !== c.id));
-          const { error } = await supabase.from(table).delete().eq("id", c.id);
-          if (error) {
-            qc.setQueryData(key, before);
-            return toast.show(friendlyError(error), "error");
-          }
-          if (post) update(post.id, (p) => ({ ...p, comments: Math.max(0, p.comments - gone) }));
-          onAdded?.();
-        },
-      },
-    ]);
+  const remove = async (c: Comment) => {
+    const yes = await confirm({ title: "Delete comment?", body: "This can't be undone.", confirm: "Delete", danger: true });
+    if (!yes) return;
+    haptic.warning();
+    const before = qc.getQueryData<Comment[]>(key);
+    const gone = (before ?? []).filter((x) => x.id === c.id || x.parent_id === c.id).length || 1;
+    qc.setQueryData<Comment[]>(key, (l) => (l ?? []).filter((x) => x.id !== c.id && x.parent_id !== c.id));
+    const { error } = await supabase.from(table).delete().eq("id", c.id);
+    if (error) {
+      qc.setQueryData(key, before);
+      return toast.show(friendlyError(error), "error");
+    }
+    if (post) update(post.id, (p) => ({ ...p, comments: Math.max(0, p.comments - gone) }));
+    onAdded?.();
+  };
 
   const send = async (raw?: string) => {
     const body = (raw ?? text).trim();

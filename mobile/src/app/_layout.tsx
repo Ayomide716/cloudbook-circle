@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { SplashOverlay } from "@/components/SplashOverlay";
+import { ConfirmProvider } from "@/components/Confirm";
 import { ToastProvider } from "@/components/Toast";
 import { UploadCorner } from "@/components/UploadCorner";
 import { CallProvider } from "@/lib/calls/CallProvider";
@@ -46,9 +47,11 @@ function RootLayout() {
           <QueryClientProvider client={queryClient}>
             <SessionProvider>
               <ToastProvider>
-                <CallProvider>
-                  <Shell />
-                </CallProvider>
+                <ConfirmProvider>
+                  <CallProvider>
+                    <Shell />
+                  </CallProvider>
+                </ConfirmProvider>
               </ToastProvider>
             </SessionProvider>
           </QueryClientProvider>
@@ -101,6 +104,7 @@ function Shell() {
             <Stack.Screen name="page/[id]" />
             <Stack.Screen name="watch" />
             <Stack.Screen name="watch/[id]" />
+            <Stack.Screen name="watch-new" />
             <Stack.Screen name="admin" />
             <Stack.Screen name="archive" />
             <Stack.Screen name="create/[kind]" />
