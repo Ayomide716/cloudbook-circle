@@ -32,6 +32,8 @@ import StoryReplyBar from "@/components/stories/StoryReplyBar";
 import DarkStatusBar from "@/components/DarkStatusBar";
 import { MY_STORY_EVENT, setMyStory } from "@/lib/my-story";
 import StoryEditor from "@/components/stories/StoryEditor";
+import TextStoryComposer from "@/components/stories/TextStoryComposer";
+import { TEXT_STORY_COLORS } from "@/lib/text-story";
 import { uploadPhoto } from "@/lib/upload-photo";
 import { readOverlay, STORY_BACKGROUNDS, type StoryOverlay } from "@/lib/story-overlay";
 import type { Json } from "@/integrations/supabase/types";
@@ -259,6 +261,24 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
   const [storyOverlay, setStoryOverlay] = useState<StoryOverlay | null>(null);
   const [uploadingStory, setUploadingStory] = useState(false);
   const openEditor = (file: File | null) => { setIsCreating(false); setEditorPhoto(file); };
+  // Text stories are made and shared in one full-screen step, as on WhatsApp.
+  const [writingText, setWritingText] = useState(false);
+  const postTextStory = async (file: File, audience: "everyone" | "close_friends") => {
+    try {
+      const url = await uploadPhoto("post-images", currentUserId, file);
+      const { error } = await supabase.from("stories").insert({
+        user_id: currentUserId, media_url: url, media_type: "image", caption: null,
+        ...(features.closeFriends ? { audience } : {}),
+      });
+      if (error) throw error;
+    } catch (e) {
+      toast({ title: "Couldn't share your story", description: friendlyError(e), variant: "destructive" });
+      return;
+    }
+    setWritingText(false);
+    toast({ title: "Story shared" });
+    loadStories();
+  };
   const editorDone = async ({ file, overlay }: { file: File; overlay: StoryOverlay | null }) => {
     setEditorPhoto(undefined);
     setIsCreating(true);
@@ -604,7 +624,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
                   Photo
                   <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) openEditor(f); }} />
                 </label>
-                <button type="button" onClick={() => openEditor(null)} className="press flex h-36 flex-col items-center justify-center gap-2.5 rounded-3xl text-sm font-semibold text-white" style={{ background: STORY_BACKGROUNDS[0] }}>
+                <button type="button" onClick={() => { setIsCreating(false); setWritingText(true); }} className="press flex h-36 flex-col items-center justify-center gap-2.5 rounded-3xl text-sm font-semibold text-white" style={{ background: TEXT_STORY_COLORS[0] }}>
                   <Type className="h-7 w-7" />
                   Text
                 </button>
@@ -660,6 +680,14 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
           currentUserId={currentUserId}
           onCancel={() => { setEditorPhoto(undefined); setIsCreating(true); }}
           onDone={(r) => void editorDone(r)}
+        />
+      )}
+
+      {writingText && (
+        <TextStoryComposer
+          closeFriends={features.closeFriends}
+          onCancel={() => { setWritingText(false); setIsCreating(true); }}
+          onSend={postTextStory}
         />
       )}
 
