@@ -1,4 +1,5 @@
 import { BlurView } from "expo-blur";
+import { router } from "expo-router";
 import { useEffect, useState, type ComponentRef, type RefObject } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
@@ -188,7 +189,9 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
                         hitSlop={6}
                         onPress={() => {
                           haptic.tick();
-                          setMenuOpen((o) => !o);
+                          // On Reels, the plus goes straight to making a reel.
+                          if (active === "reels") router.push("/reel-new");
+                          else setMenuOpen((o) => !o);
                         }}
                       >
                         <Animated.View style={[styles.createDot, { backgroundColor: colors.foreground, shadowColor: colors.shadow }, dot]}>

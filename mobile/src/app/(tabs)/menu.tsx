@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -30,8 +31,14 @@ const PLACES: { label: string; icon: SolarName; href?: string }[] = [
 export default function Menu() {
   const { colors } = useTheme();
   const me = useMyProfile().data;
+  const isAdmin = useQuery({
+    queryKey: ["is-admin", me?.id],
+    enabled: !!me?.id,
+    staleTime: 10 * 60_000,
+    queryFn: async () => !!(await supabase.from("user_roles").select("role").eq("user_id", me!.id).eq("role", "admin").maybeSingle()).data,
+  }).data;
   const toast = useToast();
-  const soon = (what: string) => toast.show(`${what} comes in a later stage`);
+  const soon = (what: string) => toast.show(`${what} isn't ready yet`);
   return (
     <Screen title="Menu" tab="menu" actions={<IconButton icon="Settings" label="Settings" onPress={() => router.push("/settings")} />}>
       <PressableScale
@@ -73,6 +80,20 @@ export default function Menu() {
       )}
 
       <Group index={2}>
+        <Row
+          icon="History"
+          label="Story archive"
+          second="Stories you've shared, after their 24 hours"
+          onPress={() => router.push("/archive")}
+        />
+        {isAdmin && (
+          <Row
+            icon="LayoutDashboard"
+            label="Admin"
+            second="Today's numbers, reports and new people"
+            onPress={() => router.push("/admin")}
+          />
+        )}
         <Row
           icon="Settings"
           label="Settings"

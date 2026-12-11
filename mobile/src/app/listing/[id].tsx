@@ -1,0 +1,82 @@
+import { Image } from "expo-image";
+import { router, useLocalSearchParams } from "expo-router";
+import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { shortTime } from "@shared/time";
+import { Button } from "@/components/Button";
+import { EmptyState } from "@/components/EmptyState";
+import { PersonRow } from "@/components/PersonRow";
+import { Screen } from "@/components/Screen";
+import { Text } from "@/components/Text";
+import { formatPrice, useListings } from "@/lib/places";
+import { useUserId } from "@/lib/session";
+import { useTheme } from "@/theme/ThemeProvider";
+import { fonts, radius, space } from "@/theme/tokens";
+
+/** One listing: its photos, the price, the details, the seller and Message seller. */
+export default function ListingPage() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useUserId();
+  const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const l = useListings().data?.find((x) => x.id === id);
+  if (!l)
+    return (
+      <Screen title="Listing" back>
+        {<EmptyState icon="ShoppingBag" title="This listing is gone" body="It may have sold or been taken down." />}
+      </Screen>
+    );
+  const w = width - space.page * 2;
+  return (
+    <Screen title="Listing" back>
+      {(l.image_urls ?? []).length > 0 && (
+        <ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          style={{ marginHorizontal: -space.page }}
+          contentContainerStyle={{ paddingHorizontal: space.page, gap: 8 }}
+        >
+          {l.image_urls!.map((u) => (
+            <Image
+              key={u}
+              source={{ uri: u }}
+              style={{ width: w, height: w, borderRadius: radius.card, backgroundColor: colors.secondary }}
+              contentFit="cover"
+            />
+          ))}
+        </ScrollView>
+      )}
+      <Text style={[styles.price, { color: colors.primary }]}>{formatPrice(Number(l.price))}</Text>
+      <Text variant="sectionTitle">{l.title}</Text>
+      <Text variant="second" tone="muted" style={{ marginTop: 4 }}>
+        {[l.condition, l.category, l.location, `listed ${shortTime(l.created_at)}`].filter(Boolean).join(" · ")}
+      </Text>
+      {!!l.description && (
+        <Text variant="body" style={{ marginTop: 12 }}>
+          {l.description}
+        </Text>
+      )}
+      <View style={[styles.seller, { borderColor: colors.border }]}>
+        <PersonRow
+          name={l.profiles?.full_name ?? "Seller"}
+          second="Seller"
+          avatar={l.profiles?.avatar_url}
+          onPress={() => router.push({ pathname: "/profile/[id]", params: { id: l.user_id } })}
+        />
+      </View>
+      {l.user_id !== me && (
+        <Button
+          label="Message seller"
+          icon="MessageCircle"
+          full
+          onPress={() => router.push({ pathname: "/chat/[id]", params: { id: l.user_id } })}
+        />
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  price: { fontFamily: fonts.serif, fontSize: 28, lineHeight: 34, marginTop: 16 },
+  seller: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, marginVertical: 16, paddingVertical: 4 },
+});

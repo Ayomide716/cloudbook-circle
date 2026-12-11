@@ -1,0 +1,305 @@
+/**
+ * The places behind Menu: groups, events, marketplace, pages and watch. The same tables and rules
+ * as the web app; reads only what each screen shows.
+ */
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "./supabase";
+
+type Author = { full_name: string | null; avatar_url: string | null } | null;
+
+// Groups ---------------------------------------------------------------------------------------
+
+export type GroupCard = {
+  id: string;
+  name: string;
+  description: string | null;
+  image_url: string | null;
+  category: string | null;
+  is_private: boolean | null;
+  members: number | null;
+  member: boolean;
+  requested: boolean;
+};
+
+export function useGroups(me: string | null) {
+  return useQuery({
+    queryKey: ["groups", me],
+    enabled: !!me,
+    queryFn: async (): Promise<GroupCard[]> => {
+      const { data, error } = await supabase
+        .from("groups")
+        .select("id, name, description, image_url, category, is_private, is_chat")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      const list = (data ?? []).filter((g) => g.is_chat !== true);
+      const ids = list.map((g) => g.id);
+      const [counts, mine, reqs] = await Promise.all([
+        ids.length ? supabase.rpc("group_member_counts", { _group_ids: ids }) : Promise.resolve({ data: [], error: null }),
+        supabase.from("group_members").select("group_id").eq("user_id", me!),
+        supabase.from("group_join_requests").select("group_id").eq("user_id", me!),
+      ]);
+      const member = new Set((mine.data ?? []).map((m) => m.group_id));
+      const requested = new Set((reqs.data ?? []).map((r) => r.group_id));
+      const count = new Map<string, number>(
+        ((counts.data ?? []) as { group_id: string; member_count: number }[]).map((c) => [c.group_id, Number(c.member_count)])
+      );
+      return list.map((g) => ({
+        id: g.id,
+        name: g.name,
+        description: g.description,
+        image_url: g.image_url,
+        category: g.category,
+        is_private: g.is_private,
+        members: counts.error ? null : (count.get(g.id) ?? 0),
+        member: member.has(g.id),
+        requested: requested.has(g.id),
+      }));
+    },
+  });
+}
+
+export const groupMeta = (g: GroupCard) =>
+  [g.is_private ? "Private" : "Public", g.members != null ? `${g.members} ${g.members === 1 ? "member" : "members"}` : null, g.category]
+    .filter(Boolean)
+    .join(" · ");
+
+export async function joinGroup(me: string, g: { id: string; is_private: boolean | null }) {
+  const { error } = g.is_private
+    ? await supabase.from("group_join_requests").insert({ group_id: g.id, user_id: me })
+    : await supabase.from("group_members").insert({ group_id: g.id, user_id: me, role: "member" });
+  if (error) throw error;
+}
+
+export async function leaveGroup(me: string, id: string) {
+  const { error } = await supabase.from("group_members").delete().eq("group_id", id).eq("user_id", me);
+  if (error) throw error;
+}
+
+export type GroupPost = { id: string; content: string; image_url: string | null; created_at: string; user_id: string; profiles: Author };
+
+export function useGroupPosts(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["group-posts", id],
+    enabled,
+    queryFn: async (): Promise<GroupPost[]> => {
+      const { data, error } = await supabase
+        .from("group_posts")
+        .select("id, content, image_url, created_at, user_id, profiles:user_id (full_name, avatar_url)")
+        .eq("group_id", id)
+        .order("created_at", { ascending: false })
+        .limit(40);
+      if (error) throw error;
+      return (data ?? []) as unknown as GroupPost[];
+    },
+  });
+}
+
+// Events ---------------------------------------------------------------------------------------
+
+export type Rsvp = "going" | "interested";
+export type EventCard = {
+  id: string;
+  name: string;
+  description: string | null;
+  location: string | null;
+  start_date: string;
+  end_date: string | null;
+  cover_image: string | null;
+  created_by: string;
+  mine: Rsvp | null;
+  going: number;
+  interested: number;
+};
+
+export function useEvents(me: string | null) {
+  return useQuery({
+    queryKey: ["events", me],
+    enabled: !!me,
+    queryFn: async (): Promise<EventCard[]> => {
+      const since = new Date(Date.now() - 6 * 3_600_000).toISOString();
+      const { data, error } = await supabase
+        .from("events")
+        .select("id, name, description, location, start_date, end_date, cover_image, created_by")
+        .gte("start_date", since)
+        .order("start_date", { ascending: true })
+        .limit(60);
+      if (error) throw error;
+      const list = data ?? [];
+      const { data: rs } = list.length
+        ? await supabase
+            .from("event_rsvps")
+            .select("event_id, status, user_id")
+            .in(
+              "event_id",
+              list.map((e) => e.id)
+            )
+        : { data: [] as { event_id: string; status: string; user_id: string }[] };
+      return list.map((e) => {
+        const mine = (rs ?? []).filter((r) => r.event_id === e.id);
+        const own = mine.find((r) => r.user_id === me)?.status;
+        return {
+          ...e,
+          mine: own === "going" || own === "interested" ? own : null,
+          going: mine.filter((r) => r.status === "going").length,
+          interested: mine.filter((r) => r.status === "interested").length,
+        };
+      });
+    },
+  });
+}
+
+export async function setRsvp(me: string, id: string, before: Rsvp | null, next: Rsvp | null) {
+  const { error } = !next
+    ? await supabase.from("event_rsvps").delete().eq("event_id", id).eq("user_id", me)
+    : before
+      ? await supabase.from("event_rsvps").update({ status: next }).eq("event_id", id).eq("user_id", me)
+      : await supabase.from("event_rsvps").insert({ event_id: id, user_id: me, status: next });
+  if (error) throw error;
+}
+
+// Marketplace ----------------------------------------------------------------------------------
+
+export type Listing = {
+  id: string;
+  title: string;
+  price: number;
+  description: string | null;
+  category: string | null;
+  condition: string | null;
+  location: string | null;
+  image_urls: string[] | null;
+  user_id: string;
+  created_at: string;
+  profiles: Author;
+};
+
+export const MARKET_CATEGORIES = [
+  "All",
+  "Electronics",
+  "Vehicles",
+  "Furniture",
+  "Clothing",
+  "Sports",
+  "Books",
+  "Home & Garden",
+  "Toys",
+  "Other",
+];
+const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+export const formatPrice = (n: number) => priceFormat.format(n).replace(/\.00$/, "");
+
+export function useListings() {
+  return useQuery({
+    queryKey: ["listings"],
+    queryFn: async (): Promise<Listing[]> => {
+      const { data, error } = await supabase
+        .from("marketplace_listings")
+        .select(
+          "id, title, price, description, category, condition, location, image_urls, user_id, created_at, profiles:user_id (full_name, avatar_url)"
+        )
+        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(80);
+      if (error) throw error;
+      return (data ?? []) as unknown as Listing[];
+    },
+  });
+}
+
+// Pages ----------------------------------------------------------------------------------------
+
+export type PageCard = {
+  id: string;
+  name: string;
+  category: string | null;
+  description: string | null;
+  about: string | null;
+  avatar_url: string | null;
+  cover_url: string | null;
+  followers_count: number | null;
+  website: string | null;
+  location: string | null;
+  owner_id: string;
+  following: boolean;
+};
+
+export function usePages(me: string | null) {
+  return useQuery({
+    queryKey: ["pages", me],
+    enabled: !!me,
+    queryFn: async (): Promise<PageCard[]> => {
+      const [{ data, error }, { data: f }] = await Promise.all([
+        supabase
+          .from("pages")
+          .select("id, name, category, description, about, avatar_url, cover_url, followers_count, website, location, owner_id")
+          .order("followers_count", { ascending: false })
+          .limit(60),
+        supabase.from("page_followers").select("page_id").eq("user_id", me!),
+      ]);
+      if (error) throw error;
+      const following = new Set((f ?? []).map((x) => x.page_id));
+      return (data ?? []).map((p) => ({ ...p, following: following.has(p.id) }));
+    },
+  });
+}
+
+export async function setFollow(me: string, id: string, follow: boolean) {
+  const { error } = follow
+    ? await supabase.from("page_followers").insert({ page_id: id, user_id: me })
+    : await supabase.from("page_followers").delete().eq("page_id", id).eq("user_id", me);
+  if (error) throw error;
+}
+
+export function usePagePosts(id: string) {
+  return useQuery({
+    queryKey: ["page-posts", id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("page_posts")
+        .select("id, content, image_url, created_at")
+        .eq("page_id", id)
+        .order("created_at", { ascending: false })
+        .limit(30);
+      return data ?? [];
+    },
+  });
+}
+
+// Watch ----------------------------------------------------------------------------------------
+
+export type WatchVideo = {
+  id: string;
+  title: string;
+  description: string | null;
+  video_url: string;
+  thumbnail_url: string | null;
+  views_count: number | null;
+  duration: number | null;
+  category: string | null;
+  created_at: string;
+  user_id: string;
+  profiles: Author;
+};
+
+export const minutes = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");
+
+export function useWatch() {
+  return useQuery({
+    queryKey: ["watch"],
+    queryFn: async (): Promise<WatchVideo[]> => {
+      const { data, error } = await supabase
+        .from("watch_videos")
+        .select(
+          "id, title, description, video_url, thumbnail_url, views_count, duration, category, created_at, user_id, profiles:user_id (full_name, avatar_url)"
+        )
+        .order("created_at", { ascending: false })
+        .limit(40);
+      if (error) throw error;
+      return (data ?? []) as unknown as WatchVideo[];
+    },
+  });
+}
+
+export function countViews(me: string, id: string) {
+  supabase.rpc("increment_watch_views", { _user_id: me, _video_id: id }).then(() => {});
+}

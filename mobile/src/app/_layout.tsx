@@ -87,6 +87,17 @@ function Shell() {
             <Stack.Screen name="search" options={{ animation: "fade" }} />
             <Stack.Screen name="settings/index" />
             <Stack.Screen name="settings/profile" />
+            <Stack.Screen name="groups" />
+            <Stack.Screen name="group/[id]" />
+            <Stack.Screen name="events" />
+            <Stack.Screen name="marketplace" />
+            <Stack.Screen name="listing/[id]" />
+            <Stack.Screen name="pages" />
+            <Stack.Screen name="page/[id]" />
+            <Stack.Screen name="watch" />
+            <Stack.Screen name="watch/[id]" />
+            <Stack.Screen name="admin" />
+            <Stack.Screen name="archive" />
             <Stack.Screen name="reel-new" options={{ animation: "slide_from_bottom", contentStyle: { backgroundColor: "#000" } }} />
             <Stack.Screen
               name="story/[userId]"

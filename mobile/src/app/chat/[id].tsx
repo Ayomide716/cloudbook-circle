@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState, type ComponentRef } from "react";
 import { FlatList, KeyboardAvoidingView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
@@ -131,7 +131,7 @@ export default function Chat() {
     <KeyboardAvoidingView style={[styles.flex, { backgroundColor: colors.background }]} behavior="padding">
       <View style={[styles.head, { paddingTop: insets.top + 6, borderColor: colors.border }]}>
         <BackButton />
-        <PressableScale scaleTo={0.98} style={styles.who} onPress={() => toast.show("Contact info comes in a later stage")}>
+        <PressableScale scaleTo={0.98} style={styles.who} onPress={() => router.push({ pathname: "/profile/[id]", params: { id } })}>
           <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={38} online={!!status?.is_online} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text variant="name" numberOfLines={1}>
