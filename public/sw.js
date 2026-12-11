@@ -170,9 +170,16 @@ async function networkFirst(request, cacheName) {
 }
 
 async function staleWhileRevalidate(request, cacheName) {
-  const cached = await caches.match(request);
+  const hit = await caches.match(request);
+  // An old page cached as a script or stylesheet (before the check below) is thrown away.
+  const cached = hit && /\.(js|css)$/i.test(new URL(request.url).pathname) && (hit.headers.get("content-type") || "").includes("text/html") ? undefined : hit;
   const fetchPromise = fetch(request).then((response) => {
-    if (response.ok) {
+    // Never keep a page in place of a script or stylesheet: if a file was missing for a moment
+    // (mid-release) the server answers with the app's page, and caching that would leave the
+    // app unstyled until the next release.
+    const wantsCode = /\.(js|css)$/i.test(new URL(request.url).pathname);
+    const isPage = (response.headers.get("content-type") || "").includes("text/html");
+    if (response.ok && !(wantsCode && isPage)) {
       caches.open(cacheName).then((cache) => cache.put(request, response.clone()));
     }
     return response;
