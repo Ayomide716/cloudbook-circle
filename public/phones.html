@@ -13,6 +13,9 @@
   const q = new URLSearchParams(location.search);
   const pages = (q.get("p") || "/").split("|");
   const dark = q.get("dark") === "1";
+  // The app reads its theme from here; the frames share this page's storage.
+  localStorage.setItem("theme", dark ? "dark" : "light");
+  if (dark) document.body.style.background = "#1c1c1e";
   for (const p of pages) {
     const f = document.createElement("figure");
     f.innerHTML = `<iframe src="${p}"></iframe><figcaption>${p}</figcaption>`;
