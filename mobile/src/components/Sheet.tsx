@@ -35,6 +35,10 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, children }: Prop
   const y = useSharedValue(full);
   const start = useSharedValue(0);
   const scrim = useSharedValue(0);
+  // The room the sheet has (smaller while the keyboard is up): it never grows past the top,
+  // so its grabber and title stay in view.
+  const room = useSharedValue(screenH);
+  const topGap = insets.top + 8;
 
   useEffect(() => {
     if (open) {
@@ -96,7 +100,10 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, children }: Prop
   const sheet = useAnimatedStyle(() => {
     const v = y.value;
     const grown = full - Math.min(rest, Math.max(0, v));
-    return { height: grown + 40, transform: [{ translateY: v > rest ? v - rest : v < 0 ? v : 0 }] };
+    return {
+      height: Math.min(grown, room.value - topGap) + 40,
+      transform: [{ translateY: v > rest ? v - rest : v < 0 ? v : 0 }],
+    };
   });
   const back = useAnimatedStyle(() => ({ opacity: scrim.value }));
 
@@ -106,7 +113,14 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, children }: Prop
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, back]}>
         <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.bottom} pointerEvents="box-none">
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.bottom}
+        pointerEvents="box-none"
+        onLayout={(e) => {
+          room.value = e.nativeEvent.layout.height;
+        }}
+      >
         <Animated.View
           style={[
             styles.sheet,

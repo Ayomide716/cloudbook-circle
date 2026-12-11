@@ -7,6 +7,16 @@ import { supabase } from "./supabase";
 
 type Author = { full_name: string | null; avatar_url: string | null } | null;
 
+/** group_posts has no link to profiles in the database, so authors are read separately. */
+async function withAuthors<T extends { user_id: string }>(rows: T[]): Promise<(T & { profiles: Author })[]> {
+  const ids = [...new Set(rows.map((r) => r.user_id))];
+  const { data } = ids.length
+    ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids)
+    : { data: [] as { id: string; full_name: string | null; avatar_url: string | null }[] };
+  const by = new Map((data ?? []).map((p) => [p.id, p]));
+  return rows.map((r) => ({ ...r, profiles: by.get(r.user_id) ?? null }));
+}
+
 // Groups ---------------------------------------------------------------------------------------
 
 export type GroupCard = {
@@ -84,12 +94,12 @@ export function useGroupPosts(id: string, enabled: boolean) {
     queryFn: async (): Promise<GroupPost[]> => {
       const { data, error } = await supabase
         .from("group_posts")
-        .select("id, content, image_url, created_at, user_id, profiles:user_id (full_name, avatar_url)")
+        .select("id, content, image_url, created_at, user_id")
         .eq("group_id", id)
         .order("created_at", { ascending: false })
         .limit(40);
       if (error) throw error;
-      return (data ?? []) as unknown as GroupPost[];
+      return withAuthors(data ?? []);
     },
   });
 }
@@ -105,7 +115,7 @@ export function useGroupsHub(ids: string[]) {
       const [{ data, error }, fresh] = await Promise.all([
         supabase
           .from("group_posts")
-          .select("id, content, image_url, created_at, user_id, group_id, profiles:user_id (full_name, avatar_url)")
+          .select("id, content, image_url, created_at, user_id, group_id")
           .in("group_id", ids)
           .order("created_at", { ascending: false })
           .limit(30),
@@ -115,7 +125,7 @@ export function useGroupsHub(ids: string[]) {
       const counts = new Map<string, number>();
       if (!fresh.error)
         for (const r of (fresh.data ?? []) as { group_id: string; new_posts: number }[]) counts.set(r.group_id, Number(r.new_posts));
-      return { posts: (data ?? []) as unknown as HubPost[], newPosts: fresh.error ? null : counts };
+      return { posts: (await withAuthors(data ?? [])) as HubPost[], newPosts: fresh.error ? null : counts };
     },
   });
 }

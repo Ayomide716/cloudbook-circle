@@ -113,9 +113,15 @@ async function enrich(posts: Post[], userId: string) {
       supabase.from("polls").select("id, post_id, question, options").in("post_id", ids),
       supabase.from("reactions").select("post_id, user_id, reaction_type").in("post_id", ids),
       supabase.from("saved_posts").select("post_id").eq("user_id", userId).in("post_id", ids),
-      supabase.from("post_tags").select("post_id, user_id, profiles:user_id (full_name)").in("post_id", ids),
+      supabase.from("post_tags").select("post_id, user_id").in("post_id", ids),
     ]);
     const savedIds = new Set((saved ?? []).map((s) => s.post_id));
+    // post_tags has no link to profiles in the database, so names are read separately.
+    const tagIds = [...new Set((tags ?? []).map((t) => t.user_id))];
+    const { data: tagPeople } = tagIds.length
+      ? await supabase.from("profiles").select("id, full_name").in("id", tagIds)
+      : { data: [] as { id: string; full_name: string | null }[] };
+    const tagNames = new Map((tagPeople ?? []).map((x) => [x.id, x.full_name ?? "a friend"]));
     for (const p of posts) {
       const e = extra?.find((x) => x.id === p.id);
       if (e?.image_urls?.length) p.image_urls = e.image_urls;
@@ -130,11 +136,7 @@ async function enrich(posts: Post[], userId: string) {
       }
       p.saved = savedIds.has(p.id);
       const mine = (tags ?? []).filter((t) => t.post_id === p.id);
-      if (mine.length)
-        p.tags = mine.map((t) => ({
-          id: t.user_id,
-          name: (t.profiles as unknown as { full_name: string | null } | null)?.full_name ?? "a friend",
-        }));
+      if (mine.length) p.tags = mine.map((t) => ({ id: t.user_id, name: tagNames.get(t.user_id) ?? "a friend" }));
     }
   }
 }
@@ -283,5 +285,6 @@ export async function setSaved(postId: string, userId: string, saved: boolean) {
   const { error } = saved
     ? await supabase.from("saved_posts").insert({ post_id: postId, user_id: userId })
     : await supabase.from("saved_posts").delete().eq("post_id", postId).eq("user_id", userId);
-  if (error) throw error;
+  // Already saved (from the web, or a tap that crossed with this one): that's the state we want.
+  if (error && !(saved && error.code === "23505")) throw error;
 }

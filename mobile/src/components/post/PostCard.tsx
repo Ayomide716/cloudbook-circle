@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Image } from "expo-image";
 import { memo, useRef, useState } from "react";
@@ -40,6 +41,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
   const { colors } = useTheme();
   const toast = useToast();
   const update = useUpdatePost();
+  const qc = useQueryClient();
   const [burst, setBurst] = useState(0);
   const pop = useSharedValue(1);
 
@@ -86,16 +88,22 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
     else haptic.light();
   };
 
+  const saving = useRef(false);
   const save = async () => {
-    const next = !post.saved;
+    if (saving.current) return;
+    saving.current = true;
+    const next = !latest.current.saved;
     update(post.id, (p) => ({ ...p, saved: next }));
     haptic.light();
     try {
       await setSaved(post.id, userId, next);
       toast.show(next ? "Saved" : "Removed from saved", next ? "success" : "default");
+      qc.invalidateQueries({ queryKey: ["post-list", "saved"] });
     } catch (e) {
       update(post.id, (p) => ({ ...p, saved: !next }));
       toast.show(friendlyError(e), "error");
+    } finally {
+      saving.current = false;
     }
   };
 
