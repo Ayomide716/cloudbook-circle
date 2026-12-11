@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import SeekFlash from "@/components/SeekFlash";
 import { SEEK_SECONDS, seekBy, seekSideAt } from "@/lib/video-seek";
 import { ChevronsDown, FastForward, Play, Trash2, Volume2, VolumeX, Link2, Flag, VideoOff, Download } from "@/components/icons";
-import { ChatCircle, DotsThree, Heart, MusicNotesSimple, ShareFat } from "@phosphor-icons/react";
+import { ChatCircleDots, DotsThree, Heart, MusicNotesSimple, ShareFat } from "@phosphor-icons/react";
 import { m as motion, AnimatePresence } from "framer-motion";
 import { cn, friendlyError } from "@/lib/utils";
 import {
@@ -576,7 +576,7 @@ export default function ReelCard({
 
           <button onClick={() => onComment(reel.id)} className="flex flex-col items-center" aria-label="Comments">
             <motion.span whileTap={{ scale: 0.82 }} className={railButton}>
-              <ChatCircle className="h-[32px] w-[32px] -scale-x-100" weight="fill" />
+              <ChatCircleDots className="h-[32px] w-[32px] -scale-x-100" weight="fill" />
             </motion.span>
             <span className={railCount}>{reel.reel_comments.length ? <AnimatedCount value={reel.reel_comments.length} format={formatCount} /> : "Comment"}</span>
           </button>
