@@ -277,12 +277,15 @@ const GroupVideoCall = ({
     channelRef.current = null;
   });
 
+  const endOnPageHide = useEffectEvent(() => { leave(); onEnd(); });
+
   useEffect(() => {
     let cancelled = false;
     left.current = false;
     join(() => cancelled);
-    // Closing the app or the tab mid-call lets go of the microphone too.
-    const onPageHide = () => leave();
+    // Closing the app or the tab mid-call leaves the call properly and lets go of the microphone,
+    // so a page restored from the back/forward cache doesn't show a call that isn't running.
+    const onPageHide = () => endOnPageHide();
     window.addEventListener("pagehide", onPageHide);
     const timer = setInterval(() => setCallDuration((d) => d + 1), 1000);
     const retry = setInterval(retryStuckPeers, 4000);
@@ -293,7 +296,7 @@ const GroupVideoCall = ({
       clearInterval(retry);
       leave();
     };
-  }, [join, leave, retryStuckPeers]);
+  }, [join, leave, retryStuckPeers, endOnPageHide]);
 
   const toggleAudio = () => {
     const track = localStreamRef.current?.getAudioTracks()[0];

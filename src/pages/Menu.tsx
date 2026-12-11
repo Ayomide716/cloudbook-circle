@@ -234,7 +234,7 @@ const Menu = () => {
         <QrScanner open={scanning} onClose={closeScanner} />
 
         {/* Every place in one grid of small ink icons. Friends shows how many requests are waiting. */}
-        <nav aria-label="Places" className={cn(card, "mt-3 grid grid-cols-4 gap-y-1 px-1.5 py-2.5")}>
+        <nav aria-label="Shortcuts" className={cn(card, "mt-3 grid grid-cols-4 gap-y-1 px-1.5 py-2.5")}>
           {places.map((p) => {
             const count = p.path === "/friends" ? requestCount : 0;
             return (
