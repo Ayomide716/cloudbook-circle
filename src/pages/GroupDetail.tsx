@@ -614,10 +614,9 @@ const GroupDetail = () => {
   const lastAdmin = isAdmin && members.length > 1 && members.filter((m) => m.role === "admin").length === 1;
   const roleLabel = (m: Member) =>
     m.profiles.id === group.created_by ? "Creator · admin" : m.role === "admin" ? "Admin" : m.role === "moderator" ? "Moderator" : "Member";
-  // "Tolu and 2 others asked to join".
-  const askers = requests.length === 1
-    ? `${requests[0].person.full_name?.split(" ")[0] || "Someone"} asked to join`
-    : `${requests[0]?.person.full_name?.split(" ")[0] || "Someone"} and ${requests.length - 1} ${requests.length === 2 ? "other" : "others"} asked to join`;
+  // "3 people asked to join", then their first names.
+  const askers = `${requests.length} ${requests.length === 1 ? "person" : "people"} asked to join`;
+  const askerNames = requests.map((r) => r.person.full_name?.split(" ")[0] || "Someone").join(", ");
 
   const joinPrompt = (what: string) => (
     <Card className="feed-section">
@@ -774,7 +773,7 @@ const GroupDetail = () => {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-semibold">{askers}</span>
-                <span className="block text-[13px] text-muted-foreground">Review {requests.length === 1 ? "their request" : "requests"}</span>
+                <span className="block truncate text-[13px] text-muted-foreground">{askerNames}</span>
               </span>
               <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
             </button>
