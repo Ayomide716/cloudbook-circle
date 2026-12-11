@@ -223,8 +223,12 @@ export default function ReelCard({
       return;
     }
     lastTapRef.current = now;
-    singleTapTimer.current = setTimeout(flipSound, 260);
-  }, [isLiked, reel.id, onLike, flipSound]);
+    // A tap on a paused reel (paused with Space or K) plays it again; otherwise it flips the sound.
+    singleTapTimer.current = setTimeout(() => {
+      if (videoRef.current?.paused) togglePlayPause();
+      else flipSound();
+    }, 260);
+  }, [isLiked, reel.id, onLike, flipSound, togglePlayPause]);
 
   // Going back (or forward) in a reel: drag along the timeline, or double-tap a side.
   const [scrub, setScrub] = useState<number | null>(null);

@@ -878,8 +878,8 @@ const PostCard = ({
               aria-pressed={!!userReaction}
               aria-label={`${currentReaction?.label ?? "Like"}${totalReactions ? `, ${reactionSummary}` : ""}`}
             >
-              {/* A heart that fills in clay when you like (or love) it, with one small pop.
-                  Haha, Wow and the rest show their own face. */}
+              {/* Always the same heart, filled in clay once you've reacted, with one small pop.
+                  Which faces people picked shows beside the count, in one style for every post. */}
               <motion.span
                 key={userReaction ?? "none"}
                 initial={userReaction ? { scale: 0.55 } : false}
@@ -887,11 +887,7 @@ const PostCard = ({
                 transition={{ type: "spring", stiffness: 520, damping: 17 }}
                 className="flex"
               >
-                {userReaction && userReaction !== "like" && userReaction !== "love" ? (
-                  <ReactionEmoji type={userReaction} className="h-[23px] w-[23px]" />
-                ) : (
-                  <Heart className="h-[23px] w-[23px]" fill={userReaction ? "currentColor" : undefined} />
-                )}
+                <Heart className="h-[23px] w-[23px]" fill={userReaction ? "currentColor" : undefined} />
               </motion.span>
             </Button>
             {/* The reaction you just picked floats up and fades, as on Facebook. */}
@@ -918,7 +914,7 @@ const PostCard = ({
               aria-label={`See who reacted: ${reactionSummary}`}
             >
               <AnimatedCount value={totalReactions} format={compactCount} />
-              {topReactions.length > 1 && (
+              {topReactions.length > 0 && (
                 <span className="flex -space-x-1" aria-hidden="true">
                   {topReactions.slice(0, 3).map(([type]) => (
                     <span key={type} className="flex rounded-full bg-card ring-[1.5px] ring-card"><ReactionEmoji type={type} className="h-4 w-4" /></span>
