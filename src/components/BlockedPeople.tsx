@@ -29,7 +29,7 @@ const BlockedPeople = ({ userId }: { userId: string }) => {
   };
 
   return (
-    <Card className="p-4" aria-label="Blocked people">
+    <Card className="rounded-2xl p-4" aria-label="Blocked people">
       <p className="text-sm text-muted-foreground mb-3">
         People you block can't see your posts, comment on them, message you or add you as a friend.
       </p>
