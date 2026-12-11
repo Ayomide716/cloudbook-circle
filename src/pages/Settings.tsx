@@ -60,8 +60,8 @@ const SectionTitle = ({ title, desc, className }: { title: string; desc?: string
   </div>
 );
 
-/** Each section's icons share one earthy ink, so the page reads in coloured bands, as on iOS. */
-const tone = (hex: string) => ({ "--tile": hex } as React.CSSProperties);
+/** Icons are one ink, as in Menu; only the danger zone keeps its red. */
+const tone = (color: string) => (color.includes("destructive") ? ({ "--tile": color } as React.CSSProperties) : undefined);
 
 const Settings = () => {
   const dataSaver = useDataSaver();
@@ -269,7 +269,7 @@ const Settings = () => {
         )}
 
         <SectionTitle title="Account" desc="Your sign-in details." />
-        <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl" style={tone("#C96442")}>
+        <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl">
           {email && (
             <div className="flex items-center gap-3 p-4">
               <div className="settings-tile">
@@ -292,7 +292,7 @@ const Settings = () => {
         </Card>
 
         <SectionTitle title="Preferences" desc="How Ember looks and sounds, and how much data it uses." />
-        <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl" style={tone("#8A6A12")}>
+        <Card className="mb-6 divide-y divide-border overflow-hidden rounded-2xl">
         <div className="p-4 flex items-center gap-3">
           <div className="settings-tile">
             <Palette className="h-4 w-4" />
@@ -331,7 +331,7 @@ const Settings = () => {
         {currentUserId && (
           <>
             <SectionTitle title="Chats" desc="How your chats look, and what people can see about you in them." />
-            <Card className="mb-3 overflow-hidden rounded-2xl" style={tone("#2F7A72")}>
+            <Card className="mb-3 overflow-hidden rounded-2xl">
               <button type="button" onClick={() => setWallpaperOpen(true)} className="flex w-full items-center gap-3 p-4 text-left hover:bg-accent/50">
                 <div className="settings-tile"><ImagePlus className="h-4 w-4" /></div>
                 <div className="min-w-0 flex-1">
@@ -350,7 +350,7 @@ const Settings = () => {
 
         {/* One switch for alerts on this phone, showing what's really true: on, off, blocked, or
             not possible here. The kinds of alert below only matter once it's on. */}
-        <Card className="divide-y divide-border overflow-hidden rounded-2xl" style={tone("#3F5F95")}>
+        <Card className="divide-y divide-border overflow-hidden rounded-2xl">
         <div className="flex items-center gap-3 p-4">
           <div className="settings-tile">
             <Smartphone className="h-4 w-4 text-foreground" />
