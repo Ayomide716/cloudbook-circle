@@ -226,7 +226,9 @@ export default function Compose() {
               {tagged.length > 0 && (
                 <Text variant="body" tone="muted">
                   {" with "}
-                  {tagged.length <= 2 ? tagged.map((t) => t.full_name ?? "a friend").join(" and ") : `${tagged[0].full_name} and ${tagged.length - 1} others`}
+                  {tagged.length <= 2
+                    ? tagged.map((t) => t.full_name ?? "a friend").join(" and ")
+                    : `${tagged[0].full_name} and ${tagged.length - 1} others`}
                 </Text>
               )}
             </Text>
@@ -340,8 +342,18 @@ export default function Compose() {
         )}
 
         {video && (
-          <Animated.View entering={FadeInDown.springify().stiffness(300).damping(25)} exiting={ZoomOut.duration(160)} style={styles.videoBox}>
-            <VideoView player={videoPlayer} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} pointerEvents="none" />
+          <Animated.View
+            entering={FadeInDown.springify().stiffness(300).damping(25)}
+            exiting={ZoomOut.duration(160)}
+            style={styles.videoBox}
+          >
+            <VideoView
+              player={videoPlayer}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              nativeControls={false}
+              pointerEvents="none"
+            />
             {!video.url && !video.failed && (
               <View style={[styles.progress, { width: `${Math.max(6, video.progress * 100)}%`, backgroundColor: colors.primary }]} />
             )}
@@ -377,7 +389,12 @@ export default function Compose() {
       </ScrollView>
 
       <View style={[styles.tools, { borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.toolRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.toolRow}
+        >
           <Tool
             icon="Images"
             label="Photos"
@@ -396,7 +413,12 @@ export default function Compose() {
               setPoll((p) => p ?? { question: "", options: ["", ""] });
             }}
           />
-          <Tool icon="Users" label={tagged.length ? `With ${tagged.length}` : "Tag friends"} active={tagged.length > 0} onPress={() => setTagging(true)} />
+          <Tool
+            icon="Users"
+            label={tagged.length ? `With ${tagged.length}` : "Tag friends"}
+            active={tagged.length > 0}
+            onPress={() => setTagging(true)}
+          />
           <Tool icon="MapPin" label="Place" active={showPlace} onPress={() => setShowPlace((s) => !s)} />
         </ScrollView>
       </View>

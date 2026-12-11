@@ -158,6 +158,7 @@ export default function Notifications() {
     <Screen
       title="Notifications"
       back
+      padded
       actions={unread ? <IconButton icon="CheckCircle2" label="Mark all as read" onPress={readAll} /> : undefined}
     >
       {q.isLoading ? (

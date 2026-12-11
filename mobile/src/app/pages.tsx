@@ -18,7 +18,7 @@ export default function Pages() {
   const q = usePages(me);
   const follow = useFollow();
   return (
-    <Screen title="Pages" back>
+    <Screen title="Pages" back padded>
       {q.isLoading ? (
         <View style={{ gap: 16 }}>
           {[0, 1, 2, 3].map((i) => (

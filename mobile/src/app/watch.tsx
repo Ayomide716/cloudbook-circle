@@ -18,7 +18,7 @@ export default function Watch() {
   const { colors } = useTheme();
   const q = useWatch();
   return (
-    <Screen title="Watch" back>
+    <Screen title="Watch" back padded>
       {q.isLoading ? (
         <View style={{ gap: 12 }}>
           {[0, 1].map((i) => (

@@ -133,7 +133,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
   };
 
   return (
-    <Sheet open={!!targetId} onClose={onClose} height={0.78}>
+    <Sheet open={!!targetId} onClose={onClose} height={0.6} expandTo={0.92}>
       <View style={[styles.title, { borderColor: colors.border }]}>
         <Text variant="sectionTitle">Comments</Text>
       </View>

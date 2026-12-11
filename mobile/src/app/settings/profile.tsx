@@ -113,7 +113,7 @@ export default function EditProfile() {
   };
 
   return (
-    <Screen title="Edit profile" back>
+    <Screen title="Edit profile" back padded>
       <PressableScale
         scaleTo={0.99}
         onPress={() => changePhoto("cover")}

@@ -119,11 +119,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
             <Text variant="second" tone="muted" numberOfLines={1}>
               with{" "}
               {post.tags.slice(0, 2).map((t, i) => (
-                <Text
-                  key={t.id}
-                  variant="second"
-                  onPress={() => router.push({ pathname: "/profile/[id]", params: { id: t.id } })}
-                >
+                <Text key={t.id} variant="second" onPress={() => router.push({ pathname: "/profile/[id]", params: { id: t.id } })}>
                   {i ? " and " : ""}
                   {t.name}
                 </Text>

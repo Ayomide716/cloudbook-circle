@@ -28,6 +28,8 @@ type Props = {
   actions?: ReactNode;
   /** The tab this page belongs to: tapping that tab again scrolls back to the top. */
   tab?: string;
+  /** Keep the content off the screen's edges (the page margin). Leave off for edge-to-edge content. */
+  padded?: boolean;
   children: ReactNode;
 };
 
@@ -36,7 +38,7 @@ type Props = {
  * 40 px, folds into a small centred title in the bar, One UI style. The page runs edge to edge,
  * under the status bar, with its bar turning solid as content passes beneath it.
  */
-export function Screen({ title, back, actions, tab, children }: Props) {
+export function Screen({ title, back, actions, tab, padded = false, children }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const bottom = useBottomSpace();
@@ -98,7 +100,7 @@ export function Screen({ title, back, actions, tab, children }: Props) {
             {title}
           </Text>
         </Animated.View>
-        {children}
+        {padded ? <View style={{ paddingHorizontal: space.page }}>{children}</View> : children}
       </Animated.ScrollView>
 
       <View pointerEvents="box-none" style={[styles.bar, { paddingTop: insets.top, height: insets.top + HEADER_HEIGHT }]}>
