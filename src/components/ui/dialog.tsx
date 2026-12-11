@@ -20,7 +20,7 @@ const DialogOverlay = React.forwardRef<
     ref={ref}
     className={cn(
       // The same dim as the other sheets (menus, comments), so every pop-up feels like one family.
-      "fixed inset-0 z-50 bg-black/55 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className,
     )}
     {...props}
@@ -119,7 +119,7 @@ const DialogContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={setContent}
         className={cn(
-          "fixed left-0 right-0 bottom-[var(--keyboard-inset,0px)] z-50 grid w-full max-h-[calc(90dvh-var(--keyboard-inset,0px))] overflow-y-auto overscroll-contain gap-4 border bg-background p-4 sm:p-6 shadow-lg duration-200 rounded-t-3xl max-sm:pt-7 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:left-[50%] sm:top-[50%] sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] sm:max-w-lg sm:rounded-2xl sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95 sm:data-[state=closed]:slide-out-to-left-1/2 sm:data-[state=closed]:slide-out-to-top-[48%] sm:data-[state=open]:slide-in-from-left-1/2 sm:data-[state=open]:slide-in-from-top-[48%]",
+          "fixed left-0 right-0 bottom-[var(--keyboard-inset,0px)] z-50 grid w-full max-h-[calc(90dvh-var(--keyboard-inset,0px))] overflow-y-auto overscroll-contain gap-4 border bg-background p-4 sm:p-6 shadow-lg duration-200 data-[state=open]:duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)] rounded-t-[28px] max-sm:pt-7 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:left-[50%] sm:top-[50%] sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] sm:max-w-lg sm:rounded-2xl sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95 sm:data-[state=closed]:slide-out-to-left-1/2 sm:data-[state=closed]:slide-out-to-top-[48%] sm:data-[state=open]:slide-in-from-left-1/2 sm:data-[state=open]:slide-in-from-top-[48%]",
           className,
         )}
         {...props}
@@ -175,7 +175,7 @@ const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("text-lg font-semibold leading-none tracking-tight", className)}
+    className={cn("font-display text-[22px] font-medium leading-tight tracking-tight", className)}
     {...props}
   />
 ));
