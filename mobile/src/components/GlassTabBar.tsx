@@ -1,8 +1,9 @@
 import { BlurView } from "expo-blur";
-import { useRef, useState, type ComponentRef, type RefObject } from "react";
+import { useEffect, useState, type ComponentRef, type RefObject } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
+  cancelAnimation,
   interpolate,
   useAnimatedStyle,
   useDerivedValue,
@@ -11,30 +12,21 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { haptic } from "@/lib/haptics";
 import { emitTabReselect } from "@/lib/tab-events";
 import { Icon, type SolarName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, palette, spring } from "@/theme/tokens";
 import { PressableScale } from "./PressableScale";
-import {
-  TAB_BAR_GAP,
-  TAB_BAR_HEIGHT,
-  TAB_BAR_SLIM_HEIGHT,
-} from "./TabBarContext";
+import { TAB_BAR_GAP, TAB_BAR_HEIGHT, TAB_BAR_SLIM_HEIGHT } from "./TabBarContext";
 import { Text } from "./Text";
 import { CreateMenu } from "./CreateMenu";
 
 export type TabName = "home" | "reels" | "chats" | "menu";
 
 /** The five columns: Create sits in the middle and never takes the highlight. */
-const COLUMNS: (TabName | "create")[] = [
-  "home",
-  "reels",
-  "create",
-  "chats",
-  "menu",
-];
+const COLUMNS: (TabName | "create")[] = ["home", "reels", "create", "chats", "menu"];
 const TABS: Record<TabName, { label: string; icon: SolarName }> = {
   home: { label: "Home", icon: "Home" },
   reels: { label: "Reels", icon: "Film" },
@@ -58,19 +50,15 @@ const landing = (at: number) => {
 
 /**
  * The tab bar: a frosted glass pill floating 12 px above the gesture bar, with a softer pill
- * that slides to the open tab (spring.snappy). Drag along the bar to move the highlight, with
+ * that glides to the open tab. Drag along the bar to move the highlight, with
  * a tick at each tab passed; tapping the open tab scrolls its page to the top. Scrolling down
  * slims it (labels tuck away). Over Reels it turns dark glass.
  */
 const ROW_PAD = 6;
+// A soft, settled glide: no wobble, and slow enough to see it travel.
+const GLIDE = { stiffness: 260, damping: 30, mass: 1 };
 
-export function GlassTabBar({
-  active,
-  onSwitch,
-  slim,
-  blurTarget,
-  badges = {},
-}: Props) {
+export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {} }: Props) {
   const theme = useTheme();
   const dark = active === "reels" || theme.scheme === "dark";
   const colors = dark ? palette.dark : palette.light;
@@ -84,64 +72,63 @@ export function GlassTabBar({
   // The bar's inner row: its width less the 1 px border and the 6 px padding on each side. Every
   // tab is an equal fifth of it, so the highlight is worked out from the same animated width the
   // bar uses, and stays centred on its tab while the bar slims or the screen changes size.
-  const inner = useDerivedValue(
-    () => interpolate(slim.value, [0, 1], [fullW, slimW]) - 2 - ROW_PAD * 2,
-    [fullW, slimW],
-  );
+  const inner = useDerivedValue(() => interpolate(slim.value, [0, 1], [fullW, slimW]) - 2 - ROW_PAD * 2, [fullW, slimW]);
+  // Where the highlight is, in columns (0 to 4). It lives on the UI thread: a tap starts the glide
+  // at once, before the new screen renders, and a drag moves it with the finger frame by frame.
+  const x = useSharedValue(activeCol);
   const dragging = useSharedValue(0);
-  const dragAt = useSharedValue(activeCol);
-  const pos = useDerivedValue(
-    () =>
-      dragging.value ? dragAt.value : withSpring(activeCol, spring.snappy),
-    [activeCol],
-  );
-  const lastOver = useRef(activeCol);
+  const startX = useSharedValue(0);
+  const over = useSharedValue(activeCol);
 
-  const columnAt = (x: number) =>
-    Math.min(4, Math.max(0, (x - ROW_PAD) / (inner.value / 5) - 0.5));
+  // The tab can also change from elsewhere (a link, the back button): glide there too.
+  useEffect(() => {
+    if (!dragging.value) x.value = withSpring(activeCol, GLIDE);
+    over.value = activeCol;
+  }, [activeCol, dragging, x, over]);
+
+  const switchTo = (col: number) => {
+    const target = COLUMNS[col] as TabName;
+    if (target !== active) onSwitch(target);
+  };
+
   const pan = usePanGesture({
-    runOnJS: true,
     activeOffsetX: [-8, 8],
     failOffsetY: [-14, 14],
-    onActivate: (e) => {
-      dragAt.value = columnAt(e.x);
+    onActivate: () => {
+      cancelAnimation(x);
+      startX.value = x.value;
       dragging.value = 1;
-      lastOver.current = activeCol;
     },
     onUpdate: (e) => {
-      const at = columnAt(e.x);
-      dragAt.value = at;
-      const over = landing(at);
-      if (over !== lastOver.current) {
-        lastOver.current = over;
-        haptic.tick();
+      const cell = inner.value / 5;
+      x.value = Math.min(4, Math.max(0, startX.value + e.translationX / cell));
+      const land = landing(x.value);
+      if (land !== over.value) {
+        over.value = land;
+        scheduleOnRN(haptic.tick);
       }
     },
     onDeactivate: (e) => {
-      const target = COLUMNS[landing(columnAt(e.x))] as TabName;
+      const cell = inner.value / 5;
+      // A flick carries it a little further, as a thrown thing would.
+      const land = landing(Math.min(4, Math.max(0, x.value + (e.velocityX / cell) * 0.12)));
       dragging.value = 0;
-      if (target !== active) onSwitch(target);
+      x.value = withSpring(land, { ...GLIDE, velocity: e.velocityX / cell });
+      scheduleOnRN(switchTo, land);
     },
   });
 
   const bar = useAnimatedStyle(() => ({
     width: interpolate(slim.value, [0, 1], [fullW, slimW]),
-    height: interpolate(
-      slim.value,
-      [0, 1],
-      [TAB_BAR_HEIGHT, TAB_BAR_SLIM_HEIGHT],
-    ),
+    height: interpolate(slim.value, [0, 1], [TAB_BAR_HEIGHT, TAB_BAR_SLIM_HEIGHT]),
   }));
   const pill = useAnimatedStyle(() => {
     const cell = inner.value / 5;
     // Clamped, so a spring's overshoot never carries it past the first or last tab.
-    const at = Math.min(4, Math.max(0, pos.value));
+    const at = Math.min(4, Math.max(0, x.value));
     return {
       width: cell,
-      transform: [
-        { translateX: ROW_PAD + at * cell },
-        { scale: withSpring(dragging.value ? 1.06 : 1, spring.snappy) },
-      ],
+      transform: [{ translateX: ROW_PAD + at * cell }, { scale: withSpring(dragging.value ? 1.06 : 1, spring.snappy) }],
     };
   });
   const label = useAnimatedStyle(() => ({
@@ -156,28 +143,20 @@ export function GlassTabBar({
 
   const press = (tab: TabName) => {
     haptic.tick();
-    if (tab === active) emitTabReselect(tab);
-    else onSwitch(tab);
+    if (tab === active) return emitTabReselect(tab);
+    const col = COLUMNS.indexOf(tab);
+    over.value = col;
+    x.value = withSpring(col, GLIDE);
+    onSwitch(tab);
   };
 
   return (
     <>
-      <CreateMenu
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        bottom={insets.bottom + TAB_BAR_GAP + TAB_BAR_HEIGHT + 10}
-      />
-      <View
-        pointerEvents="box-none"
-        style={[styles.dock, { bottom: insets.bottom + TAB_BAR_GAP }]}
-      >
+      <CreateMenu open={menuOpen} onClose={() => setMenuOpen(false)} bottom={insets.bottom + TAB_BAR_GAP + TAB_BAR_HEIGHT + 10} />
+      <View pointerEvents="box-none" style={[styles.dock, { bottom: insets.bottom + TAB_BAR_GAP }]}>
         <Animated.View
           accessibilityRole="tablist"
-          style={[
-            styles.bar,
-            { borderColor: colors.glassBorder, shadowColor: colors.shadow },
-            bar,
-          ]}
+          style={[styles.bar, { borderColor: colors.glassBorder, shadowColor: colors.shadow }, bar]}
         >
           <BlurView
             intensity={dark ? 40 : 50}
@@ -186,13 +165,9 @@ export function GlassTabBar({
             blurTarget={blurTarget}
             style={StyleSheet.absoluteFill}
           />
-          <View
-            style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]}
-          />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
           {/* A soft highlight along the top edge, like light on glass. */}
-          <View
-            style={[styles.edge, { backgroundColor: colors.glassPillEdge }]}
-          />
+          <View style={[styles.edge, { backgroundColor: colors.glassPillEdge }]} />
           <GestureDetector gesture={pan}>
             <View style={styles.row}>
               <Animated.View
@@ -230,11 +205,7 @@ export function GlassTabBar({
                             dot,
                           ]}
                         >
-                          <Icon
-                            name="Plus"
-                            size={18}
-                            color={colors.background}
-                          />
+                          <Icon name="Plus" size={18} color={colors.background} />
                         </Animated.View>
                       </PressableScale>
                     </View>
@@ -249,9 +220,7 @@ export function GlassTabBar({
                     key={col}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: on }}
-                    accessibilityLabel={
-                      badge > 0 ? `${t.label}, ${badge} new` : t.label
-                    }
+                    accessibilityLabel={badge > 0 ? `${t.label}, ${badge} new` : t.label}
                     scaleTo={0.9}
                     onPress={() => press(col)}
                     style={styles.cell}
@@ -279,9 +248,7 @@ export function GlassTabBar({
                         style={[
                           styles.label,
                           {
-                            fontFamily: on
-                              ? fonts.sansSemiBold
-                              : fonts.sansMedium,
+                            fontFamily: on ? fonts.sansSemiBold : fonts.sansMedium,
                           },
                         ]}
                         color={tint}

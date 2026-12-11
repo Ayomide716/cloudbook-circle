@@ -33,15 +33,7 @@ const RISE = { stiffness: 520, damping: 44, mass: 0.9 };
  * It stays mounted and is moved by one value on the UI thread, so opening it costs no render:
  * the first tap is as quick as the tenth.
  */
-export function CreateMenu({
-  open,
-  onClose,
-  bottom,
-}: {
-  open: boolean;
-  onClose: () => void;
-  bottom: number;
-}) {
+export function CreateMenu({ open, onClose, bottom }: { open: boolean; onClose: () => void; bottom: number }) {
   const { colors } = useTheme();
   const toast = useToast();
   const reduce = useReducedMotion();
@@ -54,23 +46,16 @@ export function CreateMenu({
       setShown(true);
       p.value = reduce ? withTiming(1, { duration: 120 }) : withSpring(1, RISE);
     } else {
-      p.value = withTiming(
-        0,
-        { duration: reduce ? 100 : 150, easing: ease.out },
-        (done) => {
-          if (done) scheduleOnRN(setShown, false);
-        },
-      );
+      p.value = withTiming(0, { duration: reduce ? 100 : 150, easing: ease.out }, (done) => {
+        if (done) scheduleOnRN(setShown, false);
+      });
     }
   }, [open, reduce, p]);
 
   const scrim = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value) }));
   const menu = useAnimatedStyle(() => ({
     opacity: interpolate(p.value, [0, 0.5], [0, 1], Extrapolation.CLAMP),
-    transform: [
-      { translateY: (1 - p.value) * 14 },
-      { scale: 0.92 + 0.08 * p.value },
-    ],
+    transform: [{ translateY: (1 - p.value) * 14 }, { scale: 0.92 + 0.08 * p.value }],
   }));
 
   return (
@@ -81,11 +66,7 @@ export function CreateMenu({
       importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
     >
       <Animated.View style={[StyleSheet.absoluteFill, scrim]}>
-        <Pressable
-          accessibilityLabel="Close menu"
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
-          onPress={onClose}
-        />
+        <Pressable accessibilityLabel="Close menu" style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} onPress={onClose} />
       </Animated.View>
       <Animated.View
         style={[
