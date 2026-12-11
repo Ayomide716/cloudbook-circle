@@ -119,15 +119,17 @@ jobs:
 
       # The release key lives only in two repo secrets (EMBER_KEYSTORE_BASE64 and
       # EMBER_KEYSTORE_PASSWORD, alias "ember"; see docs/android.md). Every APK must be signed with
-      # the same key, or it won't install over the last one, so the build stops without it.
+      # the same key, or it won't install over the last one. Without them it keeps the old test key.
       - name: Sign with the release key
         env:
           EMBER_KEYSTORE_BASE64: ${{ secrets.EMBER_KEYSTORE_BASE64 }}
           EMBER_KEYSTORE_PASSWORD: ${{ secrets.EMBER_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$EMBER_KEYSTORE_BASE64" ] || [ -z "$EMBER_KEYSTORE_PASSWORD" ]; then
-            echo "::error::The EMBER_KEYSTORE_BASE64 and EMBER_KEYSTORE_PASSWORD secrets are missing (see docs/android.md)."
-            exit 1
+            # Until the secrets are added, the APK keeps the key earlier test APKs used, so it
+            # installs over them. Phones reinstall once when the release key takes over.
+            echo "::warning::No EMBER_KEYSTORE secrets yet (see docs/android.md): this APK is signed with the old test key."
+            exit 0
           fi
           printf '%s' "$EMBER_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > android/app/ember-release.keystore
           if ! keytool -list -keystore android/app/ember-release.keystore -storepass "$EMBER_KEYSTORE_PASSWORD" -alias ember > /dev/null; then
