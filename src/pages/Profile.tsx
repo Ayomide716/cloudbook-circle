@@ -502,7 +502,7 @@ const Profile = () => {
                 <AvatarImage src={profile.avatar_url || undefined} alt="" />
                 <AvatarFallback className="text-3xl">{profile.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
               </Avatar>
-              <h1 className="text-xl font-bold mb-1">You blocked {name}</h1>
+              <h1 className="font-display text-2xl font-medium mb-1">You blocked {name}</h1>
               <p className="text-muted-foreground mb-6">You won't see each other's posts, and you can't message or add each other as friends.</p>
               <Button
               variant="secondary"
@@ -520,7 +520,7 @@ const Profile = () => {
             </> :
           <>
               <Ban className="h-12 w-12 text-muted-foreground mx-auto mb-4" aria-hidden="true" />
-              <h1 className="text-xl font-bold mb-1">This profile isn't available</h1>
+              <h1 className="font-display text-2xl font-medium mb-1">This profile isn't available</h1>
               <p className="text-muted-foreground mb-6">The link may be broken, or the profile may have been removed.</p>
               <Button variant="secondary" onClick={() => navigate("/")}>Go to feed</Button>
             </>

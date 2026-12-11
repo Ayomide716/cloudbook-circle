@@ -43,7 +43,7 @@ const PostInsightsDialog = ({ postId, open, onOpenChange }: { postId: string; op
   const stat = (icon: React.ReactNode, value: number, label: string) => (
     <div className="flex flex-col items-center gap-1 rounded-2xl bg-secondary/70 px-2 py-3">
       <span className="text-muted-foreground">{icon}</span>
-      <span className="text-xl font-bold tabular-nums">{value.toLocaleString()}</span>
+      <span className="font-display text-[22px] font-medium tabular-nums">{value.toLocaleString()}</span>
       <span className="text-xs text-muted-foreground">{label}</span>
     </div>
   );

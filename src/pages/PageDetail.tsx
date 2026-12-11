@@ -422,7 +422,7 @@ const PageDetail = () => {
                 </div>
               </div>
               <div className="mt-3">
-                <h1 className="text-xl sm:text-2xl font-bold break-words">{page.name}</h1>
+                <h1 className="font-display text-[26px] sm:text-3xl font-medium leading-tight break-words">{page.name}</h1>
                 <p className="text-sm text-muted-foreground">
                   {pageCategoryLabel(page.category)} · {page.followers_count ?? 0} {page.followers_count === 1 ? "follower" : "followers"}
                 </p>

@@ -449,7 +449,7 @@ const Marketplace = () => {
                 </div>
               )}
               <div className="space-y-3">
-                <p className="text-2xl font-bold text-primary">{formatPrice(Number(detailListing.price))}</p>
+                <p className="font-display text-[28px] font-medium text-primary">{formatPrice(Number(detailListing.price))}</p>
                 <div className="flex flex-wrap gap-2">
                   <Badge variant="secondary" className="capitalize">{detailListing.category}</Badge>
                   <Badge variant="outline" className="capitalize">{detailListing.condition}</Badge>
