@@ -119,7 +119,8 @@
         // Start once the display font is in (at most 0.5s), so the letters don't change shape mid-way.
         var go = function () { el.classList.add("go"); };
         if (document.fonts && document.fonts.load) {
-          Promise.race([document.fonts.load('800 56px "Figtree Variable"'), new Promise(function (r) { setTimeout(r, 500); })]).then(go, go);
+          // The wordmark is set in Newsreader; wait for that one (it was waiting on the wrong font).
+          Promise.race([document.fonts.load('500 60px "Newsreader Variable"'), new Promise(function (r) { setTimeout(r, 350); })]).then(go, go);
         } else go();
         var shownAt = Date.now(), gone = false;
         var finish = function () { if (gone) return; gone = true; el.classList.add("out"); setTimeout(function () { el.remove(); }, 320); };

@@ -19,6 +19,7 @@ import {
   Download,
   History,
   LayoutDashboard,
+  UserPlus,
 } from "@/components/icons";
 import Navigation from "@/components/Navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -31,55 +32,53 @@ import { useEffectEvent } from "@/hooks/use-effect-event";
 import { cn } from "@/lib/utils";
 import { features } from "@/lib/features";
 import { disablePush } from "@/lib/web-push";
-import InviteFriends from "@/components/InviteFriends";
+import { inviteUrl } from "@/lib/referral";
 import GroupShortcuts from "@/components/GroupShortcuts";
 import QrScanner from "@/components/QrScanner";
 
-interface Shortcut {
+/** A place in the grid of small ink icons. */
+interface Place {
   icon: LucideIcon;
   label: string;
   path: string;
-  adminOnly?: boolean;
-  /** Muted for now (see features.extras). */
+  /** Muted for now (see features.extras): Watch, Marketplace, Pages and Ad Manager come back here. */
   extra?: boolean;
-  group: "discover" | "yours";
 }
 
-/** The four at the top of the menu: one tap to the things you open most. */
-const QUICK: { icon: LucideIcon; label: string; path: string; tint: string }[] = [
-  // Earthy inks, the same family as Settings' icon tiles.
-  { icon: Users, label: "Friends", path: "/friends", tint: "bg-foreground/[0.06] text-foreground dark:bg-foreground/10" },
-  { icon: UsersRound, label: "Groups", path: "/groups", tint: "bg-foreground/[0.06] text-foreground dark:bg-foreground/10" },
-  { icon: Bookmark, label: "Saved", path: "/saved", tint: "bg-foreground/[0.06] text-foreground dark:bg-foreground/10" },
-  { icon: CalendarDays, label: "Events", path: "/events", tint: "bg-foreground/[0.06] text-foreground dark:bg-foreground/10" },
+/**
+ * Every place, as one tidy grid of small icons, four across. Adding Watch, Marketplace or Ad
+ * Manager later adds a row, not a screen of scrolling. (Home, Reels and Chats are tabs.)
+ */
+const PLACES: Place[] = [
+  { icon: Users, label: "Friends", path: "/friends" },
+  { icon: UsersRound, label: "Groups", path: "/groups" },
+  { icon: Bookmark, label: "Saved", path: "/saved" },
+  { icon: CalendarDays, label: "Events", path: "/events" },
+  { icon: Compass, label: "Explore", path: "/explore" },
+  { icon: History, label: "Archive", path: "/story-archive" },
+  { icon: Download, label: "Downloads", path: "/offline-videos" },
+  { icon: MonitorPlay, label: "Watch", path: "/watch", extra: true },
+  { icon: ShoppingBag, label: "Marketplace", path: "/marketplace", extra: true },
+  { icon: FileText, label: "Pages", path: "/pages", extra: true },
+  { icon: Megaphone, label: "Ads", path: "/ads", extra: true },
 ];
 
-// The rest, in two short lists. (Home, Reels and Chats are tabs; notifications are the bell.)
-const SHORTCUTS: Shortcut[] = [
-  { icon: Compass, label: "Explore", path: "/explore", group: "discover" },
-  { icon: MonitorPlay, label: "Watch", path: "/watch", extra: true, group: "discover" },
-  { icon: ShoppingBag, label: "Marketplace", path: "/marketplace", extra: true, group: "discover" },
-  { icon: FileText, label: "Pages", path: "/pages", extra: true, group: "discover" },
-  { icon: History, label: "Story archive", path: "/story-archive", group: "yours" },
-  { icon: Download, label: "Offline videos", path: "/offline-videos", group: "yours" },
-  { icon: Megaphone, label: "Ad Manager", path: "/ads", extra: true, group: "yours" },
-];
-
-/** One row of the menu: an icon, its name and a chevron. */
-const MenuRow = ({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick: () => void }) => (
+/** One quiet row at the bottom: an icon, its name and a chevron. */
+const MenuRow = ({ icon: Icon, label, onClick, danger }: { icon: LucideIcon; label: string; onClick: () => void; danger?: boolean }) => (
   <button
     type="button"
     onClick={onClick}
-    className="flex h-[54px] w-full items-center gap-3.5 pl-4 pr-3 text-left transition-colors first:rounded-t-[20px] last:rounded-b-[20px] hover:bg-accent/60 active:bg-accent"
+    className={cn("flex h-12 w-full items-center gap-3 px-4 text-left transition-colors first:rounded-t-2xl last:rounded-b-2xl hover:bg-accent/60 active:bg-accent", danger && "text-destructive")}
   >
-    <Icon className="h-6 w-6 shrink-0 text-foreground" />
-    <span className="flex-1 text-base font-medium">{label}</span>
-    <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/70" />
+    <Icon className={cn("h-5 w-5 shrink-0", danger ? "text-destructive" : "text-muted-foreground")} />
+    <span className="flex-1 text-[15px] font-medium">{label}</span>
+    {!danger && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />}
   </button>
 );
 
-/** The legal pages and (for admins) the admin page. Settings is the icon at the top. */
+/** Settings, the legal pages and (for admins) the admin page, then log out. */
 const ROWS: { icon: LucideIcon; label: string; path: string; adminOnly?: boolean }[] = [
+  { icon: Settings, label: "Settings and privacy", path: "/settings" },
   { icon: FileText, label: "Terms of service", path: "/terms" },
   { icon: Shield, label: "Privacy policy", path: "/privacy" },
   { icon: LayoutDashboard, label: "Admin", path: "/admin", adminOnly: true },
@@ -168,13 +167,27 @@ const Menu = () => {
 
   const initial = profile?.full_name?.[0]?.toUpperCase() || "U";
 
-  const card = "rounded-[20px] bg-card dark:border dark:border-border";
-  const sectionLabel = "px-1 pb-2 pt-5 font-display text-[19px] font-medium text-foreground";
-  const visible = (s: Shortcut) => (!s.adminOnly || isAdmin) && (!s.extra || features.extras);
+  const card = "rounded-2xl bg-card dark:border dark:border-border";
+  const places = PLACES.filter((p) => !p.extra || features.extras);
+
+  // Invite is a tile too: the phone's share sheet, or the link copied where there's none.
+  const invite = async () => {
+    if (!userId) return;
+    const url = inviteUrl(userId);
+    if (navigator.share) {
+      try { await navigator.share({ title: "Join me on Ember", url }); return; }
+      catch (e) { if ((e as Error)?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast({ title: "Invite link copied", variant: "success" }); }
+    catch { toast({ title: "Your invite link", description: url }); }
+  };
+
+  const tile = "relative flex flex-col items-center gap-1.5 rounded-xl py-1.5 text-[12px] font-medium text-foreground active:opacity-60";
+  const iconBox = "flex h-11 w-11 items-center justify-center rounded-[14px] bg-foreground/[0.05] dark:bg-foreground/10";
 
   return (
-    // A soft grey page with white cards on it, so each group of things reads as one block.
-    // The grey runs on under the floating tab bar too (the page's room for it), so no lighter strip shows.
+    // A soft page with cards on it. The colour runs on under the floating tab bar too, so no
+    // lighter strip shows.
     <div className="min-h-screen bg-secondary dark:bg-background max-md:-mb-[calc(6.75rem+env(safe-area-inset-bottom,0px))] max-md:pb-[calc(6.75rem+env(safe-area-inset-bottom,0px))]">
       <Navigation currentUserId={userId || undefined} />
 
@@ -182,33 +195,31 @@ const Menu = () => {
         <div className="flex h-12 items-center justify-between">
           <h1 className="font-display text-[28px] font-medium tracking-tight">Menu</h1>
           <button type="button" onClick={() => navigate("/settings")} aria-label="Settings and privacy" className="-mr-2.5 flex h-11 w-11 items-center justify-center rounded-full text-foreground active:bg-card">
-            <Settings className="h-6 w-6" />
+            <Settings className="h-[22px] w-[22px]" />
           </button>
         </div>
 
-        {/* You: photo and name open your profile; the square on the right scans a friend's code. */}
+        {/* You, in one slim row: photo and name open your profile; the icon scans a friend's code. */}
         <section className={cn(card, "overflow-hidden")}>
-          <div className="flex items-center gap-3 p-3.5">
+          <div className="flex items-center gap-3 py-2.5 pl-3 pr-2">
             <button type="button" onClick={() => userId && navigate(`/profile/${userId}`)} aria-label="View your profile" className="flex min-w-0 flex-1 items-center gap-3 text-left">
-              <Avatar className="h-14 w-14 shrink-0">
+              <Avatar className="h-10 w-10 shrink-0">
                 <AvatarImage src={profile?.avatar_url || undefined} alt="" />
-                <AvatarFallback className={cn("text-lg font-bold", profile ? "bg-secondary text-foreground" : "animate-pulse bg-muted text-transparent")}>{initial}</AvatarFallback>
+                <AvatarFallback className={cn("text-sm font-bold", profile ? "bg-secondary text-foreground" : "animate-pulse bg-muted text-transparent")}>{initial}</AvatarFallback>
               </Avatar>
               <span className="min-w-0 flex-1">
                 {profile || loadFailed ? (
-                  <span className="block truncate font-display text-[21px] font-medium leading-6">{profile?.full_name || "Your profile"}</span>
+                  <span className="block truncate text-[16px] font-semibold leading-5">{profile?.full_name || "Your profile"}</span>
                 ) : (
-                  <Skeleton className="mb-1 h-5 w-32" />
+                  <Skeleton className="mb-1 h-4 w-28" />
                 )}
-                {friendCount === null && loadFailed ? (
-                  <span className="block truncate text-sm text-muted-foreground">Couldn't load. Check your connection.</span>
-                ) : (
-                  <span className="block truncate text-sm text-muted-foreground">View your profile</span>
-                )}
+                <span className="block truncate text-[13px] text-muted-foreground">
+                  {friendCount === null && loadFailed ? "Couldn't load. Check your connection." : "View your profile"}
+                </span>
               </span>
             </button>
-            <button type="button" onClick={() => setScanning(true)} aria-label="Scan a QR code" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-foreground active:bg-muted">
-              <ScanLine className="h-[22px] w-[22px]" />
+            <button type="button" onClick={() => setScanning(true)} aria-label="Scan a QR code" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground active:bg-secondary">
+              <ScanLine className="h-5 w-5" />
             </button>
           </div>
           {loadFailed && (
@@ -222,70 +233,46 @@ const Menu = () => {
         </section>
         <QrScanner open={scanning} onClose={closeScanner} />
 
-        {/* The four you open most, one tap each. Friends shows how many requests are waiting. */}
-        <nav aria-label="Shortcuts" className={cn(card, "mt-3 grid grid-cols-4 px-1 pb-3 pt-3.5")}>
-          {QUICK.map((q) => {
-            const count = q.path === "/friends" ? requestCount : 0;
+        {/* Every place in one grid of small ink icons. Friends shows how many requests are waiting. */}
+        <nav aria-label="Places" className={cn(card, "mt-3 grid grid-cols-4 gap-y-1 px-1.5 py-2.5")}>
+          {places.map((p) => {
+            const count = p.path === "/friends" ? requestCount : 0;
             return (
               <button
-                key={q.path}
+                key={p.path}
                 type="button"
-                onClick={() => navigate(q.path)}
-                aria-label={count > 0 ? `${q.label}, ${count} ${count === 1 ? "request" : "requests"}` : q.label}
-                className="relative flex flex-col items-center gap-1.5 rounded-xl py-0.5 text-[13px] font-semibold active:opacity-70"
+                onClick={() => navigate(p.path)}
+                aria-label={count > 0 ? `${p.label}, ${count} ${count === 1 ? "request" : "requests"}` : p.label}
+                className={tile}
               >
-                <span className={cn("flex h-[46px] w-[46px] items-center justify-center rounded-[15px]", q.tint)}>
-                  <q.icon className="h-6 w-6" />
-                </span>
-                {q.label}
+                <span className={iconBox}><p.icon className="h-[22px] w-[22px]" /></span>
+                <span className="max-w-full truncate px-0.5">{p.label}</span>
                 {count > 0 && (
-                  <span className="absolute -top-1 left-1/2 ml-3 h-[18px] min-w-[18px] rounded-full bg-badge px-1 text-center text-[11px] font-bold leading-[18px] text-white ring-2 ring-card">
+                  <span className="absolute left-1/2 top-0.5 ml-2.5 h-[17px] min-w-[17px] rounded-full bg-badge px-1 text-center text-[10.5px] font-bold leading-[17px] text-white ring-2 ring-card">
                     {count > 9 ? "9+" : count}
                   </span>
                 )}
               </button>
             );
           })}
+          <button type="button" onClick={() => void invite()} className={tile} aria-label="Invite friends">
+            <span className={iconBox}><UserPlus className="h-[22px] w-[22px]" /></span>
+            Invite
+          </button>
         </nav>
 
-        {userId && <div className="mt-3 empty:hidden [&>section]:rounded-[20px] [&>section]:border-0 dark:[&>section]:border">
-          <GroupShortcuts userId={userId} />
+        {/* Your groups, as small thumbnails in one sideways row. */}
+        {userId && <div className="mt-3 empty:hidden">
+          <GroupShortcuts userId={userId} compact />
         </div>}
 
-        {SHORTCUTS.some((s) => s.group === "discover" && visible(s)) && (
-          <>
-            <h2 className={sectionLabel}>Discover</h2>
-            <section className={cn(card, "divide-y divide-border/60")}>
-              {SHORTCUTS.filter((s) => s.group === "discover" && visible(s)).map((s) => (
-                <MenuRow key={s.path} icon={s.icon} label={s.label} onClick={() => navigate(s.path)} />
-              ))}
-            </section>
-          </>
-        )}
-
-        <h2 className={sectionLabel}>Your stuff</h2>
-        <section className={cn(card, "divide-y divide-border/60")}>
-          {SHORTCUTS.filter((s) => s.group === "yours" && visible(s)).map((s) => (
-            <MenuRow key={s.path} icon={s.icon} label={s.label} onClick={() => navigate(s.path)} />
-          ))}
-        </section>
-
-        {userId && <div className="mt-3 [&>*]:rounded-[20px] [&>*]:border-0 dark:[&>*]:border">
-          <InviteFriends userId={userId} />
-        </div>}
-
-        {/* Terms, privacy and (for admins) the admin page; Settings is the icon at the top */}
-        <h2 className={sectionLabel}>Legal</h2>
-        <section className={cn(card, "divide-y divide-border/60")}>
+        {/* The rest: a short, quiet list. */}
+        <section className={cn(card, "mt-3 divide-y divide-border/50")}>
           {ROWS.filter((r) => !r.adminOnly || isAdmin).map((r) => (
             <MenuRow key={r.path} icon={r.icon} label={r.label} onClick={() => navigate(r.path)} />
           ))}
+          <MenuRow icon={LogOut} label="Log out" onClick={() => void handleLogout()} danger />
         </section>
-
-        <Button variant="ghost" onClick={handleLogout} className={cn(card, "mt-3 h-[52px] w-full text-base font-semibold text-destructive hover:bg-card hover:text-destructive")}>
-          <LogOut className="mr-2 h-4 w-4" />
-          Log out
-        </Button>
       </div>
     </div>
   );

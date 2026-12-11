@@ -254,6 +254,9 @@ const GroupVideoCall = ({
       });
   });
 
+  // Set once you've left, so a screen share that finishes opening afterwards is stopped at once.
+  const left = useRef(false);
+
   // A voice room's creator ended it.
   const onRoomEnded = useEffectEvent(() => {
     toast({ title: `${groupName} was ended` });
@@ -262,20 +265,30 @@ const GroupVideoCall = ({
   });
 
   const leave = useEffectEvent(() => {
+    left.current = true;
     for (const id of [...pcsRef.current.keys()]) closePeer(id);
+    // Let go of the microphone, camera and screen share straight away.
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
     screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+    localStreamRef.current = null;
+    screenStreamRef.current = null;
+    setLocalPreview(null);
     if (channelRef.current) supabase.removeChannel(channelRef.current);
     channelRef.current = null;
   });
 
   useEffect(() => {
     let cancelled = false;
+    left.current = false;
     join(() => cancelled);
+    // Closing the app or the tab mid-call lets go of the microphone too.
+    const onPageHide = () => leave();
+    window.addEventListener("pagehide", onPageHide);
     const timer = setInterval(() => setCallDuration((d) => d + 1), 1000);
     const retry = setInterval(retryStuckPeers, 4000);
     return () => {
       cancelled = true;
+      window.removeEventListener("pagehide", onPageHide);
       clearInterval(timer);
       clearInterval(retry);
       leave();
@@ -318,6 +331,7 @@ const GroupVideoCall = ({
     if (!localStreamRef.current?.getVideoTracks()[0]) return;
     try {
       const screen = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      if (left.current) { screen.getTracks().forEach((t) => t.stop()); return; }
       const track = screen.getVideoTracks()[0];
       screenStreamRef.current = screen;
       replaceOutgoingVideo(track);

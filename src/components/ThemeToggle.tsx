@@ -8,9 +8,8 @@ const ThemeToggle = () => {
   const { setTheme, theme } = useTheme();
 
   const cycleTheme = () => {
-    if (theme === "light") setTheme("dark");
-    else if (theme === "dark") setTheme("system");
-    else setTheme("light");
+    const next = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
+    fadeTheme(() => setTheme(next));
   };
 
   const label = theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System";

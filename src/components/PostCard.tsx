@@ -107,7 +107,8 @@ export interface PostCardProps {
   inlineComments?: boolean;
 }
 
-// Facebook's six reactions, each a 3D emoji (see ReactionEmoji) with its label colour.
+// Six reactions. The button is always the one heart; the faces show only in the small picker
+// (hold the heart) and beside the count, so people can see which ones others picked.
 const REACTION_TYPES = [
   { type: 'like', label: 'Like', color: 'text-primary' },
   { type: 'love', label: 'Love', color: 'text-rose-500' },
@@ -867,23 +868,24 @@ const PostCard = ({
             {/* Reaction Picker */}
             {showReactions && (
               <div className="absolute bottom-full left-0 pb-2 z-20">
-                {/* The faces pop in one after another and grow under your finger, as on Facebook. */}
-                <div className="flex w-max gap-0.5 rounded-full border border-border/70 bg-card p-1.5 shadow-xl animate-in fade-in-0 zoom-in-90 slide-in-from-bottom-2 duration-200">
+                {/* A slim, quiet row: small faces that fade in, the same size as the heart beside it. */}
+                <div className="flex w-max items-center gap-0.5 rounded-full border border-border/60 bg-card px-1.5 py-1 shadow-[0_6px_20px_-8px_rgba(0,0,0,0.25)] animate-in fade-in-0 slide-in-from-bottom-1 duration-150">
                   {REACTION_TYPES.map(({ type, label }, i) => (
                     <motion.button
                       key={type}
-                      initial={{ opacity: 0, y: 14, scale: 0.4 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{ delay: i * 0.035, type: "spring", stiffness: 520, damping: 22 }}
-                      whileHover={{ scale: 1.32, y: -6 }}
-                      whileTap={{ scale: 1.2 }}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.02, duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
+                      whileHover={{ scale: 1.14, y: -2 }}
+                      whileTap={{ scale: 0.92 }}
                       onClick={() => { handleReaction(type); setShowReactions(false); }}
-                      className="group relative shrink-0 rounded-full p-1"
+                      className={cn("group relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-secondary", userReaction === type && "bg-secondary")}
                       title={label}
                       aria-label={label}
+                      aria-pressed={userReaction === type}
                     >
                       <span className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 rounded-full bg-foreground/85 px-2 py-0.5 text-[11px] font-semibold text-background opacity-0 transition-opacity group-hover:opacity-100">{label}</span>
-                      <ReactionEmoji type={type} className="h-9 w-9 max-sm:h-10 max-sm:w-10" />
+                      <ReactionEmoji type={type} className="h-[23px] w-[23px]" />
                     </motion.button>
                   ))}
                 </div>
@@ -918,14 +920,14 @@ const PostCard = ({
             {floatingReaction && (
               <motion.span
                 key={floatingReaction.key}
-                initial={{ y: 0, opacity: 1, scale: 0.7 }}
-                animate={{ y: -56, opacity: 0, scale: 1.5 }}
-                transition={{ duration: 0.75, ease: "easeOut" }}
+                initial={{ y: 0, opacity: 1, scale: 0.8 }}
+                animate={{ y: -36, opacity: 0, scale: 1.1 }}
+                transition={{ duration: 0.6, ease: "easeOut" }}
                 onAnimationComplete={() => setFloatingReaction(null)}
                 className="pointer-events-none absolute bottom-6 left-2 z-10 motion-reduce:hidden"
                 aria-hidden="true"
               >
-                <ReactionEmoji type={floatingReaction.type} className="h-8 w-8" />
+                <ReactionEmoji type={floatingReaction.type} className="h-6 w-6" />
               </motion.span>
             )}
           </div>
