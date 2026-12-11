@@ -379,7 +379,7 @@ const CreatePost = ({ currentUser, onPostCreated }: CreatePostProps) => {
                 <X className="h-6 w-6" />
               </button>
             </DialogClose>
-            <DialogTitle className="max-sm:ml-1 max-sm:flex-1 max-sm:text-left max-sm:text-[18px] max-sm:font-bold">Create post</DialogTitle>
+            <DialogTitle className="max-sm:ml-1 max-sm:flex-1 max-sm:text-left max-sm:text-[21px] max-sm:font-medium">Create post</DialogTitle>
             {/* Phones: Post sits top-right, as on Facebook, so the keyboard never hides it. */}
             <Button
               type="submit"
