@@ -4,6 +4,9 @@ import { useEffect } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { shortTime } from "@shared/time";
 import { BackButton } from "@/components/BackButton";
+import { Button } from "@/components/Button";
+import { useSaveOffline } from "@/components/useSaveOffline";
+import { playable } from "@/lib/offline";
 import { PersonRow } from "@/components/PersonRow";
 import { Text } from "@/components/Text";
 import { countViews, useWatch } from "@/lib/places";
@@ -22,7 +25,8 @@ export default function WatchVideo() {
   const insets = useSafeAreaInsets();
   useSystemBars({ icons: "light" });
   const v = useWatch().data?.find((x) => x.id === id);
-  const player = useVideoPlayer(v?.video_url ?? null, (p) => p.play());
+  const player = useVideoPlayer(playable(v?.video_url) ?? null, (p) => p.play());
+  const offline = useSaveOffline(v ? { url: v.video_url, title: v.title, thumb: v.thumbnail_url, kind: "watch", id: v.id } : null);
   useEffect(() => {
     if (v && me) countViews(me, v.id);
   }, [v, me]);
@@ -45,6 +49,20 @@ export default function WatchVideo() {
             avatar={v.profiles?.avatar_url}
             onPress={() => router.push({ pathname: "/profile/[id]", params: { id: v.user_id } })}
           />
+          <View style={{ flexDirection: "row" }}>
+            <Button
+              label={
+                offline.pct !== null
+                  ? `Saving… ${Math.round(offline.pct * 100)}%`
+                  : offline.saved
+                    ? "Saved for offline"
+                    : "Save for offline"
+              }
+              icon={offline.saved ? "CheckCircle" : "Download"}
+              variant="soft"
+              onPress={offline.toggle}
+            />
+          </View>
           {!!v.description && <Text variant="body">{v.description}</Text>}
         </ScrollView>
       )}

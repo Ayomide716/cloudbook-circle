@@ -105,6 +105,7 @@ function Shell() {
             <Stack.Screen name="watch" />
             <Stack.Screen name="watch/[id]" />
             <Stack.Screen name="watch-new" />
+            <Stack.Screen name="offline" />
             <Stack.Screen name="welcome" options={{ animation: "fade_from_bottom", gestureEnabled: false }} />
             <Stack.Screen name="admin" />
             <Stack.Screen name="archive" />

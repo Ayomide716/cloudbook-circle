@@ -1,6 +1,7 @@
 import { useEvent } from "expo";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
+import { playable } from "@/lib/offline";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -28,7 +29,8 @@ export function FeedVideo({ postId, uri, alwaysActive = false }: { postId: strin
   const [muted, setMuted] = useState(focus !== undefined && !alwaysActive);
   const [ratio, setRatio] = useState(1);
   // Cached on the phone: watched once, it plays at once next time.
-  const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
+  const local = playable(uri) ?? uri;
+  const player = useVideoPlayer({ uri: local, useCaching: local === uri }, (p) => {
     p.loop = true;
   });
   const { status } = useEvent(player, "statusChange", { status: player.status });

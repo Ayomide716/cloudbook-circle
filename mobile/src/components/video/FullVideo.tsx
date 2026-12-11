@@ -1,5 +1,6 @@
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
+import { playable } from "@/lib/offline";
 import { memo, useEffect, useRef, useState } from "react";
 import { Pressable, Share, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, useLongPressGesture, usePanGesture, useTapGesture } from "react-native-gesture-handler";
@@ -61,7 +62,8 @@ export const FullVideo = memo(function FullVideo({
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const update = useUpdatePost();
-  const player = useVideoPlayer({ uri: post.video_url!, useCaching: true }, (p) => {
+  const local = playable(post.video_url) ?? post.video_url!;
+  const player = useVideoPlayer({ uri: local, useCaching: local === post.video_url }, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
     if (startAt > 0) p.currentTime = startAt;

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "@/components/Button";
 import { useConfirm } from "@/components/Confirm";
+import { useSaveOffline } from "@/components/useSaveOffline";
 import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
@@ -61,6 +62,17 @@ export function PostOptions({
   const toast = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
+  const offline = useSaveOffline(
+    post.video_url
+      ? {
+          url: post.video_url,
+          title: post.content?.trim().slice(0, 80) || `${post.author.name}'s video`,
+          thumb: null,
+          kind: "post",
+          id: post.id,
+        }
+      : null
+  );
   const drop = useDropPost();
   const [mode, setMode] = useState<"menu" | "edit" | "report">("menu");
   useEffect(() => {
@@ -135,6 +147,22 @@ export function PostOptions({
               onPress={() => {
                 close();
                 Clipboard.setStringAsync(post.content).then(() => toast.show("Copied"));
+              }}
+            />
+          )}
+          {!!post.video_url && (
+            <Row
+              icon={offline.saved ? "CheckCircle" : "Download"}
+              label={
+                offline.pct !== null
+                  ? `Saving… ${Math.round(offline.pct * 100)}%`
+                  : offline.saved
+                    ? "Remove offline copy"
+                    : "Save for offline"
+              }
+              onPress={() => {
+                close();
+                offline.toggle();
               }}
             />
           )}

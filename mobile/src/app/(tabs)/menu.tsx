@@ -25,6 +25,7 @@ const PLACES: { label: string; icon: SolarName; href?: string }[] = [
   { label: "Marketplace", icon: "ShoppingBag", href: "/marketplace" },
   { label: "Pages", icon: "Flag", href: "/pages" },
   { label: "Watch", icon: "MonitorPlay", href: "/watch" },
+  { label: "Offline videos", icon: "Download", href: "/offline" },
   { label: "Explore", icon: "Compass", href: "/search" },
 ];
 

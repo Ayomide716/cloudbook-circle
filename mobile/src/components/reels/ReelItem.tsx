@@ -7,6 +7,8 @@ import { Pressable, Share, StyleSheet, View, useWindowDimensions } from "react-n
 import { GestureDetector, useExclusiveGestures, useLongPressGesture, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming, Easing } from "react-native-reanimated";
 import { openProfile } from "@/lib/nav";
+import { playable } from "@/lib/offline";
+import { useSaveOffline } from "@/components/useSaveOffline";
 import { Avatar } from "@/components/Avatar";
 import { HeartBurst } from "@/components/post/HeartBurst";
 import { PressableScale } from "@/components/PressableScale";
@@ -35,7 +37,15 @@ type Props = {
 /** One reel, full screen. Tap to pause, double-tap to like; the video's thin progress line at the bottom. */
 export const ReelItem = memo(function ReelItem({ reel, height, active, near, muted, bottom, onToggleMute, onLike, onComments }: Props) {
   // Cached on the phone: a reel seen once plays at once the next time.
-  const player = useVideoPlayer(near ? { uri: reel.video, useCaching: true } : null, (p) => {
+  const local = playable(reel.video);
+  const offline = useSaveOffline({
+    url: reel.video,
+    title: reel.caption || `${reel.author.name}'s reel`,
+    thumb: reel.thumbnail,
+    kind: "reel",
+    id: reel.id,
+  });
+  const player = useVideoPlayer(near ? { uri: local ?? reel.video, useCaching: local === reel.video } : null, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
   });
@@ -277,6 +287,13 @@ export const ReelItem = memo(function ReelItem({ reel, height, active, near, mut
             haptic.tick();
             Share.share({ message: `${WEB_URL}/reels/${reel.id}` }).catch(() => {});
           }}
+        />
+        <Action
+          icon={offline.saved ? "CheckCircle" : "Download"}
+          solid={offline.saved}
+          label={offline.pct !== null ? `${Math.round(offline.pct * 100)}%` : offline.saved ? "Saved" : "Offline"}
+          a11y={offline.saved ? "Remove the offline copy" : "Save for offline"}
+          onPress={offline.toggle}
         />
         <Action
           icon={muted ? "VolumeX" : "Volume2"}
