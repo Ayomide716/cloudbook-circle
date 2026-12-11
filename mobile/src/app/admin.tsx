@@ -152,6 +152,20 @@ export default function Admin() {
     },
   });
 
+  // Which relay calls use, read from turn-credentials (only the server names, never the login).
+  const relay = useQuery({
+    queryKey: ["admin-relay"],
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke<{ iceServers?: { urls: string | string[] }[] }>("turn-credentials");
+      if (error) throw error;
+      const urls = (data?.iceServers ?? []).flatMap((s) => (Array.isArray(s.urls) ? s.urls : [s.urls]));
+      if (urls.some((u) => u.includes("cloudflare.com") && u.startsWith("turn"))) return "Cloudflare";
+      if (urls.some((u) => u.includes("metered.ca") && u.startsWith("turn"))) return "Metered";
+      return "None (the free public relay)";
+    },
+  });
+
   type Row = NonNullable<typeof reports.data>[number];
   const setStatus = async (r: Row, status: "resolved" | "dismissed") => {
     haptic.light();
@@ -370,6 +384,21 @@ export default function Admin() {
             )}
           </>
         )}
+      </View>
+      <View style={[styles.card, styles.webRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="name" style={{ fontSize: 15 }}>
+            Call relay
+          </Text>
+          <Text variant="second" tone="muted">
+            {relay.isLoading ? "Checking…" : relay.isError ? "Couldn't check the relay." : `Calls go through: ${relay.data}`}
+          </Text>
+        </View>
+        <Icon
+          name={relay.data === "Cloudflare" ? "CheckCircle" : "Phone"}
+          size={18}
+          color={relay.data === "Cloudflare" ? colors.primary : colors.mutedForeground}
+        />
       </View>
       <PressableScale
         scaleTo={0.98}
