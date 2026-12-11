@@ -68,7 +68,13 @@ async function fetchPage(userId: string, filter: FeedFilter, cursor: { score: nu
   if (!cursor) {
     const since = new Date(Date.now() - 3 * 3600_000).toISOString();
     const [{ data: mine }, { data: me }] = await Promise.all([
-      supabase.from("posts").select("*, comments (count)").eq("user_id", userId).gt("created_at", since).order("created_at", { ascending: false }).limit(3),
+      supabase
+        .from("posts")
+        .select("*, comments (count)")
+        .eq("user_id", userId)
+        .gt("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(3),
       supabase.from("profiles").select("id, full_name, avatar_url, is_verified").eq("id", userId).maybeSingle(),
     ]);
     const fresh = (mine ?? []).filter((p) => !p.expires_at || new Date(p.expires_at) > new Date());

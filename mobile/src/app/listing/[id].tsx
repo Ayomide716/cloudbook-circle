@@ -1,8 +1,14 @@
 import { Image } from "expo-image";
+import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { shortTime } from "@shared/time";
 import { Button } from "@/components/Button";
+import { useConfirm } from "@/components/Confirm";
+import { useToast } from "@/components/Toast";
+import { friendlyError } from "@/lib/errors";
+import { supabase } from "@/lib/supabase";
 import { EmptyState } from "@/components/EmptyState";
 import { PersonRow } from "@/components/PersonRow";
 import { Screen } from "@/components/Screen";
@@ -19,6 +25,26 @@ export default function ListingPage() {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const l = useListings().data?.find((x) => x.id === id);
+  const confirm = useConfirm();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [deleting, setDeleting] = useState(false);
+  const remove = async () => {
+    const yes = await confirm({
+      title: "Delete this listing?",
+      body: "It's removed from Marketplace for everyone.",
+      confirm: "Delete",
+      danger: true,
+    });
+    if (!yes || !l) return;
+    setDeleting(true);
+    const { error } = await supabase.from("marketplace_listings").delete().eq("id", l.id).eq("user_id", me!);
+    setDeleting(false);
+    if (error) return toast.show(friendlyError(error), "error");
+    await qc.invalidateQueries({ queryKey: ["listings"] });
+    toast.show("Listing deleted");
+    router.back();
+  };
   if (!l)
     return (
       <Screen title="Listing" back padded>
@@ -65,6 +91,7 @@ export default function ListingPage() {
           onPress={() => router.push({ pathname: "/profile/[id]", params: { id: l.user_id } })}
         />
       </View>
+      {l.user_id === me && <Button label="Delete listing" icon="Trash2" variant="soft" full loading={deleting} onPress={remove} />}
       {l.user_id !== me && (
         <Button
           label="Message seller"

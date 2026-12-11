@@ -8,8 +8,9 @@ import { supabase } from "@/lib/supabase";
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL!;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
 
-export type RingEvent = "call-request" | "call-ended" | "call-rejected" | "call-busy";
-export const RING_EVENTS: RingEvent[] = ["call-request", "call-ended", "call-rejected", "call-busy"];
+/** call-ringing: the callee's phone is ringing (the native app sends it; the web ignores it). */
+export type RingEvent = "call-request" | "call-ringing" | "call-ended" | "call-rejected" | "call-busy";
+export const RING_EVENTS: RingEvent[] = ["call-request", "call-ringing", "call-ended", "call-rejected", "call-busy"];
 export const userCallTopic = (userId: string) => `calls-${userId}`;
 /** The two people's ids, sorted and joined: the same room name the web app uses. */
 export const callRoom = (a: string, b: string) => `video-call-${[a, b].sort().join("-")}`;

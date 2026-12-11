@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { GROUP_CATEGORIES } from "@shared/group-categories";
 import { PAGE_CATEGORIES } from "@shared/page-categories";
@@ -54,6 +54,11 @@ const LENGTHS = [
 
 /** Making an event, a listing or a page: the same fields and tables as the web. */
 export default function Create() {
+  // A cover is the page's width at 16:9, set as a height: aspectRatio inside the wrapping
+  // row drew the box short and the picked photo with no height (EMBER-MOBILE-Q and R).
+  const { width: screenW } = useWindowDimensions();
+  const tile = { width: Math.floor((screenW - space.page * 2 - 16) / 3), height: Math.floor((screenW - space.page * 2 - 16) / 3) };
+  const cover = { width: "100%" as const, height: Math.round(((screenW - space.page * 2) * 9) / 16) };
   const { kind: raw } = useLocalSearchParams<{ kind: string }>();
   const kind: Kind = raw === "listing" || raw === "page" || raw === "group" ? raw : "event";
   const me = useUserId()!;
@@ -197,7 +202,7 @@ export default function Create() {
         {kind !== "page" && (
           <View style={styles.photos}>
             {photos.map((p, i) => (
-              <View key={p.uri} style={[styles.photo, kind !== "listing" && styles.cover]}>
+              <View key={p.uri} style={[styles.photo, kind !== "listing" ? cover : tile]}>
                 <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
                 <PressableScale
                   accessibilityLabel="Remove photo"
@@ -216,7 +221,7 @@ export default function Create() {
                 onPress={addPhotos}
                 style={[
                   styles.photo,
-                  kind !== "listing" && styles.cover,
+                  kind !== "listing" ? cover : tile,
                   styles.addPhoto,
                   { borderColor: colors.border, backgroundColor: colors.secondary },
                 ]}
@@ -406,8 +411,7 @@ const styles = StyleSheet.create({
   bleed: { marginHorizontal: -space.page },
   label: { fontFamily: fonts.sansSemiBold, marginLeft: 2 },
   photos: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  photo: { width: "31.5%", aspectRatio: 1, borderRadius: 14, overflow: "hidden" },
-  cover: { width: "100%", aspectRatio: 16 / 9 },
+  photo: { borderRadius: 14, overflow: "hidden" },
   addPhoto: { alignItems: "center", justifyContent: "center", gap: 6, borderWidth: 1, borderStyle: "dashed" },
   remove: {
     position: "absolute",

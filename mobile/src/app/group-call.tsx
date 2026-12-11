@@ -221,6 +221,13 @@ const styles = StyleSheet.create({
   },
   controls: { position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 14 },
   glass: { flexDirection: "row", gap: 8, padding: 8, borderRadius: 999, backgroundColor: "hsla(40, 20%, 92%, 0.1)" },
-  ctrl: { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: "hsla(40, 20%, 92%, 0.12)" },
+  ctrl: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "hsla(40, 20%, 92%, 0.12)",
+  },
   hangUp: { width: 62, height: 62, borderRadius: 31, alignItems: "center", justifyContent: "center", backgroundColor: HANG_UP },
 });

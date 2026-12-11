@@ -68,6 +68,39 @@ export function useGroups(me: string | null) {
   });
 }
 
+/**
+ * One group by id, for when it isn't in the list (the list didn't load, or the group is new):
+ * so opening a group never sits on an empty screen.
+ */
+export function useGroup(id: string, me: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ["group", id, me],
+    enabled: enabled && !!me && !!id,
+    retry: 1,
+    queryFn: async (): Promise<GroupCard | null> => {
+      const { data, error } = await supabase
+        .from("groups")
+        .select("id, name, description, image_url, category, is_private")
+        .eq("id", id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return null;
+      const [mine, req, counts] = await Promise.all([
+        supabase.from("group_members").select("group_id").eq("group_id", id).eq("user_id", me!).maybeSingle(),
+        supabase.from("group_join_requests").select("group_id").eq("group_id", id).eq("user_id", me!).maybeSingle(),
+        supabase.rpc("group_member_counts", { _group_ids: [id] }),
+      ]);
+      const c = ((counts.data ?? []) as { group_id: string; member_count: number }[])[0];
+      return {
+        ...data,
+        members: counts.error ? null : Number(c?.member_count ?? 0),
+        member: !!mine.data,
+        requested: !!req.data,
+      };
+    },
+  });
+}
+
 export const groupMeta = (g: GroupCard) =>
   [g.is_private ? "Private" : "Public", g.members != null ? `${g.members} ${g.members === 1 ? "member" : "members"}` : null, g.category]
     .filter(Boolean)

@@ -25,7 +25,7 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { useFriends } from "@/lib/people";
-import { joinGroup, useGroupPosts, useGroups } from "@/lib/places";
+import { joinGroup, useGroup, useGroupPosts, useGroups } from "@/lib/places";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { supabase } from "@/lib/supabase";
@@ -92,7 +92,10 @@ export default function GroupPage() {
   const qc = useQueryClient();
   useSystemBars({ icons: "light" });
   const groups = useGroups(me);
-  const g = groups.data?.find((x) => x.id === id);
+  const listed = groups.data?.find((x) => x.id === id);
+  // Not in the list (it failed to load, or the group is new): read the group by itself.
+  const single = useGroup(id, me, !listed && (groups.isError || groups.isSuccess));
+  const g = listed ?? single.data ?? undefined;
   const canSee = !!g && (g.member || !g.is_private);
   const people = useGroupPeople(id, !!g && canSee, true);
   const members = people.data?.members ?? [];
@@ -107,7 +110,12 @@ export default function GroupPage() {
     if (!g) return;
     setSheet(null);
     if (inCall.length) calls.joinGroupCall({ id: g.id, name: g.name }, voice);
-    else calls.startGroupCall({ id: g.id, name: g.name }, voice, members.map((m) => m.user_id));
+    else
+      calls.startGroupCall(
+        { id: g.id, name: g.name },
+        voice,
+        members.map((m) => m.user_id)
+      );
   };
   const isStaff = isAdmin || myRole === "moderator";
   const posts = useGroupPosts(id, canSee);
@@ -119,6 +127,7 @@ export default function GroupPage() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["groups", me] });
     qc.invalidateQueries({ queryKey: ["group-people", id] });
+    qc.invalidateQueries({ queryKey: ["group", id] });
   };
 
   const run = async (fn: () => PromiseLike<{ error: { message: string } | null } | void>, done?: string) => {
@@ -177,6 +186,22 @@ export default function GroupPage() {
     if (names.length <= 2) return names.join(" and ");
     return `${names.slice(0, 2).join(", ")} and ${names.length - 2} ${names.length - 2 === 1 ? "other" : "others"}`;
   }, [members]);
+
+  if (!g && (single.isError || (single.isSuccess && !single.data))) {
+    return (
+      <View style={[styles.flex, { backgroundColor: colors.background, paddingTop: insets.top + 70 }]}>
+        <EmptyState
+          icon="UsersRound"
+          title={single.isError ? "Couldn't open this group" : "This group isn't here"}
+          body={single.isError ? "Check your connection and try again." : "It may have been deleted, or it's private."}
+          action={single.isError ? { label: "Try again", onPress: () => single.refetch() } : undefined}
+        />
+        <View style={[styles.back, { top: insets.top + 10 }]}>
+          <BackButton glass />
+        </View>
+      </View>
+    );
+  }
 
   if (!g) {
     return (
@@ -825,7 +850,15 @@ const styles = StyleSheet.create({
   name: { fontFamily: fonts.serif, fontSize: 28, lineHeight: 33 },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
   faces: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 },
-  callRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14, paddingHorizontal: 14, height: 46, borderRadius: radius.card },
+  callRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 14,
+    paddingHorizontal: 14,
+    height: 46,
+    borderRadius: radius.card,
+  },
   face: { borderWidth: 2, borderRadius: 999 },
   actions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16 },
   more: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },

@@ -5,7 +5,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeInDown, LinearTransition, ZoomIn, ZoomOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BACKGROUND_MAX_LENGTH, POST_BACKGROUNDS } from "@shared/post-backgrounds";
@@ -51,6 +51,10 @@ const VIDEO_MAX_SECONDS = 180;
 export default function Compose() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  // Three photos a row, sized in points: a % width with aspectRatio in a wrapping row came out
+  // with no height on Android, so the photos didn't show (the "no preview" report).
+  const { width: screenW } = useWindowDimensions();
+  const thumbSize = Math.floor((screenW - space.page * 2 - 12) / 3);
   const toast = useToast();
   const qc = useQueryClient();
   const userId = useUserId()!;
@@ -332,10 +336,16 @@ export default function Compose() {
             style={styles.grid}
           >
             {photos.map((p) => (
-              // No entering animation here: photos added while the screen is still sliding in
-              // could stay invisible (the "no preview" report).
-              <Animated.View key={p.key} exiting={ZoomOut.duration(160)} style={[styles.thumb, { backgroundColor: colors.secondary }]}>
-                <Image source={{ uri: p.local ?? p.uri }} style={[StyleSheet.absoluteFill, { opacity: p.url ? 1 : 0.45 }]} contentFit="cover" />
+              <Animated.View
+                key={p.key}
+                exiting={ZoomOut.duration(160)}
+                style={[styles.thumb, { width: thumbSize, height: thumbSize, backgroundColor: colors.secondary }]}
+              >
+                <Image
+                  source={{ uri: p.local ?? p.uri }}
+                  style={[StyleSheet.absoluteFill, { opacity: p.url ? 1 : 0.45 }]}
+                  contentFit="cover"
+                />
                 {!p.url && !p.failed && (
                   <View style={[styles.progress, { width: `${Math.max(6, p.progress * 100)}%`, backgroundColor: colors.primary }]} />
                 )}
@@ -696,7 +706,7 @@ const styles = StyleSheet.create({
   swatchRing: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   swatch: { width: 30, height: 30, borderRadius: 15 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 16 },
-  thumb: { width: "31.8%", aspectRatio: 1, borderRadius: 12, overflow: "hidden" },
+  thumb: { borderRadius: 12, overflow: "hidden" },
   progress: { position: "absolute", left: 0, bottom: 0, height: 3 },
   center: { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
   videoBox: { marginTop: 16, width: "100%", aspectRatio: 4 / 5, borderRadius: 14, overflow: "hidden", backgroundColor: "#000" },

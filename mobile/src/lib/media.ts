@@ -41,7 +41,9 @@ export async function preparePhoto(uri: string, width: number, height: number, m
     try {
       const k = SMALL_PHOTO / Math.max(out.width, out.height);
       const copy = await (
-        await ImageManipulator.manipulate(out.uri).resize({ width: Math.round(out.width * k) }).renderAsync()
+        await ImageManipulator.manipulate(out.uri)
+          .resize({ width: Math.round(out.width * k) })
+          .renderAsync()
       ).saveAsync({ format: SaveFormat.WEBP, compress: 0.75 });
       small = copy.uri;
     } catch {

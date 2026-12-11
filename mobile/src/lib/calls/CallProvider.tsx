@@ -37,6 +37,8 @@ type CallsApi = {
   joinGroupCall: (group: { id: string; name: string }, isVoiceOnly: boolean) => void;
   group: GroupCallInfo | null;
   leaveGroupCall: (reason: GroupEndReason) => void;
+  /** The person you're calling: their phone is ringing (until then the screen says Calling…). */
+  peerRinging: boolean;
 };
 
 const CallsContext = createContext<CallsApi>({
@@ -47,6 +49,7 @@ const CallsContext = createContext<CallsApi>({
   joinGroupCall: () => {},
   group: null,
   leaveGroupCall: () => {},
+  peerRinging: false,
 });
 export const useCalls = () => useContext(CallsContext);
 
@@ -59,6 +62,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [active, setActive] = useState<ActiveCall | null>(null);
   const [group, setGroup] = useState<GroupCallInfo | null>(null);
+  const [peerRinging, setPeerRinging] = useState(false);
+  useEffect(() => setPeerRinging(false), [active?.key]);
   const seq = useRef(0);
   // The listener is set up once per sign-in; it reads the latest state through refs.
   const state = useRef({ incoming, active, group });
@@ -122,6 +127,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
             avatar: (p.fromAvatar as string | null) ?? null,
             isVoiceOnly: !!p.isVoiceOnly,
           });
+          // Tell the caller this phone is ringing, so their screen changes from Calling to Ringing.
+          ring(from, "call-ringing", { from: me });
+          break;
+        case "call-ringing":
+          if (act?.peer.id === from && !act.isIncoming) setPeerRinging(true);
           break;
         case "call-ended":
           if (inc?.id === from) {
@@ -311,8 +321,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [endCall, leaveGroupCall]);
 
   const api = useMemo(
-    () => ({ startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall }),
-    [startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall]
+    () => ({ startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall, peerRinging }),
+    [startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall, peerRinging]
   );
 
   return (

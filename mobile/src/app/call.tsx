@@ -55,6 +55,7 @@ export default function CallRoute() {
 
 function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: ReturnType<typeof useCalls>["endCall"] }) {
   const s = useCallSession(call, me, onEnd);
+  const { peerRinging } = useCalls();
   const insets = useSafeAreaInsets();
   const [controls, setControls] = useState(true);
   // Leaving Ember during a video call shrinks it into a small floating window, like WhatsApp.
@@ -77,7 +78,10 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
       : s.status === "reconnecting"
         ? "Reconnecting…"
         : s.status === "ringing"
-          ? "Ringing…"
+          ? // Calling until their phone says it's ringing, as on WhatsApp.
+            peerRinging
+            ? "Ringing…"
+            : "Calling…"
           : "Connecting…";
 
   // Android's "ongoing call" notification keeps the call alive in the background.

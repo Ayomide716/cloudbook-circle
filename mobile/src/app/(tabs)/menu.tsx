@@ -23,7 +23,7 @@ const PLACES: { label: string; icon: SolarName; href?: string }[] = [
   { label: "Events", icon: "CalendarDays", href: "/events" },
   { label: "Saved", icon: "Bookmark", href: "/saved" },
   { label: "Marketplace", icon: "ShoppingBag", href: "/marketplace" },
-  { label: "Pages", icon: "Flag", href: "/pages" },
+  // Pages is hidden for now (Dec 11): the screens and the data stay, ready to come back.
   { label: "Watch", icon: "MonitorPlay", href: "/watch" },
   { label: "Offline videos", icon: "Download", href: "/offline" },
   { label: "Explore", icon: "Compass", href: "/search" },

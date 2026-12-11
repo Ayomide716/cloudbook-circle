@@ -126,6 +126,11 @@ export default function Notifications() {
       router.push({ pathname: "/post/[id]", params: { id: n.related_id } });
     else if (n.type === "friend_request") router.push("/friends");
     else if (n.type === "friend_accepted" && n.actor) router.push({ pathname: "/profile/[id]", params: { id: n.actor.id } });
+    else if (n.type === "event_reminder") router.push({ pathname: "/events", params: n.related_id ? { event: n.related_id } : {} });
+    else if (n.type === "group_added" && n.related_id) router.push({ pathname: "/group/[id]", params: { id: n.related_id } });
+    else if (n.type === "group_invite") router.push("/groups");
+    else if (n.type === "group_mention") router.push("/chats");
+    else if (n.type === "usage_alert") router.push("/admin");
   };
 
   const clear = (n: Note) => {

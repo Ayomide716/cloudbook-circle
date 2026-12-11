@@ -46,8 +46,6 @@ function Item({ u }: { u: Upload }) {
   useEffect(() => {
     p.value = withTiming(u.progress, { duration: 400, easing: ease.out });
   }, [u.progress, p]);
-  useEffect(() => {
-  }, [u.state]);
   const arc = useAnimatedProps(() => ({ strokeDashoffset: ARC * (1 - Math.max(0.02, p.value)) }));
   const done = u.state === "done";
   const failed = u.state === "failed";

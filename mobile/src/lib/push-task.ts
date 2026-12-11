@@ -66,7 +66,17 @@ TaskManager.defineTask<Notifications.NotificationTaskPayload>(PUSH_TASK, async (
   if (!data || "actionIdentifier" in data) return Notifications.BackgroundNotificationTaskResult.NoData;
   const d = readData(data) as Partial<CallPush>;
   // With Ember open, the call rings in the app itself.
-  if (d.type === "call" && d.callerId && AppState.currentState !== "active") await showCall(d as CallPush).catch(() => {});
+  if (d.type === "call" && d.callerId && AppState.currentState !== "active") {
+    await showCall(d as CallPush).catch(() => {});
+    // The caller's screen changes from Calling to Ringing.
+    try {
+      const [{ ring }, { supabase }] = await Promise.all([import("./calls/signal"), import("./supabase")]);
+      const me = (await supabase.auth.getSession()).data.session?.user.id;
+      if (me) await ring(d.callerId, "call-ringing", { from: me });
+    } catch {
+      // The caller keeps seeing Calling…, which is still true enough.
+    }
+  }
   if (d.type === "call-cancel" && d.callerId) {
     nativeCalls.cancelIncoming(d.callerId);
     await Notifications.dismissNotificationAsync(callNotificationId(d.callerId)).catch(() => {});

@@ -1,10 +1,11 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { useConfirm } from "@/components/Confirm";
 import { Chips } from "@/components/Chips";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadError } from "@/components/LoadError";
@@ -16,6 +17,7 @@ import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { setRsvp, useEvents, type EventCard, type Rsvp } from "@/lib/places";
 import { useUserId } from "@/lib/session";
+import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, fonts, space, stagger } from "@/theme/tokens";
@@ -30,8 +32,31 @@ export default function Events() {
   const toast = useToast();
   const qc = useQueryClient();
   const q = useEvents(me);
+  const confirm = useConfirm();
+  // Opened from a notification: that event comes first, marked.
+  const { event: openId } = useLocalSearchParams<{ event?: string }>();
   const [tab, setTab] = useState<"upcoming" | "mine" | "hosting">("upcoming");
-  const list = (q.data ?? []).filter((e) => (tab === "mine" ? !!e.mine : tab === "hosting" ? e.created_by === me : true));
+  const list = (q.data ?? [])
+    .filter((e) => (tab === "mine" ? !!e.mine : tab === "hosting" ? e.created_by === me : true))
+    .sort((a, b) => (a.id === openId ? -1 : b.id === openId ? 1 : 0));
+
+  const remove = async (e: EventCard) => {
+    const yes = await confirm({
+      title: "Delete this event?",
+      body: "It's removed for everyone, with who's going.",
+      confirm: "Delete",
+      danger: true,
+    });
+    if (!yes) return;
+    const before = qc.getQueryData<EventCard[]>(["events", me]);
+    qc.setQueryData<EventCard[]>(["events", me], (l) => l?.filter((x) => x.id !== e.id));
+    const { error } = await supabase.from("events").delete().eq("id", e.id).eq("created_by", me!);
+    if (error) {
+      qc.setQueryData(["events", me], before);
+      return toast.show(friendlyError(error), "error");
+    }
+    toast.show("Event deleted");
+  };
 
   const rsvp = async (e: EventCard, next: Rsvp) => {
     const to = e.mine === next ? null : next;
@@ -101,7 +126,11 @@ export default function Events() {
             const d = new Date(e.start_date);
             return (
               <Animated.View key={e.id} entering={FadeInDown.delay(stagger(i)).duration(340).easing(ease.out)}>
-                <Card image={e.cover_image} placeholder={<Icon name="CalendarDays" size={30} color={colors.mutedForeground} />}>
+                <Card
+                  image={e.cover_image}
+                  placeholder={<Icon name="CalendarDays" size={30} color={colors.mutedForeground} />}
+                  style={e.id === openId ? { borderColor: colors.primary } : undefined}
+                >
                   <View style={styles.head}>
                     <View style={[styles.date, { borderColor: colors.border }]}>
                       <Text style={[styles.month, { color: colors.primary }]}>
@@ -147,6 +176,11 @@ export default function Events() {
                       />
                     </View>
                   </View>
+                  {e.created_by === me && (
+                    <View style={{ marginTop: 10 }}>
+                      <Button label="Delete event" icon="Trash2" variant="soft" full onPress={() => remove(e)} />
+                    </View>
+                  )}
                 </Card>
               </Animated.View>
             );

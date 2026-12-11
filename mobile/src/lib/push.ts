@@ -34,6 +34,8 @@ export function routeFor(url: string | undefined | null): Href | null {
   if (post) return { pathname: "/post/[id]", params: { id: post[1] } };
   if (path === "/friends") return "/friends";
   if (path === "/groups") return "/groups";
+  if (path === "/events") return "/events";
+  if (path === "/admin") return "/admin";
   return "/notifications";
 }
 
