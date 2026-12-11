@@ -41,7 +41,7 @@ const profiles: Row[] = people.map(([full_name, img, bio], i) => ({
   read_receipts: true,
   hide_last_seen: false,
 }));
-const P = (i: number) => profiles[i].id;
+export const P = (i: number) => profiles[i].id;
 
 const postText = [
   "Sunday morning at Tarkwa Bay. The water was perfectly still for once.",
