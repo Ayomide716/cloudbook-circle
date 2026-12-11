@@ -10,6 +10,7 @@ import * as Notifications from "expo-notifications";
 import { router, type Href } from "expo-router";
 import { useEffect } from "react";
 import { Platform } from "react-native";
+import { queryClient } from "@/lib/query";
 import { supabase } from "@/lib/supabase";
 import { CALL_CATEGORY, CALL_CHANNEL, CHANNEL, RING_FRESH_MS, callNotificationId, readData, type CallPush } from "./push-task";
 
@@ -119,6 +120,9 @@ export async function signOut() {
   const id = data.session?.user.id;
   if (id) await supabase.from("user_status").update({ is_online: false, last_seen: new Date().toISOString() }).eq("user_id", id);
   await supabase.auth.signOut();
+  // Nothing of this account stays on the phone for the next person.
+  queryClient.clear();
+  await AsyncStorage.removeItem("ember.cache.v1").catch(() => {});
 }
 
 type CallHandler = (c: CallPush, action: "answer" | "decline" | "open") => void;
