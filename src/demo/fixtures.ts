@@ -228,6 +228,14 @@ const group_messages: Row[] = mineGroups.map((g, gi) => ({
   event: null,
   mentions: null,
 }));
+// A short run of chat in Lagos Runners, with a voice note each way.
+const gmBase = { reply_to: null, forwarded: false, edited_at: null, file: null, poll: null, event: null, mentions: null };
+group_messages.unshift(
+  { ...gmBase, id: id(890), group_id: mineGroups[0].id, user_id: P(2), content: "Count me in. Meeting at the bridge?", created_at: ago(13), image_url: null },
+  { ...gmBase, id: id(891), group_id: mineGroups[0].id, user_id: P(3), content: "🎤 Voice message (0:12)", created_at: ago(11), image_url: `${origin}/demo/storage/v1/object/public/voice1.m4a` },
+  { ...gmBase, id: id(892), group_id: mineGroups[0].id, user_id: ME, content: "🎤 Voice message (0:07)", created_at: ago(9), image_url: `${origin}/demo/storage/v1/object/public/voice2.m4a` },
+  { ...gmBase, id: id(893), group_id: mineGroups[0].id, user_id: P(4), content: "Perfect, see you all there", created_at: ago(6), image_url: null },
+);
 const group_posts: Row[] = groups.slice(0, 3).map((g, gi) => ({
   id: id(850 + gi),
   group_id: g.id,
