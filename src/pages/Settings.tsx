@@ -410,7 +410,7 @@ const Settings = () => {
         )}
 
         <Card className="mt-8 overflow-hidden rounded-2xl" style={tone("hsl(var(--destructive))")}>
-          <button type="button" onClick={() => { setDeleteConfirm(""); setDeleteOpen(true); }} className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-destructive/5">
+          <button type="button" aria-label="Delete my account" onClick={() => { setDeleteConfirm(""); setDeleteOpen(true); }} className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-destructive/5">
             <div className="settings-tile"><Trash2 className="h-4 w-4" /></div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-destructive">Delete account</p>

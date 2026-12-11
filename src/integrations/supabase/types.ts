@@ -2723,6 +2723,10 @@ export type Database = {
         Args: { _group: string; _user: string }
         Returns: undefined
       }
+      delete_group_as_last_member: {
+        Args: { _group: string }
+        Returns: undefined
+      }
       set_group_member_role: {
         Args: { _group: string; _user: string; _role: string }
         Returns: undefined

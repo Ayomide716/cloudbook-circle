@@ -12,7 +12,7 @@ import { m as motion } from "framer-motion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useBottomSpace } from "@/hooks/use-bottom-space";
 import { haptic } from "@/lib/haptics";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SWIPE_TABS, TAB_DRAG_EVENT } from "@/lib/tab-swipe";
 
 /** Which tab the glass highlight sat on last time, so on a new page it slides over from there. */
@@ -76,7 +76,51 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
   const COLUMN: Record<string, number> = { "/": 0, "/reels": 1, "/messages": 3, "/menu": 4 };
   const swipeIndex = SWIPE_TABS.indexOf(location.pathname);
   const towards = drag && swipeIndex >= 0 ? SWIPE_TABS[swipeIndex + (drag > 0 ? 1 : -1)] : undefined;
-  const pillAt = pillColumn !== null && towards ? pillColumn + (COLUMN[towards] - pillColumn) * Math.abs(drag) : pillColumn;
+  const swipePill = pillColumn !== null && towards ? pillColumn + (COLUMN[towards] - pillColumn) * Math.abs(drag) : pillColumn;
+
+  // Drag the highlight itself, as on iOS: press anywhere on the bar and slide; the pill follows
+  // your finger, ticks as it passes each tab, and opens the tab you let go on.
+  const PATHS: Record<number, string> = { 0: "/", 1: "/reels", 3: "/messages", 4: "/menu" };
+  const gridRef = useRef<HTMLDivElement>(null);
+  const press = useRef<{ x: number; id: number; active: boolean; over: number } | null>(null);
+  const justDragged = useRef(false);
+  const [pillDrag, setPillDrag] = useState<number | null>(null);
+  const columnAt = (clientX: number) => {
+    const box = gridRef.current!.getBoundingClientRect();
+    const inner = box.width - 12; // px-1.5 each side
+    return Math.min(4, Math.max(0, (clientX - box.left - 6) / (inner / 5) - 0.5));
+  };
+  // Create, in the middle, is never a place to land: the nearer neighbour takes it.
+  const landingColumn = (at: number) => { const c = Math.round(at); return c === 2 ? (at < 2 ? 1 : 3) : c; };
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary || (e.target as Element).closest('[aria-label="Create"]')) return;
+    press.current = { x: e.clientX, id: e.pointerId, active: false, over: landingColumn(columnAt(e.clientX)) };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    if (!p || p.id !== e.pointerId) return;
+    if (!p.active) {
+      if (Math.abs(e.clientX - p.x) < 8) return;
+      p.active = true;
+      gridRef.current?.setPointerCapture(e.pointerId);
+    }
+    const at = columnAt(e.clientX);
+    setPillDrag(at);
+    const over = landingColumn(at);
+    if (over !== p.over) { p.over = over; haptic(6); }
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    press.current = null;
+    if (!p || p.id !== e.pointerId || !p.active) return;
+    justDragged.current = true;
+    window.setTimeout(() => { justDragged.current = false; }, 0);
+    const target = landingColumn(columnAt(e.clientX));
+    setPillDrag(null);
+    if (target !== pillColumn) { haptic(10); navigate(PATHS[target]); }
+  };
+  const onPointerCancel = () => { press.current = null; setPillDrag(null); };
+  const pillAt = pillDrag ?? swipePill;
 
   // Scrolling down slims the bar (labels tuck away); scrolling up, or reaching the top, brings it back.
   const [slim, setSlim] = useState(false);
@@ -127,6 +171,8 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
     // the page scrolls on underneath it (see .glass-dock in index.css).
     <nav
       aria-label="Main"
+      // The glass pill is the tab bar's only press feedback: no ripple or grey flash on top.
+      data-no-ripple=""
       className={cn(
         "app-dock glass-dock fixed inset-x-3 z-50 mx-auto rounded-full bottom-[calc(env(safe-area-inset-bottom,0px)+10px)] md:hidden",
         slim ? "max-w-[300px]" : "max-w-[440px]",
@@ -134,16 +180,30 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
         location.pathname.startsWith("/reels") && "dark"
       )}
     >
-      <div data-slim={slim || undefined} className={cn("dock-grid relative grid grid-cols-5 px-1.5", slim ? "h-[50px]" : "h-[62px]")}>
+      <div
+        ref={gridRef}
+        data-slim={slim || undefined}
+        className={cn("dock-grid relative grid touch-none select-none grid-cols-5 px-1.5", slim ? "h-[50px]" : "h-[62px]")}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        // A drag that ends on a tab isn't also a tap on it.
+        onClickCapture={(e) => { if (justDragged.current) { e.stopPropagation(); e.preventDefault(); } }}
+      >
         {/* The tab you're on sits in a lighter pill of glass that glides from tab to tab. */}
-        {pillColumn !== null && (
+        {(pillColumn !== null || pillDrag !== null) && (
           <div className="pointer-events-none absolute inset-y-[5px] left-1.5 right-1.5" aria-hidden="true">
             <motion.span
               className="glass-dock-pill absolute inset-y-0 left-0 w-1/5 rounded-full"
-              initial={{ x: `${(fromColumn ?? pillColumn) * 100}%` }}
-              animate={{ x: `${(pillAt ?? pillColumn) * 100}%` }}
-              // Follows the finger exactly during a swipe; springs everywhere else.
-              transition={drag ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 32, mass: 0.9 }}
+              initial={{ x: `${(fromColumn ?? pillColumn ?? pillAt ?? 0) * 100}%`, scale: 1 }}
+              animate={{ x: `${(pillAt ?? 0) * 100}%`, scale: pillDrag !== null ? 1.1 : 1 }}
+              // Follows the finger during a swipe or a drag of the pill; springs everywhere else.
+              transition={
+                drag ? { duration: 0 }
+                  : pillDrag !== null ? { x: { type: "spring", stiffness: 900, damping: 50, mass: 0.5 }, scale: { type: "spring", stiffness: 500, damping: 30 } }
+                    : { type: "spring", stiffness: 380, damping: 32, mass: 0.9 }
+              }
             />
           </div>
         )}
