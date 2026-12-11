@@ -49,11 +49,20 @@ const MAX_FAST_SECONDS = 15 * 60;
 
 type FastResult = { file: File } | { keep: true } | null;
 
+/** A part of the video to keep, in seconds (the reel composer's trim). */
+export interface TrimRange { start: number; end: number }
+
+/** Whether `trim` actually cuts something off a video `seconds` long. */
+export function cutsSomething(trim: TrimRange | undefined, seconds: number): trim is TrimRange {
+  if (!trim) return false;
+  return trim.start > 0.05 || (Number.isFinite(seconds) && trim.end < seconds - 0.05);
+}
+
 /**
  * The fast way: decode and encode with the phone's video hardware (WebCodecs), not in real time.
  * `{ keep: true }`: the video is already light, upload it as it is. `null`: couldn't, try the slow way.
  */
-async function shrinkVideoFast(file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<FastResult> {
+async function shrinkVideoFast(file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal, trim?: TrimRange): Promise<FastResult> {
   if (typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return null;
   try {
     const mb = await import("mediabunny");
@@ -63,7 +72,8 @@ async function shrinkVideoFast(file: File, onProgress?: (fraction: number) => vo
     if (!track) return null;
     const seconds = await input.computeDuration();
     if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_FAST_SECONDS) return null;
-    if (!needsShrinking(track.displayWidth, track.displayHeight, file.size, seconds)) return fastStart(mb, input, file);
+    const cut = cutsSomething(trim, seconds) ? { start: trim!.start, end: Math.min(trim!.end, seconds) } : undefined;
+    if (!cut && !needsShrinking(track.displayWidth, track.displayHeight, file.size, seconds)) return fastStart(mb, input, file);
 
     const size = fitWithin(track.displayWidth, track.displayHeight, VIDEO_MAX_SIDE);
     const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
@@ -71,6 +81,7 @@ async function shrinkVideoFast(file: File, onProgress?: (fraction: number) => vo
       input,
       output,
       showWarnings: false,
+      ...(cut ? { trim: cut } : {}),
       video: { width: size.width - (size.width % 2), height: size.height - (size.height % 2), fit: "fill", codec: "avc", bitrate: VIDEO_BITS_PER_SECOND },
       // AAC plays everywhere. Phone videos have it already, so the sound is copied as is (no
       // bitrate here: setting one would re-encode it, and not every phone can encode AAC).
@@ -91,7 +102,8 @@ async function shrinkVideoFast(file: File, onProgress?: (fraction: number) => vo
     const buffer = (output.target as InstanceType<typeof mb.BufferTarget>).buffer;
     if (!buffer || buffer.byteLength === 0) return null;
     onProgress?.(1);
-    if (buffer.byteLength >= file.size * 0.9) return { keep: true };
+    // A trimmed video is always the new one; an untrimmed one only if it came out smaller.
+    if (!cut && buffer.byteLength >= file.size * 0.9) return { keep: true };
     return { file: new File([buffer], file.name.replace(/\.[^.]+$/, "") + ".mp4", { type: "video/mp4", lastModified: Date.now() }) };
   } catch {
     return null;
@@ -118,15 +130,19 @@ async function fastStart(mb: typeof import("mediabunny"), input: InstanceType<ty
   }
 }
 
-export async function shrinkVideo(file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<File> {
+/**
+ * `trim` keeps only that part of the video (both ways do it). If neither way can, the whole
+ * video is uploaded, as before.
+ */
+export async function shrinkVideo(file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal, trim?: TrimRange): Promise<File> {
   if (!file.type.startsWith("video/")) return file;
-  const fast = await shrinkVideoFast(file, onProgress, signal);
+  const fast = await shrinkVideoFast(file, onProgress, signal, trim);
   if (signal?.aborted) return file;
   if (fast) return "keep" in fast ? file : fast.file;
-  return shrinkVideoSlow(file, onProgress);
+  return shrinkVideoSlow(file, onProgress, trim);
 }
 
-async function shrinkVideoSlow(file: File, onProgress?: (fraction: number) => void): Promise<File> {
+async function shrinkVideoSlow(file: File, onProgress?: (fraction: number) => void, trim?: TrimRange): Promise<File> {
   if (typeof MediaRecorder === "undefined") return file;
   const canvas = document.createElement("canvas") as CanvasWithStream;
   if (!canvas.captureStream) return file;
@@ -143,9 +159,13 @@ async function shrinkVideoSlow(file: File, onProgress?: (fraction: number) => vo
       video.onerror = () => reject(new Error("unreadable"));
       setTimeout(() => reject(new Error("timeout")), 10_000);
     });
-    const seconds = video.duration;
+    const full = video.duration;
+    const cut = cutsSomething(trim, full) ? { start: trim!.start, end: Math.min(trim!.end, full) } : undefined;
+    const from = cut?.start ?? 0;
+    const to = cut?.end ?? full;
+    const seconds = to - from;
     if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_ENCODE_SECONDS) return file;
-    if (!needsShrinking(video.videoWidth, video.videoHeight, file.size, seconds)) return file;
+    if (!cut && !needsShrinking(video.videoWidth, video.videoHeight, file.size, seconds)) return file;
 
     const mimeType = pickRecordingType((t) => MediaRecorder.isTypeSupported(t));
     if (!mimeType) return file;
@@ -176,10 +196,12 @@ async function shrinkVideoSlow(file: File, onProgress?: (fraction: number) => vo
     const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
 
     let aborted = false;
+    let reachedEnd: () => void = () => {};
     const draw = () => {
       if (aborted || video.ended) return;
+      if (video.currentTime >= to) { reachedEnd(); return; }
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      onProgress?.(Math.min(1, video.currentTime / seconds));
+      onProgress?.(Math.min(1, (video.currentTime - from) / seconds));
       if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(draw);
       else requestAnimationFrame(draw);
     };
@@ -187,7 +209,14 @@ async function shrinkVideoSlow(file: File, onProgress?: (fraction: number) => vo
     const onHidden = () => { if (document.hidden) aborted = true; };
     document.addEventListener("visibilitychange", onHidden);
 
-    const ended = new Promise<void>((resolve) => { video.onended = () => resolve(); });
+    const ended = new Promise<void>((resolve) => { video.onended = () => resolve(); reachedEnd = resolve; });
+    if (from > 0) {
+      await new Promise<void>((resolve) => {
+        video.onseeked = () => resolve();
+        video.currentTime = from;
+        setTimeout(resolve, 3000);
+      });
+    }
     recorder.start(1000);
     await video.play();
     draw();
@@ -205,7 +234,7 @@ async function shrinkVideoSlow(file: File, onProgress?: (fraction: number) => vo
 
     const blob = new Blob(chunks, { type: "video/mp4" });
     onProgress?.(1);
-    if (blob.size === 0 || blob.size >= file.size * 0.9) return file;
+    if (blob.size === 0 || (!cut && blob.size >= file.size * 0.9)) return file;
     return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".mp4", { type: "video/mp4", lastModified: Date.now() });
   } catch {
     return file;

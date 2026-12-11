@@ -10,7 +10,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { uploadMedia, type MediaFolder } from "./media-upload";
-import { shrinkVideo } from "./video-compress";
+import { shrinkVideo, type TrimRange } from "./video-compress";
 import { readVideoInfo } from "./storage-upload";
 import { getErrorMessage } from "./utils";
 
@@ -31,8 +31,17 @@ export interface VideoJob {
   posting?: { label: string; failed?: boolean };
 }
 
+/** Choices made in the reel composer before the upload starts. */
+export interface VideoJobOptions {
+  /** Keep only this part of the video. */
+  trim?: TrimRange;
+  /** The cover picked in the composer, used instead of the first frame. */
+  cover?: Blob;
+}
+
 interface Internal extends VideoJob {
   file: File;
+  options: VideoJobOptions;
   folder: MediaFolder;
   userId: string;
   controller: AbortController;
@@ -67,7 +76,7 @@ function run(j: Internal): Promise<string> {
   const { signal } = j.controller;
   return (async () => {
     update(j, { phase: "preparing", progress: 0, error: undefined });
-    const file = await shrinkVideo(j.file, (f) => update(j, { progress: Math.round(f * 100) }), signal);
+    const file = await shrinkVideo(j.file, (f) => update(j, { progress: Math.round(f * 100) }), signal, j.options.trim);
     if (signal.aborted) throw new Error("cancelled");
     if (file.size > 100 * 1024 * 1024) throw new Error("This video is over 100 MB even after shrinking. Try a shorter one.");
     update(j, { phase: "uploading", progress: 0 });
@@ -77,7 +86,7 @@ function run(j: Internal): Promise<string> {
     // A still for the reel's poster; never holds up the post.
     let thumbnailUrl: string | undefined;
     try {
-      const { thumbnail } = await readVideoInfo(j.file);
+      const thumbnail = j.options.cover ?? (await readVideoInfo(j.file)).thumbnail;
       if (thumbnail) thumbnailUrl = await uploadMedia("post-images", `${j.userId}/${Date.now()}-poster.jpg`, new File([thumbnail], "poster.jpg", { type: "image/jpeg" }));
     } catch {
       // No poster: the reel shows black until it plays.
@@ -91,10 +100,10 @@ function run(j: Internal): Promise<string> {
 }
 
 /** Starts preparing and uploading `file`; returns the reference to keep in the composer. */
-export function startVideoJob(file: File, folder: MediaFolder, userId: string): string {
+export function startVideoJob(file: File, folder: MediaFolder, userId: string, options: VideoJobOptions = {}): string {
   const id = Math.random().toString(36).slice(2, 10);
   const j: Internal = {
-    id, file, folder, userId,
+    id, file, folder, userId, options,
     preview: URL.createObjectURL(file),
     phase: "preparing", progress: 0,
     controller: new AbortController(),

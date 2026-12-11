@@ -1,5 +1,4 @@
 import { publicUrl } from "@/lib/native/platform";
-import { REEL_MAX_SECONDS } from "@/lib/video-compress";
 import { useState, useEffect, useRef } from "react";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -11,12 +10,9 @@ import { Button } from "@/components/ui/button";
 import type { User } from "@supabase/supabase-js";
 import { useEffectEvent } from "@/hooks/use-effect-event";
 import { Plus, Send, Film, ChevronUp, ChevronDown, ArrowLeft, Home, MessageCircle } from "@/components/icons";
-import { Textarea } from "@/components/ui/textarea";
-import VideoUpload from "@/components/VideoUpload";
+import ReelComposer from "@/components/reels/ReelComposer";
 // Navigation removed - Reels uses its own minimal top bar
 import ReelCard from "@/components/ReelCard";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AvatarImage } from "@/components/ui/avatar";
 import {
 } from "@/components/ui/alert-dialog";
@@ -27,7 +23,7 @@ import { sendOnEnter, useAutoGrow } from "@/lib/enter-key";
 import { playSound } from "@/lib/sounds";
 import { cn, friendlyError } from "@/lib/utils";
 import { m as motion } from "framer-motion";
-import { POSTED_EVENT, isVideoJobRef, postWhenReady } from "@/lib/video-jobs";
+import { POSTED_EVENT, postWhenReady } from "@/lib/video-jobs";
 import { deleteWithUndo } from "@/lib/undo-delete";
 import { useDarkStatusBar } from "@/lib/status-bar";
 
@@ -88,8 +84,6 @@ export default function Reels() {
     next.delete("create");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
-  const [uploadCaption, setUploadCaption] = useState("");
-  const [uploadVideoUrl, setUploadVideoUrl] = useState("");
   const [isMuted, setIsMuted] = useState(true);
   // Auto scroll: when a reel ends, the next one comes up. Off unless you turn it on (⋯ → Auto scroll);
   // until then a reel plays again when it ends.
@@ -289,34 +283,22 @@ export default function Reels() {
     }
   };
 
-  // Extra taps while this is saving do nothing (no double posts on a slow network).
-  const onceHandleUpload = useSingleFlight();
-  const handleUpload = onceHandleUpload(async () => {
-    if (!user || !uploadVideoUrl) return;
+  // Post in the composer: the reel is saved the moment its video finishes uploading ("Posting…" bar).
+  const postReel = (videoRef: string, caption: string | null) => {
+    if (!user) return;
     const userId = user.id;
-    const caption = uploadCaption.trim() || null;
     const save = async (videoUrl: string, thumbnailUrl: string | null = null) => {
       const { error } = await supabase.from("reels").insert({ user_id: userId, video_url: videoUrl, caption, thumbnail_url: thumbnailUrl });
       if (error) throw error;
     };
-    // Still preparing or uploading: it's posted from the background when ready ("Posting…" bar).
-    if (isVideoJobRef(uploadVideoUrl)) {
-      try {
-        postWhenReady(uploadVideoUrl, "reel", save);
-      } catch (e) {
-        toast({ title: "Couldn't post the reel", description: friendlyError(e), variant: "destructive" });
-        return;
-      }
-      setShowUpload(false); setUploadCaption(""); setUploadVideoUrl("");
-      return;
-    }
     try {
-      await save(uploadVideoUrl);
-      setShowUpload(false); setUploadCaption(""); setUploadVideoUrl(""); loadReels();
-    } catch {
-      toast({ title: "Error uploading reel", variant: "destructive" });
+      postWhenReady(videoRef, "reel", save);
+    } catch (e) {
+      toast({ title: "Couldn't post the reel", description: friendlyError(e), variant: "destructive" });
+      throw e;
     }
-  });
+    setShowUpload(false);
+  };
 
   // A reel finished posting in the background: show it.
   useEffect(() => {
@@ -576,34 +558,9 @@ export default function Reels() {
       </CommentsSheet>
 
 
-      {/* Upload Dialog */}
-      <Dialog open={showUpload} onOpenChange={setShowUpload}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Create reel</DialogTitle></DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <label className="text-sm font-medium text-foreground">Video</label>
-              {uploadVideoUrl ? (
-                <div className="mt-2">
-                  {user && <VideoUpload bucket="post-videos" userId={user.id} currentVideo={uploadVideoUrl} onUploadComplete={setUploadVideoUrl} label="" maxSeconds={REEL_MAX_SECONDS} />}
-                </div>
-              ) : (
-                <div className="mt-2 flex items-center justify-between rounded-lg border p-3">
-                  <p className="text-sm text-muted-foreground">Upload from your device (up to {REEL_MAX_SECONDS} seconds)</p>
-                  {user && <VideoUpload bucket="post-videos" userId={user.id} currentVideo={uploadVideoUrl} onUploadComplete={setUploadVideoUrl} label="" maxSeconds={REEL_MAX_SECONDS} />}
-                </div>
-              )}
-            </div>
-            <div>
-              <label className="text-sm font-medium text-foreground">Caption</label>
-              <Textarea aria-label="Caption" maxLength={300} placeholder="Write something fun..." value={uploadCaption} onChange={(e) => setUploadCaption(e.target.value)} className="mt-1" rows={3} />
-            </div>
-            <DialogFooter>
-              <Button onClick={handleUpload} className="w-full" disabled={!uploadVideoUrl}>Post Reel</Button>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {showUpload && user && (
+        <ReelComposer userId={user.id} onClose={() => setShowUpload(false)} onPost={postReel} />
+      )}
     </div>
   );
 }
