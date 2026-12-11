@@ -9,7 +9,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogTitle, fullScreenOnPhones } from "@/components/ui/dialog";
-import { Plus, X, Loader2, ChevronLeft, ChevronRight, Play, Trash2, Volume2, VolumeX, User, ImagePlus, Type, BarChart3 } from "@/components/icons";
+import { Plus, X, Loader2, ChevronLeft, ChevronRight, Play, Trash2, Volume2, VolumeX, User, ImagePlus, Type, BarChart3, History } from "@/components/icons";
+import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuTrigger } from "@/components/ui/action-menu";
+import { useLongPress } from "@/hooks/use-long-press";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -595,6 +597,7 @@ const StoriesBar = ({ currentUserId }: StoriesBarProps) => {
                 ringId={group.userId}
                 ring={group.hasUnviewed ? (group.closeFriends ? "close" : "new") : "seen"}
                 onAdd={mine ? () => setIsCreating(true) : undefined}
+                onArchive={mine ? () => navigate("/story-archive") : undefined}
               >
                 <Avatar className="h-full w-full">
                   <AvatarImage src={group.profile.avatar_url || undefined} className="object-cover" />
@@ -903,39 +906,69 @@ interface StoryBubbleProps {
   add?: boolean;
   /** A + badge that adds another story (on your own bubble when you have one). */
   onAdd?: () => void;
+  /** Your own bubble: hold it for a small menu (view, add, archive). */
+  onArchive?: () => void;
   /** Whose ring this is, so the story viewer can open out of it and close back into it. */
   ringId?: string;
   children: React.ReactNode;
 }
 
-/** One round story bubble with the name under it. */
-const StoryBubble = ({ label, ariaLabel, onClick, ring, add, onAdd, ringId, children }: StoryBubbleProps) => (
-  <div className="flex w-[68px] flex-shrink-0 flex-col items-center gap-1">
-    <div className="relative">
-      <button
-        type="button"
-        onClick={onClick}
-        aria-label={ariaLabel}
-        data-story-ring={ringId}
-        className={cn(
-          "block h-[64px] w-[64px] rounded-full p-[2px] transition-transform active:scale-95",
-          ring === "new" ? "bg-brand" : ring === "close" ? "bg-green-500" : ring === "seen" ? "bg-border" : "bg-transparent"
-        )}
-      >
-        {/* Stories you've already watched fade back, so new ones stand out. */}
-        <span className={cn("block h-full w-full overflow-hidden rounded-full border-[2.5px] border-background bg-muted", ring === "seen" && "opacity-60")}>{children}</span>
-      </button>
-      {(add || onAdd) && (
-        <button
-          type="button"
-          onClick={onAdd ?? onClick}
-          aria-label="Add to your story"
-          className="tap-target absolute -bottom-0.5 -right-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-background bg-foreground text-background"
-        >
-          <Plus className="h-3 w-3" strokeWidth={3} />
-        </button>
+/**
+ * One round story bubble with the name under it. On your own bubble the two jobs have two
+ * separate places, as on Instagram: the photo watches your story, and the + in its corner adds
+ * one. The +'s touch area reaches out past the bubble's corner, not in over the photo, so a
+ * thumb on the photo never adds a story by mistake. Holding your bubble opens a small menu.
+ */
+const StoryBubble = ({ label, ariaLabel, onClick, ring, add, onAdd, onArchive, ringId, children }: StoryBubbleProps) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const own = !!onAdd;
+  const hold = useLongPress(() => setMenuOpen(true));
+  const bubble = (
+    <button
+      type="button"
+      {...(own ? hold.handlers : {})}
+      onClick={(e) => {
+        if (own) { e.preventDefault(); if (hold.fired.current) { hold.fired.current = false; return; } }
+        onClick();
+      }}
+      aria-label={own ? `${ariaLabel}. Hold for more` : ariaLabel}
+      data-story-ring={ringId}
+      className={cn(
+        "block h-[64px] w-[64px] rounded-full p-[2px] transition-transform duration-150 active:scale-95 [-webkit-touch-callout:none]",
+        ring === "new" ? "bg-brand" : ring === "close" ? "bg-green-500" : ring === "seen" ? "bg-border" : "bg-transparent"
       )}
+    >
+      {/* Stories you've already watched fade back, so new ones stand out. */}
+      <span className={cn("block h-full w-full overflow-hidden rounded-full border-[2.5px] border-background bg-muted", ring === "seen" && "opacity-60")}>{children}</span>
+    </button>
+  );
+  return (
+    <div className="flex w-[68px] flex-shrink-0 flex-col items-center gap-1">
+      <div className="relative">
+        {own ? (
+          <ActionMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <ActionMenuTrigger asChild>{bubble}</ActionMenuTrigger>
+            <ActionMenuContent align="start" title="Your story">
+              <ActionMenuItem onSelect={onClick}><Play className="mr-2 h-4 w-4" /> View your story</ActionMenuItem>
+              <ActionMenuItem onSelect={onAdd}><Plus className="mr-2 h-4 w-4" /> Add to your story</ActionMenuItem>
+              {onArchive && <ActionMenuItem onSelect={onArchive}><History className="mr-2 h-4 w-4" /> Story archive</ActionMenuItem>}
+            </ActionMenuContent>
+          </ActionMenu>
+        ) : bubble}
+        {(add || onAdd) && (
+          <button
+            type="button"
+            onClick={onAdd ?? onClick}
+            aria-label="Add to your story"
+            // The visible badge is small; its touch area (the ::after) grows out past the corner.
+            className="absolute -bottom-0.5 -right-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-background bg-foreground text-background transition-transform duration-150 active:scale-90 after:absolute after:-bottom-3.5 after:-left-1.5 after:-right-3.5 after:-top-1.5 after:content-['']"
+          >
+            <Plus className="h-3 w-3" strokeWidth={3} />
+          </button>
+        )}
+      </div>
+      <span className={cn("w-full truncate text-center text-[11px] font-normal", ring === "seen" ? "text-muted-foreground" : "text-foreground")}>{label}</span>
     </div>
-    <span className={cn("w-full truncate text-center text-[11px] font-normal", ring === "seen" ? "text-muted-foreground" : "text-foreground")}>{label}</span>
-  </div>
-);
+  );
+};
+

@@ -11,6 +11,7 @@ import { displayUrl, safeWebsiteUrl } from "@/lib/safe-url";
 import { useStarred, type ChatKind } from "@/lib/starred";
 import { cn } from "@/lib/utils";
 import { STICKER_PREFIX } from "@/lib/stickers";
+import BackButton from "@/components/ui/back-button";
 
 /** A message from either kind of chat, in one shape. */
 export interface GalleryItem {
@@ -184,9 +185,7 @@ const ChatMediaPanel = ({ scope, currentUserId, initialTab = "media", onClose, o
   return createPortal(
     <div className="fixed inset-0 z-50 flex flex-col bg-background animate-in fade-in-0 slide-in-from-right-10 duration-200 md:inset-y-6 md:left-1/2 md:right-auto md:w-[640px] md:-translate-x-1/2 md:rounded-2xl md:border md:shadow-2xl">
       <div className="flex flex-shrink-0 items-center gap-1 px-1.5 pb-1 pt-[max(0.375rem,env(safe-area-inset-top))]">
-        <Button variant="ghost" size="icon" className="h-10 w-10 [&_svg]:size-6" aria-label="Back" onClick={onClose}>
-          <ArrowLeft />
-        </Button>
+        <BackButton onClick={onClose} className="ml-1 mr-1" />
         <h2 className="text-lg font-semibold">{scope.kind === "starred" ? "Starred messages" : "Media, links and voice"}</h2>
       </div>
       {scope.kind !== "starred" && (

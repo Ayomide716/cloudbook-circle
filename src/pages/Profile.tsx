@@ -71,6 +71,7 @@ import CreatorSubscriptions from "@/components/CreatorSubscriptions";
 import type { LucideIcon } from "@/components/icons";
 import { useEffectEvent } from "@/hooks/use-effect-event";
 import { softImage } from "@/lib/soft-image";
+import BackButton from "@/components/ui/back-button";
 
 interface ProfileData {
   id: string;
@@ -644,10 +645,7 @@ const Profile = () => {
             }
           </motion.div>
           <div className="md:hidden absolute inset-x-0 top-0 z-10 flex items-center justify-between px-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-            <button type="button" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/"))} aria-label="Back"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm">
-              <ChevronLeft className="h-6 w-6" />
-            </button>
+            <BackButton onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/"))} tone="glass" />
             <div className="flex gap-2">
               {profileMenu(
               <button type="button" aria-label="Profile options"

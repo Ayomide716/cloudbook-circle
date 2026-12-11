@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSEO } from "@/hooks/useSEO";
 import { fetchPostInteractions, usePostInteractions } from "@/hooks/use-post-interactions";
+import BackButton from "@/components/ui/back-button";
 
 type Post = PostCardProps["post"];
 
@@ -68,9 +69,7 @@ const PostDetail = () => {
       <main className="max-w-2xl mx-auto px-0 py-2 sm:px-4 sm:py-6">
         {/* As on Facebook: "← Ada's post". */}
         <header className="sticky top-0 z-20 -mt-2 mb-1 flex items-center gap-2 bg-background/85 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur-xl sm:static sm:mb-3 sm:bg-transparent sm:px-0 sm:pt-0 sm:backdrop-blur-none md:top-[var(--nav-height)]">
-          <button type="button" onClick={goBack} aria-label="Back" className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-secondary">
-            <ArrowLeft className="h-5 w-5" />
-          </button>
+          <BackButton onClick={goBack} />
           <h1 className="min-w-0 truncate font-display text-lg font-medium">
             {post ? `${post.profiles.full_name?.split(" ")[0] || "Someone"}'s post` : "Post"}
           </h1>

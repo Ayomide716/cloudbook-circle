@@ -4,6 +4,7 @@ import { Camera, Images, Loader2, MapPin, UserRound, Video, ChevronLeft, FileTex
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { DOCUMENT_ACCEPT } from "@/lib/chat-extras";
+import BackButton from "@/components/ui/back-button";
 
 interface AttachPanelProps {
   currentUserId: string;
@@ -74,9 +75,7 @@ const AttachPanel = ({ currentUserId, onPhotos, onVideo, onLocation, onContact, 
     return (
       <div className="flex h-full flex-col">
         <div className="flex items-center gap-2 px-2 pb-2 pt-1">
-          <button type="button" onClick={() => setView("menu")} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-accent" aria-label="Back">
-            <ChevronLeft className="h-5 w-5" />
-          </button>
+          <BackButton onClick={() => setView("menu")} />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Share a friend's profile" aria-label="Search friends"
             className="h-10 flex-1 rounded-full bg-secondary px-4 text-[15px] outline-none placeholder:text-muted-foreground" />
         </div>

@@ -57,6 +57,7 @@ import { imageSize, limiter, withMediaSize } from "@/lib/chat-media";
 import { groupAlbums, lastOf } from "@/lib/chat-albums";
 import { publicUrl } from "@/lib/native/platform";
 import { cachedMessages, saveMessages } from "@/lib/chat-cache";
+import BackButton from "@/components/ui/back-button";
 
 interface GroupConversationProps {
   group: GroupInfo;
@@ -805,9 +806,7 @@ const GroupConversation = ({ group, currentUserId, onBack, onSeen, onLeft, embed
       )}
       {/* Header: back, picture, name and who's in it (tap for the group's info), calls */}
       {!embedded && !selection && <div className="flex flex-shrink-0 items-center gap-1 border-b bg-card px-1.5 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] sm:px-3">
-        <Button variant="ghost" size="icon" className="h-10 w-10 md:hidden [&_svg]:size-6" aria-label="Back to chats" onClick={onBack}>
-          <ArrowLeft />
-        </Button>
+        <BackButton onClick={onBack} label="Back to chats" className="mr-1 md:hidden" />
         <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1 py-0.5 text-left" onClick={() => setShowInfo(true)} aria-label={`${group.name}, group info`}>
           <Avatar className="h-10 w-10 flex-shrink-0">
             <AvatarImage src={group.image_url || undefined} />
