@@ -1,17 +1,12 @@
 import { router } from "expo-router";
-import { useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { useQueryClient } from "@tanstack/react-query";
 import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
-import { useToast } from "@/components/Toast";
-import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { useMyProfile, useUserId } from "@/lib/session";
-import { playSound } from "@/lib/sounds";
-import { pickAndPostPhotoStory, storiesKey, useStories, type StoryGroup } from "@/lib/stories";
+import { useStories, type StoryGroup } from "@/lib/stories";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { space, stagger } from "@/theme/tokens";
@@ -31,27 +26,13 @@ export function StoriesRow() {
   const { colors } = useTheme();
   const me = useUserId();
   const profile = useMyProfile().data;
-  const toast = useToast();
-  const qc = useQueryClient();
   const groups = useStories(me).data ?? [];
   const mine = groups.find((g) => g.userId === me);
   const others = groups.filter((g) => g.userId !== me);
-  const [adding, setAdding] = useState(false);
 
-  const add = async () => {
-    if (!me || adding) return;
-    setAdding(true);
-    try {
-      if (!(await pickAndPostPhotoStory(me))) return;
-      haptic.success();
-      playSound("posted");
-      toast.show("Your story is up for 24 hours");
-      qc.invalidateQueries({ queryKey: storiesKey(me) });
-    } catch (e) {
-      toast.show(friendlyError(e), "error");
-    } finally {
-      setAdding(false);
-    }
+  const add = () => {
+    haptic.tick();
+    router.push("/story-new");
   };
 
   const open = (g: StoryGroup) => {
@@ -70,11 +51,6 @@ export function StoriesRow() {
         >
           <Ring unseen={false}>
             <Avatar uri={profile?.avatar_url} name={profile?.full_name} size={SIZE} />
-            {adding && (
-              <View style={[StyleSheet.absoluteFill, styles.busy]}>
-                <ActivityIndicator color="#fff" />
-              </View>
-            )}
           </Ring>
         </PressableScale>
         <PressableScale

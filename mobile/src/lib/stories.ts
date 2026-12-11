@@ -16,6 +16,14 @@ export type Story = {
   caption: string | null;
   createdAt: string;
   seen: boolean;
+  overlay: StoryOverlay | null;
+};
+
+/** What can be tapped on a story (the web's stories.overlay); positions are 0..1 of the 9:16 frame. */
+export type StoryOverlay = {
+  poll?: { question: string; options: string[]; x: number; y: number };
+  mentions?: { id: string; name: string; x: number; y: number }[];
+  post_id?: string;
 };
 export type StoryGroup = { userId: string; name: string; avatar: string | null; stories: Story[]; unseen: boolean };
 
@@ -25,6 +33,7 @@ type Row = {
   media_url: string;
   media_type: string;
   caption: string | null;
+  overlay: unknown;
   created_at: string;
   profiles: { full_name: string | null; avatar_url: string | null } | null;
 };
@@ -45,7 +54,7 @@ export function useStories(me: string | null) {
       const ids = [me!, ...(f ?? []).map((x) => (x.user_id === me ? x.friend_id : x.user_id))];
       const { data, error } = await supabase
         .from("stories")
-        .select("id, user_id, media_url, media_type, caption, created_at, profiles:user_id (full_name, avatar_url)")
+        .select("id, user_id, media_url, media_type, caption, overlay, created_at, profiles:user_id (full_name, avatar_url)")
         .in("user_id", ids)
         .gt("expires_at", new Date().toISOString())
         .order("created_at", { ascending: true });
@@ -77,6 +86,7 @@ export function useStories(me: string | null) {
           url: r.media_url,
           type: r.media_type === "video" ? "video" : "image",
           caption: r.caption,
+          overlay: readOverlay(r.overlay),
           createdAt: r.created_at,
           seen: r.user_id === me || seen.has(r.id),
         };
@@ -110,8 +120,37 @@ export function useMarkSeen(me: string | null) {
   };
 }
 
-export async function addStory(me: string, url: string, type: "image" | "video") {
-  const { error } = await supabase.from("stories").insert({ user_id: me, media_url: url, media_type: type, caption: null });
+/** The overlay from the database, or nothing if it isn't one we understand (the web's rules). */
+export function readOverlay(value: unknown): StoryOverlay | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const out: StoryOverlay = {};
+  const p = v.poll as Record<string, unknown> | undefined;
+  if (p && typeof p.question === "string" && Array.isArray(p.options) && p.options.length >= 2) {
+    out.poll = { question: p.question, options: p.options.slice(0, 4).map(String), x: Number(p.x) || 0.5, y: Number(p.y) || 0.5 };
+  }
+  if (Array.isArray(v.mentions)) {
+    out.mentions = v.mentions
+      .filter((m): m is Record<string, unknown> => !!m && typeof m === "object" && typeof (m as Record<string, unknown>).id === "string")
+      .map((m) => ({ id: String(m.id), name: String(m.name ?? ""), x: Number(m.x) || 0.5, y: Number(m.y) || 0.5 }));
+  }
+  if (typeof v.post_id === "string") out.post_id = v.post_id;
+  return out.poll || out.mentions?.length || out.post_id ? out : null;
+}
+
+export async function addStory(
+  me: string,
+  url: string,
+  type: "image" | "video",
+  extra: { caption?: string | null; overlay?: StoryOverlay | null } = {}
+) {
+  const { error } = await supabase.from("stories").insert({
+    user_id: me,
+    media_url: url,
+    media_type: type,
+    caption: extra.caption?.trim() || null,
+    ...(extra.overlay ? { overlay: extra.overlay } : {}),
+  });
   if (error) throw error;
 }
 

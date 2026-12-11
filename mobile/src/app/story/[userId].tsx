@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { shortTime } from "@shared/time";
 import { Avatar } from "@/components/Avatar";
+import { StoryOverlayLayer } from "@/components/stories/StoryOverlayLayer";
 import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
@@ -119,8 +120,9 @@ function StoryPage({
   const [typing, setTyping] = useState(false);
   const [menu, setMenu] = useState(false);
   const [reply, setReply] = useState("");
+  const [voting, setVoting] = useState(false);
   const [loaded, setLoaded] = useState(story.type === "image" ? false : true);
-  const paused = held || typing || menu || !loaded;
+  const paused = held || typing || menu || voting || !loaded;
 
   const player = useVideoPlayer(story.type === "video" ? story.url : null, (p) => {
     p.loop = false;
@@ -256,6 +258,18 @@ function StoryPage({
               />
             </View>
           </View>
+
+          {!held && (
+            <StoryOverlayLayer
+              storyId={story.id}
+              overlay={story.overlay}
+              caption={story.caption}
+              mine={mine}
+              me={me}
+              onPause={setVoting}
+              bottomInset={insets.bottom}
+            />
+          )}
 
           {!held && (
             <Animated.View entering={FadeIn.duration(150)} style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">

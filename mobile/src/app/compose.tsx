@@ -20,6 +20,7 @@ import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { preparePhoto, uploadMedia } from "@/lib/media";
 import { useFriends, type Friend } from "@/lib/people";
+import { gradientOf } from "@/lib/gradients";
 import { pickPhotos } from "@/lib/pick";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
@@ -36,16 +37,6 @@ const EXPIRY = [
   { key: "7d", label: "7 days", ms: 6048e5 },
   { key: "30d", label: "30 days", ms: 2592e6 },
 ] as const;
-
-function gradientOf(key: string | null) {
-  const css = POST_BACKGROUNDS.find((b) => b.key === key)?.css;
-  if (!css) return null;
-  const stops = [...css.matchAll(/(#[0-9a-fA-F]{6})\s+(\d+)%/g)];
-  return {
-    colors: stops.map((s) => s[1]) as [string, string, ...string[]],
-    locations: stops.map((s) => Number(s[2]) / 100) as [number, number, ...number[]],
-  };
-}
 
 type Video = { uri: string; mime: string; url?: string; progress: number; failed?: boolean };
 const VIDEO_MAX_MB = 100;
