@@ -11,7 +11,7 @@ import { useBottomSpace } from "@/components/TabBarContext";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { useConfirm } from "@/components/Confirm";
-import { deleteReel, setReelLike, useReels, useRemoveReel, useUpdateReel, type Reel } from "@/lib/reels";
+import { deleteReel, onReelPosted, setReelLike, takeJustPosted, useReels, useRemoveReel, useUpdateReel, type Reel } from "@/lib/reels";
 import { useUserId } from "@/lib/session";
 import { Text } from "@/components/Text";
 import { haptic } from "@/lib/haptics";
@@ -36,7 +36,7 @@ export default function Reels() {
   const removeReel = useRemoveReel();
   const confirm = useConfirm();
   const list = useRef<FlatList<Reel>>(null);
-  const { reel: openReel } = useLocalSearchParams<{ reel?: string }>();
+  const { reel: reelParam } = useLocalSearchParams<{ reel?: string }>();
   const [feed, setFeed] = useState<Feed>("foryou");
   const [index, setIndex] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -47,6 +47,20 @@ export default function Reels() {
   const focused = useScreenActive("/reels");
   const q = useReels(me, feed);
   const reels = useMemo(() => q.data?.pages.flat() ?? [], [q.data]);
+  // The reel to go to: one named in the address, or the one you just posted once it's up.
+  const [openReel, setOpenReel] = useState<string | undefined>(reelParam);
+  useEffect(() => {
+    if (reelParam) setOpenReel(reelParam);
+  }, [reelParam]);
+  useEffect(() => {
+    const check = () => {
+      if (!focused) return;
+      const id = takeJustPosted();
+      if (id) setOpenReel(id);
+    };
+    check();
+    return onReelPosted(check);
+  }, [focused]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: withSpring(feed === "foryou" ? 0 : 84, spring.snappy) }] }), [feed]);
 
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
@@ -78,8 +92,9 @@ export default function Reels() {
     if (i < 0) return;
     setIndex(i);
     requestAnimationFrame(() => list.current?.scrollToIndex({ index: i, animated: false }));
-    router.setParams({ reel: undefined });
-  }, [openReel, reels, feed]);
+    setOpenReel(undefined);
+    if (reelParam) router.setParams({ reel: undefined });
+  }, [openReel, reels, feed, reelParam]);
 
   const remove = useCallback(
     async (reel: Reel) => {

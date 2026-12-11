@@ -104,3 +104,23 @@ export function useRemoveReel() {
       d ? { ...d, pages: d.pages.map((p) => p.filter((r) => r.id !== id)) } : d
     );
 }
+
+/**
+ * The reel you just posted, as TikTok does it: Reels opens while it uploads, then goes to it
+ * and plays it the moment it's up. Reels reads it once, then forgets it.
+ */
+let justPosted: string | null = null;
+const postedListeners = new Set<() => void>();
+export function announceReel(id: string) {
+  justPosted = id;
+  postedListeners.forEach((l) => l());
+}
+export function takeJustPosted() {
+  const id = justPosted;
+  justPosted = null;
+  return id;
+}
+export function onReelPosted(fn: () => void) {
+  postedListeners.add(fn);
+  return () => void postedListeners.delete(fn);
+}

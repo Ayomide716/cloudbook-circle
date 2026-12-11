@@ -21,6 +21,7 @@ import { useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
+import { announceReel } from "@/lib/reels";
 import { cancelUpload, postUpload, startUpload } from "@/lib/uploads";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -237,11 +238,13 @@ export default function NewReel() {
       if (error) throw error;
       playSound("posted");
       await qc.invalidateQueries({ queryKey: ["reels"] });
+      announceReel(data.id);
       // Opening it from the "Posted" corner lands on this reel, not on whoever is at the top.
       return `/(tabs)/reels?reel=${data.id}`;
     });
     setPref("postedReel", true);
-    router.back();
+    // Straight to Reels, as on TikTok: the corner shows it uploading, then Reels goes to it.
+    router.dismissTo("/(tabs)/reels");
   };
 
   const length = trim.end - trim.start;
