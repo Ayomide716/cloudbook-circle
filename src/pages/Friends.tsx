@@ -479,7 +479,8 @@ const Friends = () => {
     );
   }
 
-  const visibleSuggestions = suggestions.filter((p) => !hiddenSuggestions.has(p.id));
+  // Someone who already asked you shows under Requests, not again as a suggestion.
+  const visibleSuggestions = suggestions.filter((p) => !hiddenSuggestions.has(p.id) && !pendingRequests.some((r) => r.user_id === p.id));
   const hideSuggestion = (id: string) => setHiddenSuggestions((prev) => new Set(prev).add(id));
   const suggestionRow = (profile: SuggestedProfile) => (
     <div key={profile.id} className="flex items-start gap-3 sm:gap-4 px-4 py-3">
@@ -503,16 +504,16 @@ const Friends = () => {
         <div className="mt-2 flex max-w-sm items-center gap-2">
       <Button
         size="sm"
-        variant="accent"
+        variant="ghost"
         onClick={() => handleSendRequest(profile.id)}
-        className="h-10 flex-1 gap-1 rounded-xl font-semibold"
+        className="press h-10 flex-1 gap-1 rounded-full bg-primary/10 font-semibold text-primary hover:bg-primary/15 hover:text-primary"
       >
         <UserPlus className="h-4 w-4" />
         Add friend
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={`More options for ${profile.full_name || "this person"}`} className="flex h-10 w-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-foreground hover:bg-secondary/80">
+          <button type="button" aria-label={`More options for ${profile.full_name || "this person"}`} className="flex h-10 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-foreground hover:bg-secondary/80">
             <MoreHorizontal className="h-5 w-5" />
           </button>
         </DropdownMenuTrigger>
@@ -575,8 +576,8 @@ const Friends = () => {
                     ) : (
                       <Button
                         size="sm"
-                        variant="accent"
-                        className="h-8 shrink-0 gap-1 rounded-lg px-3 font-semibold"
+                        variant="ghost"
+                        className="press h-8 shrink-0 gap-1 rounded-full bg-primary/10 px-3 font-semibold text-primary hover:bg-primary/15 hover:text-primary"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleSendRequest(profile.id);
@@ -595,7 +596,6 @@ const Friends = () => {
         <Tabs value={activeTab ?? "posts"} onValueChange={setActiveTab} className="w-full">
           {/* Round chips, the same as Groups, Messages and Notifications, all on screen. */}
           <TabsList className="mb-2 flex w-full justify-start gap-1.5 overflow-x-auto border-0 px-4 py-0.5 scrollbar-hide sm:mb-4 sm:gap-2 sm:px-0">
-            <TabsTrigger value="posts" className={FRIEND_CHIP}>Posts</TabsTrigger>
             <TabsTrigger value="requests" className={FRIEND_CHIP}>
               Requests
               {pendingRequests.length > 0 && (
@@ -606,6 +606,8 @@ const Friends = () => {
             </TabsTrigger>
             <TabsTrigger value="suggestions" className={FRIEND_CHIP}>Suggestions</TabsTrigger>
             <TabsTrigger value="friends" className={FRIEND_CHIP}>All friends</TabsTrigger>
+            {/* Their posts last: this page is for people first. */}
+            <TabsTrigger value="posts" className={FRIEND_CHIP}>Their posts</TabsTrigger>
           </TabsList>
 
           <TabsContent value="posts">
@@ -666,7 +668,7 @@ const Friends = () => {
                             size="sm"
                             variant="accent"
                             onClick={() => handleAccept(request.id)}
-                            className="h-10 gap-1 rounded-xl font-semibold"
+                            className="press h-10 gap-1 rounded-full font-semibold"
                           >
                             <Check className="h-4 w-4" />
                             Confirm
@@ -676,7 +678,7 @@ const Friends = () => {
                             variant="secondary"
                             onClick={() => handleDecline(request.id)}
                             aria-label="Decline request"
-                            className="h-10 rounded-xl font-semibold"
+                            className="press h-10 rounded-full font-semibold"
                           >
                             Delete
                           </Button>
