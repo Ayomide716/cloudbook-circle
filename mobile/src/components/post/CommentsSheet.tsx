@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FlashList } from "@shopify/flash-list";
+import { Image } from "expo-image";
 import { useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -20,6 +21,8 @@ import { Sheet } from "../Sheet";
 import { Skeleton } from "../Skeleton";
 import { Text } from "../Text";
 import { useToast } from "../Toast";
+import { GestureDetector, ReactionRow, useReactionPicker } from "./ReactionBar";
+import { reactionImage, reactionLabel } from "./reactions";
 
 type Comment = {
   id: string;
@@ -28,6 +31,9 @@ type Comment = {
   user_id: string;
   profiles: { full_name: string | null; avatar_url: string | null } | null;
 };
+
+type LikeRow = { comment_id: string; user_id: string; reaction_type: string };
+type Likes = { typed: boolean; rows: LikeRow[] };
 
 type Props = {
   /** A post's comments… */
@@ -64,41 +70,54 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     },
   });
 
-  // Likes on a post's comments (reels' comments have none yet).
+  // Reactions on a post's comments (reels' comments have none yet). Until the database has
+  // comment_likes.reaction_type, every reaction is a like.
   const ids = (data ?? []).filter((c) => !c.id.startsWith("temp-")).map((c) => c.id);
   const likesKey = ["comment-likes", post?.id ?? null, ids.join(",")];
   const likes = useQuery({
     queryKey: likesKey,
     enabled: !!post && ids.length > 0,
-    queryFn: async () => {
+    queryFn: async (): Promise<Likes> => {
+      const typed = await supabase.from("comment_likes").select("comment_id, user_id, reaction_type").in("comment_id", ids);
+      if (!typed.error) return { typed: true, rows: (typed.data ?? []) as unknown as LikeRow[] };
       const { data, error } = await supabase.from("comment_likes").select("comment_id, user_id").in("comment_id", ids);
       if (error) throw error;
-      return data ?? [];
+      return { typed: false, rows: (data ?? []).map((r) => ({ ...r, reaction_type: "like" })) };
     },
   });
   const likeBusy = useRef(new Set<string>());
-  const toggleLike = async (commentId: string) => {
-    if (likeBusy.current.has(commentId) || !likes.data) return;
+  /** Picks a reaction; the same one again (or a tap on your own) takes it back. */
+  const react = async (commentId: string, type: string | null) => {
+    const cur = likes.data;
+    if (likeBusy.current.has(commentId) || !cur) return;
+    const mine = cur.rows.find((r) => r.comment_id === commentId && r.user_id === userId);
+    const next = type === null || (mine && mine.reaction_type === type) ? null : cur.typed ? type : "like";
+    if (mine && next === mine.reaction_type) return;
     likeBusy.current.add(commentId);
-    const mine = likes.data.some((r) => r.comment_id === commentId && r.user_id === userId);
-    const without = (rows: { comment_id: string; user_id: string }[]) =>
-      rows.filter((r) => !(r.comment_id === commentId && r.user_id === userId));
-    qc.setQueryData<{ comment_id: string; user_id: string }[]>(likesKey, (rows) =>
-      mine ? without(rows ?? []) : [...(rows ?? []), { comment_id: commentId, user_id: userId }]
-    );
-    if (mine) haptic.tick();
+    const set = (rows: LikeRow[]) => qc.setQueryData<Likes>(likesKey, (d) => (d ? { ...d, rows } : d));
+    const others = cur.rows.filter((r) => !(r.comment_id === commentId && r.user_id === userId));
+    set(next ? [...others, { comment_id: commentId, user_id: userId, reaction_type: next }] : others);
+    if (!next) haptic.tick();
     else {
       haptic.light();
-      playSound("like");
+      if (!mine) playSound("like");
     }
-    const { error } = mine
-      ? await supabase.from("comment_likes").delete().eq("comment_id", commentId).eq("user_id", userId)
-      : await supabase.from("comment_likes").insert({ comment_id: commentId, user_id: userId });
+    const table = supabase.from("comment_likes");
+    const { error } = !next
+      ? await table.delete().eq("comment_id", commentId).eq("user_id", userId)
+      : mine
+        ? await table
+            .update({ reaction_type: next } as never)
+            .eq("comment_id", commentId)
+            .eq("user_id", userId)
+        : await table.insert(
+            (cur.typed
+              ? { comment_id: commentId, user_id: userId, reaction_type: next }
+              : { comment_id: commentId, user_id: userId }) as never
+          );
     likeBusy.current.delete(commentId);
     if (error && !(error.code === "23505" && !mine)) {
-      qc.setQueryData<{ comment_id: string; user_id: string }[]>(likesKey, (rows) =>
-        mine ? [...(rows ?? []), { comment_id: commentId, user_id: userId }] : without(rows ?? [])
-      );
+      set(cur.rows);
       toast.show(friendlyError(error), "error");
     }
   };
@@ -172,10 +191,10 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
                       {item.id.startsWith("temp-") ? "Sending…" : shortTime(item.created_at)}
                     </Text>
                     {post && likes.data && !item.id.startsWith("temp-") && (
-                      <CommentLike
-                        liked={likes.data.some((r) => r.comment_id === item.id && r.user_id === userId)}
-                        count={likes.data.filter((r) => r.comment_id === item.id).length}
-                        onPress={() => toggleLike(item.id)}
+                      <CommentReact
+                        rows={likes.data.rows.filter((r) => r.comment_id === item.id)}
+                        mine={likes.data.rows.find((r) => r.comment_id === item.id && r.user_id === userId)?.reaction_type ?? null}
+                        onReact={(t) => react(item.id, t)}
                       />
                     )}
                   </View>
@@ -211,30 +230,61 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
   );
 }
 
-/** "Like" under a comment, with a small heart and the count once anyone has liked it. */
-function CommentLike({ liked, count, onPress }: { liked: boolean; count: number; onPress: () => void }) {
+/**
+ * "Like" under a comment, as under a post: a tap likes (or takes yours back), a hold opens the
+ * six faces. The faces people chose show beside the count.
+ */
+function CommentReact({ rows, mine, onReact }: { rows: LikeRow[]; mine: string | null; onReact: (type: string | null) => void }) {
   const { colors } = useTheme();
-  const tint = liked ? colors.primary : colors.mutedForeground;
+  const picker = useReactionPicker(onReact, () => onReact(mine ? null : "like"));
+  const tint = mine ? (mine === "like" || mine === "love" ? colors.primary : "#E0A100") : colors.mutedForeground;
+  const tops = Object.entries(rows.reduce<Record<string, number>>((m, r) => ((m[r.reaction_type] = (m[r.reaction_type] ?? 0) + 1), m), {}))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([t]) => t);
   return (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityLabel={liked ? "Unlike comment" : "Like comment"}
-      hitSlop={8}
-      scaleTo={0.9}
-      onPress={onPress}
-      style={styles.like}
-    >
-      <Icon name="Heart" size={13} color={tint} solid={liked} />
-      <Text style={{ fontSize: 12, fontFamily: fonts.sansSemiBold }} color={tint}>
-        {count > 0 ? `${count}` : "Like"}
-      </Text>
-    </PressableScale>
+    <View style={styles.reactWrap}>
+      {picker.open && <ReactionRow over={picker.over} onPick={onReact} onClose={picker.close} style={styles.reactRow} />}
+      <GestureDetector gesture={picker.gesture}>
+        <Animated.View
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={mine ? "Remove your reaction" : "Like comment"}
+          accessibilityHint="Hold for more reactions"
+          onAccessibilityTap={() => onReact(mine ? null : "like")}
+          hitSlop={8}
+          style={[styles.like, picker.pressStyle]}
+        >
+          <Text style={{ fontSize: 12, fontFamily: fonts.sansSemiBold }} color={tint}>
+            {mine ? reactionLabel(mine) : "Like"}
+          </Text>
+        </Animated.View>
+      </GestureDetector>
+      {rows.length > 0 && (
+        <View style={styles.like}>
+          <View style={{ flexDirection: "row" }}>
+            {tops.map((t, i) =>
+              t === "like" ? (
+                <Icon key={t} name="Heart" size={13} color={colors.primary} solid />
+              ) : (
+                <Image key={t} source={reactionImage(t)} style={{ width: 15, height: 15, marginLeft: i ? -3 : 0 }} />
+              )
+            )}
+          </View>
+          <Text style={{ fontSize: 12, fontFamily: fonts.sansMedium }} tone="muted">
+            {rows.length}
+          </Text>
+        </View>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   meta: { flexDirection: "row", alignItems: "center", gap: 14, marginLeft: 12, marginTop: 3 },
   like: { flexDirection: "row", alignItems: "center", gap: 4 },
+  reactWrap: { flexDirection: "row", alignItems: "center", gap: 14 },
+  reactRow: { bottom: 26, left: -60 },
   title: { alignItems: "center", paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   row: { flexDirection: "row", gap: 10, paddingHorizontal: space.page, paddingVertical: 6 },
   bubble: { borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8, alignSelf: "flex-start", maxWidth: "100%" },

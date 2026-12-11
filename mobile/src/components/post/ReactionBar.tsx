@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -89,7 +89,17 @@ export function useReactionPicker(onPick: (type: string) => void, onTap: () => v
   return { open, over, gesture, pressStyle, close: () => setOpen(false) };
 }
 
-export function ReactionRow({ over, onPick, onClose }: { over: number | null; onPick: (t: string) => void; onClose: () => void }) {
+export function ReactionRow({
+  over,
+  onPick,
+  onClose,
+  style,
+}: {
+  over: number | null;
+  onPick: (t: string) => void;
+  onClose: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
   const { colors } = useTheme();
   return (
     <Animated.View
@@ -97,7 +107,7 @@ export function ReactionRow({ over, onPick, onClose }: { over: number | null; on
         .easing(Easing.out(Easing.cubic))
         .withInitialValues({ opacity: 0, transform: [{ translateY: 8 }] })}
       exiting={FadeOut.duration(120)}
-      style={[styles.row, { backgroundColor: colors.popover, borderColor: colors.border, shadowColor: colors.shadow }]}
+      style={[styles.row, { backgroundColor: colors.popover, borderColor: colors.border, shadowColor: colors.shadow }, style]}
     >
       {REACTIONS.map((r, i) => (
         <Face
