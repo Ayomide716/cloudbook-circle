@@ -137,11 +137,14 @@ export function Chips<T extends string>({ options, value, onChange, label }: Chi
   const id = useId();
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = row.current?.querySelector<HTMLElement>("[aria-pressed=true]");
-    el?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+    // Only the row scrolls sideways, never the page.
+    const r = row.current;
+    const el = r?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (!r || !el || r.scrollWidth <= r.clientWidth) return;
+    r.scrollTo?.({ left: el.offsetLeft - (r.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
   }, [value]);
   return (
-    <div ref={row} role="group" aria-label={label} className="chip-row -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 scrollbar-hide sm:mx-0 sm:px-0">
+    <div ref={row} role="group" aria-label={label} className="chip-row relative -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 scrollbar-hide sm:mx-0 sm:px-0">
       {options.map((o) => {
         const active = o.value === value;
         return (
