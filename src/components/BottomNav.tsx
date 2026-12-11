@@ -117,7 +117,7 @@ const BottomNav = ({ currentUserId, friendRequests = 0, unreadMessages = 0, avat
     window.setTimeout(() => { justDragged.current = false; }, 0);
     const target = landingColumn(columnAt(e.clientX));
     setPillDrag(null);
-    if (target !== pillColumn) { haptic(10); navigate(PATHS[target]); }
+    if (location.pathname !== PATHS[target]) { haptic(10); navigate(PATHS[target]); }
   };
   const onPointerCancel = () => { press.current = null; setPillDrag(null); };
   const pillAt = pillDrag ?? swipePill;
