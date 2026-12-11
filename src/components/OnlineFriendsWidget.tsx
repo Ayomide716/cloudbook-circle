@@ -38,7 +38,9 @@ const OnlineFriendsWidget = ({ currentUserId }: OnlineFriendsWidgetProps) => {
       .from("user_status")
       .select("user_id")
       .in("user_id", friendIds)
-      .eq("is_online", true);
+      .eq("is_online", true)
+      // A status older than five minutes is stale (a phone that died or lost signal).
+      .gte("last_seen", new Date(Date.now() - 5 * 60 * 1000).toISOString());
 
     if (!statuses?.length) {
       setOnlineFriends([]);

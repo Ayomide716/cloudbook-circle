@@ -113,6 +113,10 @@ export async function unregisterPush() {
 /** Signs out after taking this phone off the person's alerts (that needs them still signed in). */
 export async function signOut() {
   await unregisterPush().catch(() => {});
+  // Shown as offline straight away, while there's still a session to say so with.
+  const { data } = await supabase.auth.getSession();
+  const id = data.session?.user.id;
+  if (id) await supabase.from("user_status").update({ is_online: false, last_seen: new Date().toISOString() }).eq("user_id", id);
   await supabase.auth.signOut();
 }
 

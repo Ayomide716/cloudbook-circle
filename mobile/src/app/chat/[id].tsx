@@ -5,6 +5,7 @@ import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, StyleSheet, Text
 import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { lastSeen } from "@shared/time";
+import { isOnline } from "@/lib/presence";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { Bubble } from "@/components/chat/Bubble";
@@ -172,14 +173,14 @@ export default function Chat() {
   };
 
   const status = who?.status;
-  const sub = typing.theyType ? "typing…" : status?.is_online ? "Online" : status?.last_seen ? lastSeen(status.last_seen) : "";
+  const sub = typing.theyType ? "typing…" : isOnline(status) ? "Online" : status?.last_seen ? lastSeen(status.last_seen) : "";
 
   return (
     <KeyboardAvoidingView style={[styles.flex, { backgroundColor: colors.background }]} behavior="padding">
       <View style={[styles.head, { paddingTop: insets.top + 6, borderColor: colors.border }]}>
         <BackButton />
         <PressableScale scaleTo={0.98} style={styles.who} onPress={() => router.push({ pathname: "/profile/[id]", params: { id } })}>
-          <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={38} online={!!status?.is_online} />
+          <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={38} online={isOnline(status)} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text variant="name" numberOfLines={1}>
               {who?.person?.full_name ?? " "}

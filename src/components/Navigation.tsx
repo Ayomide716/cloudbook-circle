@@ -169,7 +169,10 @@ export const AppNavigation = ({ currentUserId: pageUserId, hideMobileTopBar = fa
       
       // Global online status tracking
       updateOnlineStatus(currentUserId, true);
-      const presenceInterval = setInterval(() => updateOnlineStatus(currentUserId, true), 30000);
+      // Only while the page is on screen: a hidden tab mustn't keep saying "online".
+      const presenceInterval = setInterval(() => {
+        if (!document.hidden) updateOnlineStatus(currentUserId, true);
+      }, 30000);
       const handleUnload = () => updateOnlineStatus(currentUserId, false);
       const handleVisibility = () => {
         if (document.hidden) updateOnlineStatus(currentUserId, false);

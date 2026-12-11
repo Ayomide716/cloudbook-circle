@@ -14,6 +14,7 @@ import { CallProvider } from "@/lib/calls/CallProvider";
 import { queryClient } from "@/lib/query";
 import { SessionProvider, useSession } from "@/lib/session";
 import { initSentry, wrapRoot } from "@/lib/sentry";
+import { usePresence } from "@/lib/presence";
 import { setPushPath, usePush } from "@/lib/push";
 import { preloadSounds } from "@/lib/sounds";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
@@ -66,6 +67,7 @@ function Shell() {
   const { session, ready } = useSession();
   const signedIn = !!session;
   usePush(signedIn);
+  usePresence(session?.user.id ?? null);
   const path = usePathname();
   useEffect(() => setPushPath(path), [path]);
   return (
