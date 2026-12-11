@@ -11,7 +11,6 @@ import { Card } from "@/components/ui/card";
 import { Bell, MessageCircle, UserPlus, UserCheck, CheckCheck, Users, Share2, MoreHorizontal, BellOff, Trash2, AtSign, CalendarDays, AlertTriangle, Heart } from "@/components/icons";
 import { ActionMenu, ActionMenuContent, ActionMenuItem, ActionMenuTrigger } from "@/components/ui/action-menu";
 import { ToastAction } from "@/components/ui/toast";
-import ReactionEmoji from "@/components/reactions/ReactionEmoji";
 import { PageHeader, Chips } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import NotificationsSkeleton from "@/components/skeletons/NotificationsSkeleton";
@@ -229,10 +228,8 @@ const Notifications = () => {
   const getNotificationIcon = (type: string, small = false) => {
     const size = small ? "h-[22px] w-[22px] ring-2 ring-background" : "h-12 w-12";
     const iconSize = small ? "h-3 w-3" : "h-5 w-5";
-    if (type === "reaction") {
-      return <div className={cn(size, "rounded-full bg-card")}><ReactionEmoji type="like" className="h-full w-full" /></div>;
-    }
-    const badge = BADGES[type] ?? { icon: Bell, tone: "bg-foreground text-background" };
+    // Reactions use the same Clay heart as likes: one reaction style across the app.
+    const badge = BADGES[type === "reaction" ? "like" : type] ?? { icon: Bell, tone: "bg-foreground text-background" };
     const Icon = badge.icon;
     return (
       <div className={cn(size, badge.tone, "flex items-center justify-center rounded-full")}>
