@@ -160,7 +160,17 @@ export function useGroupChats(userId: string | null) {
 }
 
 /** A steady colour for each person's name in group chats, as WhatsApp does. */
-const NAME_COLOURS = ["text-sky-400", "text-amber-400", "text-pink-400", "text-emerald-400", "text-violet-400", "text-orange-400", "text-cyan-400", "text-lime-400"];
+// Earthy inks that sit with the paper and clay look, a darker shade on paper and a lighter one at night.
+const NAME_COLOURS = [
+  "text-[#B4552D] dark:text-[#E3926B]", // clay
+  "text-[#8A6A12] dark:text-[#D9B65C]", // ochre
+  "text-[#5E7A2E] dark:text-[#A7C46F]", // olive
+  "text-[#2F7A72] dark:text-[#79C2B8]", // sea green
+  "text-[#3F5F95] dark:text-[#93AEDD]", // slate blue
+  "text-[#7D4A86] dark:text-[#C99BD1]", // plum
+  "text-[#A23F55] dark:text-[#E28C9E]", // rosewood
+  "text-[#6B5B4A] dark:text-[#C4B19C]", // walnut
+];
 export function nameColour(userId: string) {
   let h = 0;
   for (let i = 0; i < userId.length; i++) h = (h * 31 + userId.charCodeAt(i)) >>> 0;

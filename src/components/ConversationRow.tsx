@@ -169,7 +169,7 @@ const ConversationRow = ({
             ) : preview ?? (lastMessage ? (lastMessage.deleted_at ? "Message unsent" : lastMessage.content?.startsWith("🎤") ? (
               // A voice note reads as a mic and its length, as on WhatsApp.
               <span className="inline-flex items-center gap-1">
-                <Mic className={cn("h-3.5 w-3.5 -translate-y-px", unread && lastMessage.sender_id !== currentUserId ? "text-primary" : "")} fill="currentColor" aria-label="Voice message" />
+                <Mic className={cn("h-4 w-4", unread && lastMessage.sender_id !== currentUserId ? "text-primary" : "")} strokeWidth={2} aria-label="Voice message" />
                 {lastMessage.content.match(/\((\d+:\d{2})\)\s*$/)?.[1] ?? "Voice message"}
               </span>
             ) : previewText(lastMessage.content)) : "")}
