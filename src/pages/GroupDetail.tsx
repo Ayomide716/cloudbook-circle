@@ -14,8 +14,9 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Loader2, UserPlus, Users, ArrowLeft, MessageCircle, Pencil, Video, Phone, Radio, Check, Globe, Lock, Clock, MoreHorizontal, ShieldCheck, ShieldOff, UserMinus, VolumeX, Volume2, CalendarDays, MapPin } from "@/components/icons";
-import { HeaderAction } from "@/components/layout/PageHeader";
+import { Loader2, UserPlus, Users, ArrowLeft, Pencil, Video, Phone, Radio, Globe, Lock, Clock, MoreHorizontal, ShieldCheck, ShieldOff, UserMinus, VolumeX, Volume2, CalendarDays, MapPin, Info, Images, ImagePlus, ChevronRight, Shield } from "@/components/icons";
+import { m as motion } from "framer-motion";
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { format, formatDistanceToNow } from "date-fns";
 import ImageUpload from "@/components/ImageUpload";
 import { useEffectEvent } from "@/hooks/use-effect-event";
@@ -74,9 +75,12 @@ interface GroupEvent {
   cover_image: string | null;
 }
 
-type Section = "discussion" | "chat" | "members" | "events" | "photos" | "about" | "voice";
+// Three tabs; About, Events, Photos and Voice rooms open as sheets from the ⋯ menu.
+type Section = "discussion" | "chat" | "members";
+type Sheet = "about" | "events" | "photos" | "voice";
 
 const isMuted = (m: Pick<Member, "muted_until">) => !!m.muted_until && Date.parse(m.muted_until) > Date.now();
+const rank = (role: string) => (role === "admin" ? 0 : role === "moderator" ? 1 : 2);
 
 const GroupDetail = () => {
   const { groupId } = useParams();
@@ -104,12 +108,17 @@ const GroupDetail = () => {
   // Non-members can't see the member list, so the count comes from the server.
   const [memberCount, setMemberCount] = useState<number | null>(null);
   const [isJoining, setIsJoining] = useState(false);
-  const [confirm, setConfirm] = useState<{ kind: "leave" } | { kind: "post"; post: GroupPostView } | { kind: "remove"; member: Member } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: "leave" } | { kind: "lastAdmin" } | { kind: "post"; post: GroupPostView } | { kind: "remove"; member: Member } | null>(null);
   const [showAddPeople, setShowAddPeople] = useState(false);
   const [section, setSection] = useState<Section>("discussion");
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  // The post box stays a one-line prompt until you tap it.
+  const [composing, setComposing] = useState(false);
   // A photo from the Photos tab, full screen (swipe through the group's photos).
   const [viewingPhoto, setViewingPhoto] = useState<number | null>(null);
   const isAdmin = userRole === "admin";
+  // Moderators (groups, part 3) approve requests, mute, pin and remove ordinary members.
+  const isModerator = isAdmin || userRole === "moderator";
   const { startGroupCall: startCall, joinGroupCall, activeGroupId } = useCalls();
   const inThisCall = !!groupId && activeGroupId === groupId;
   // Who's in this group's call right now (only watched while you're a member and not in it).
@@ -243,8 +252,12 @@ const GroupDetail = () => {
   };
 
   // Admins see who's asking to join; the events list loads when you open it.
-  useEffect(() => { if (isAdmin) void loadRequests(); }, [isAdmin, groupId]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (section === "events" && events === null) void loadEvents(); }, [section]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (isModerator) void loadRequests(); }, [isModerator, groupId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (sheet === "events" && events === null) void loadEvents(); }, [sheet]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Opening the group clears its "new posts" dot on the Groups page.
+  useEffect(() => {
+    if (isMember && groupId && features.groupsV3) void supabase.rpc("mark_group_posts_seen", { _group: groupId });
+  }, [isMember, groupId]);
 
   const loadPosts = async () => {
     if (!groupId) return;
@@ -282,14 +295,19 @@ const GroupDetail = () => {
     loadMembers();
   };
 
-  const changeRole = async (member: Member, role: "admin" | "member") => {
+  const changeRole = async (member: Member, role: "admin" | "moderator" | "member") => {
     if (!groupId) return;
     const { error } = await supabase.rpc("set_group_member_role", { _group: groupId, _user: member.profiles.id, _role: role });
     if (error) {
       toast({ title: "Couldn't change their role", description: managementError(error), variant: "destructive" });
       return;
     }
-    toast({ title: role === "admin" ? `${member.profiles.full_name || "They"} can now manage the group` : `${member.profiles.full_name || "They"} is no longer an admin` });
+    const who = member.profiles.full_name || "They";
+    toast({
+      title: role === "admin" ? `${who} can now manage the group`
+        : role === "moderator" ? `${who} can now help moderate the group`
+        : `${who} is ${member.role === "moderator" ? "no longer a moderator" : "no longer an admin"}`,
+    });
     loadMembers();
   };
 
@@ -343,9 +361,9 @@ const GroupDetail = () => {
         muted_until: (member as { muted_until?: string | null }).muted_until ?? null,
         profiles: profiles.get(member.user_id) || { id: member.user_id, full_name: null, avatar_url: null },
       }))
-      // Admins first, then by name.
+      // Admins first, then moderators, then by name.
       .sort((a, b) =>
-        (a.role === "admin" ? 0 : 1) - (b.role === "admin" ? 0 : 1) ||
+        rank(a.role) - rank(b.role) ||
         (a.profiles.full_name || "").localeCompare(b.profiles.full_name || "")
       ));
     loadMemberCount();
@@ -511,6 +529,7 @@ const GroupDetail = () => {
 
     setPostContent("");
     setPostImage("");
+    setComposing(false);
     // Don't wait on realtime to show your own post.
     loadPosts();
   });
@@ -538,9 +557,9 @@ const GroupDetail = () => {
               <Skeleton className="h-10 flex-1 rounded-xl" />
             </div>
           </div>
-          <div className="flex gap-5 border-b border-border px-4" aria-hidden="true">
-            {["Discussion", "Chat", "Members", "Events"].map((l, i) => (
-              <span key={l} className={cn("flex h-11 items-center text-[15px] font-semibold text-muted-foreground/60", i === 0 && "text-foreground/60 shadow-[inset_0_-2px_0_hsl(var(--foreground)/0.4)]")}>{l}</span>
+          <div className="flex border-b border-border/70 px-2" aria-hidden="true">
+            {["Posts", "Chat", "Members"].map((l, i) => (
+              <span key={l} className={cn("flex h-12 flex-1 items-center justify-center text-[15px] font-semibold text-muted-foreground/60", i === 0 && "text-foreground/60 shadow-[inset_0_-2px_0_hsl(var(--foreground)/0.4)]")}>{l}</span>
             ))}
           </div>
           <PostSkeleton photo={false} />
@@ -586,14 +605,19 @@ const GroupDetail = () => {
   const lockedOut = !isMember;
 
   const sections: { value: Section; label: string }[] = [
-    { value: "discussion", label: "Discussion" },
+    { value: "discussion", label: "Posts" },
     { value: "chat", label: "Chat" },
-    { value: "members", label: requests.length ? `Members · ${requests.length} new` : "Members" },
-    { value: "events", label: "Events" },
-    { value: "photos", label: "Photos" },
-    { value: "about", label: "About" },
-    { value: "voice", label: "Voice" },
+    { value: "members", label: "Members" },
   ];
+  const me = members.find((m) => m.profiles.id === currentUserId)?.profiles;
+  // A group always keeps an admin: its only admin picks another before leaving.
+  const lastAdmin = isAdmin && members.length > 1 && members.filter((m) => m.role === "admin").length === 1;
+  const roleLabel = (m: Member) =>
+    m.profiles.id === group.created_by ? "Creator · admin" : m.role === "admin" ? "Admin" : m.role === "moderator" ? "Moderator" : "Member";
+  // "Tolu and 2 others asked to join".
+  const askers = requests.length === 1
+    ? `${requests[0].person.full_name?.split(" ")[0] || "Someone"} asked to join`
+    : `${requests[0]?.person.full_name?.split(" ")[0] || "Someone"} and ${requests.length - 1} ${requests.length === 2 ? "other" : "others"} asked to join`;
 
   const joinPrompt = (what: string) => (
     <Card className="feed-section">
@@ -605,55 +629,50 @@ const GroupDetail = () => {
     </Card>
   );
 
+  const sheetTitle: Record<Sheet, string> = { about: "About this group", events: "Events", photos: "Photos", voice: "Voice rooms" };
+
   return (
     <div className="min-h-screen bg-background">
       <Navigation currentUserId={currentUserId || undefined} />
 
       <div className="page-flush mx-auto max-w-4xl px-0 pb-6 sm:px-4 sm:py-6">
-        {/* Group header, Facebook style: cover, name, privacy and members, one clear button */}
-        <section className="feed-section mb-2 overflow-hidden border-b border-border bg-card sm:mb-4 sm:rounded-2xl sm:border">
+        {/* Header: cover, name (tap for About), who's in it, one main button and a ⋯ menu. */}
+        <section className="feed-section overflow-hidden bg-background sm:rounded-2xl sm:border-0">
           <div className="relative">
             {group.image_url ? (
-              <img src={group.image_url} alt="" className="h-44 w-full object-cover sm:h-60" />
+              <img src={group.image_url} alt="" className="h-44 w-full object-cover sm:h-60 sm:rounded-2xl" />
             ) : (
-              <div className="h-32 w-full bg-gradient-to-br from-primary/25 via-primary/10 to-secondary sm:h-40" />
+              <div className="h-32 w-full bg-gradient-to-br from-primary/20 via-secondary to-secondary sm:h-40 sm:rounded-2xl" />
             )}
             <button
               type="button"
               onClick={() => navigate("/groups")}
-              className="absolute left-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] flex h-10 w-10 items-center justify-center rounded-full bg-card/95 text-foreground shadow-sm backdrop-blur-sm transition-colors hover:bg-card md:top-3"
+              className="glass-chip press absolute left-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] flex h-10 w-10 items-center justify-center rounded-full md:top-3"
               aria-label="Back to groups"
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => setShowEditModal(true)}
-                className="absolute right-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] flex h-10 items-center gap-1.5 rounded-full bg-card/95 px-3.5 text-sm font-semibold text-foreground shadow-sm backdrop-blur-sm transition-colors hover:bg-card md:top-3"
-                aria-label="Edit group"
-              >
-                <Pencil className="h-4 w-4" /> Edit
-              </button>
-            )}
           </div>
 
-          <div className="relative -mt-5 space-y-3 rounded-t-[22px] bg-card px-4 pb-3 pt-4 sm:mt-0 sm:rounded-none sm:px-5 sm:pt-3">
-            <div>
-              <h1 className="font-display text-2xl font-medium leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{group.name}</h1>
-              <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
-                {group.is_private ? <Lock className="h-4 w-4" /> : <Globe className="h-4 w-4" />}
-                <span>{privacy}</span>
-                {count !== null && <><span aria-hidden="true">·</span><span><strong className="font-semibold text-foreground">{count.toLocaleString()}</strong> {count === 1 ? "member" : "members"}</span></>}
-                {categoryLabel(group.category) && <><span aria-hidden="true">·</span><span>{categoryLabel(group.category)}</span></>}
-              </p>
-            </div>
+          <div className="relative -mt-5 rounded-t-[22px] bg-background px-4 pb-4 pt-4 sm:mt-0 sm:px-1">
+            <button type="button" onClick={() => setSheet("about")} className="group block max-w-full text-left" aria-label={`About ${group.name}`}>
+              <h1 className="font-display text-[28px] font-medium leading-[1.12] tracking-tight [overflow-wrap:anywhere] sm:text-[32px]">
+                {group.name}
+                <ChevronRight className="ml-1 inline h-5 w-5 -translate-y-0.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </h1>
+            </button>
+            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
+              {group.is_private ? <Lock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
+              <span>{privacy}</span>
+              {count !== null && <><span aria-hidden="true">·</span><span>{count.toLocaleString()} {count === 1 ? "member" : "members"}</span></>}
+              {categoryLabel(group.category) && <><span aria-hidden="true">·</span><span>{categoryLabel(group.category)}</span></>}
+            </p>
 
             {faces.length > 0 && (
-              <button type="button" onClick={() => setSection("members")} className="flex min-w-0 items-center gap-2.5 text-left" aria-label="See members">
-                <span className="flex shrink-0 -space-x-2.5">
+              <button type="button" onClick={() => (isMember ? setSection("members") : setSheet("about"))} className="mt-3 flex min-w-0 items-center gap-2.5 text-left" aria-label="See members">
+                <span className="flex shrink-0 -space-x-2">
                   {faces.slice(0, 5).map((p) => (
-                    <Avatar key={p.id} className="h-[30px] w-[30px] ring-2 ring-card">
+                    <Avatar key={p.id} className="h-7 w-7 ring-2 ring-background">
                       <AvatarImage src={p.avatar_url || undefined} alt="" />
                       <AvatarFallback className="text-[10px]">{p.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
                     </Avatar>
@@ -663,68 +682,112 @@ const GroupDetail = () => {
               </button>
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="mt-4 flex items-center gap-2">
               {isMember ? (
-                <>
-                  <ActionMenu>
-                    <ActionMenuTrigger asChild>
-                      <Button variant="secondary" className="flex-1 rounded-xl sm:flex-none" aria-label="Joined. Group options">
-                        <Check className="mr-2 h-4 w-4" /> Joined
-                      </Button>
-                    </ActionMenuTrigger>
-                    <ActionMenuContent align="start" title={group.name}>
-                      <ActionMenuItem className="text-destructive focus:text-destructive" onSelect={() => setConfirm({ kind: "leave" })}>
-                        <UserMinus className="mr-2 h-4 w-4" /> Leave group
-                      </ActionMenuItem>
-                    </ActionMenuContent>
-                  </ActionMenu>
-                  <Button variant="accent" className="flex-1 rounded-xl sm:flex-none" onClick={() => setShowAddPeople(true)}>
-                    <UserPlus className="mr-2 h-4 w-4" /> Invite
-                  </Button>
-                  <HeaderAction filled icon={Phone} label="Start group voice call" onClick={() => startGroupCall(true)} />
-                  <HeaderAction filled icon={Video} label="Start group video call" onClick={() => startGroupCall(false)} />
-                </>
+                <Button className="h-11 flex-1 rounded-full text-[15px] sm:max-w-[240px]" onClick={() => setShowAddPeople(true)}>
+                  <UserPlus className="mr-2 h-[18px] w-[18px]" /> Invite
+                </Button>
               ) : myRequest ? (
-                <Button variant="secondary" className="flex-1 rounded-xl sm:flex-none" onClick={cancelRequest} aria-label="Requested. Cancel request?">
-                  <Clock className="mr-2 h-4 w-4" /> Requested
+                <Button variant="secondary" className="h-11 flex-1 rounded-full text-[15px] sm:max-w-[240px]" onClick={cancelRequest} aria-label="Requested. Cancel request?">
+                  <Clock className="mr-2 h-[18px] w-[18px]" /> Requested
                 </Button>
               ) : (
-                <Button variant="accent" className="flex-1 rounded-xl sm:flex-none" onClick={handleJoinGroup} disabled={isJoining}>
-                  {isJoining ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
+                <Button className="h-11 flex-1 rounded-full text-[15px] sm:max-w-[240px]" onClick={handleJoinGroup} disabled={isJoining}>
+                  {isJoining ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-[18px] w-[18px]" />}
                   {group.is_private ? "Ask to join" : "Join group"}
                 </Button>
               )}
+              <ActionMenu>
+                <ActionMenuTrigger asChild>
+                  <Button variant="secondary" size="icon" className="press h-11 w-11 shrink-0 rounded-full" aria-label="More for this group">
+                    <MoreHorizontal className="h-5 w-5" />
+                  </Button>
+                </ActionMenuTrigger>
+                <ActionMenuContent align="end" title={group.name}>
+                  <ActionMenuItem onSelect={() => setSheet("about")}><Info className="mr-2 h-4 w-4" /> About this group</ActionMenuItem>
+                  <ActionMenuItem onSelect={() => setSheet("events")}><CalendarDays className="mr-2 h-4 w-4" /> Events</ActionMenuItem>
+                  {isMember && (
+                    <>
+                      <ActionMenuItem onSelect={() => setSheet("photos")}><Images className="mr-2 h-4 w-4" /> Photos</ActionMenuItem>
+                      <ActionMenuItem onSelect={() => setSheet("voice")}><Radio className="mr-2 h-4 w-4" /> Voice rooms</ActionMenuItem>
+                      <ActionMenuSeparator />
+                      <ActionMenuItem onSelect={() => startGroupCall(true)}><Phone className="mr-2 h-4 w-4" /> Voice call the group</ActionMenuItem>
+                      <ActionMenuItem onSelect={() => startGroupCall(false)}><Video className="mr-2 h-4 w-4" /> Video call the group</ActionMenuItem>
+                      <ActionMenuSeparator />
+                      {canEdit && <ActionMenuItem onSelect={() => setShowEditModal(true)}><Pencil className="mr-2 h-4 w-4" /> Edit group</ActionMenuItem>}
+                      <ActionMenuItem className="text-destructive focus:text-destructive" onSelect={() => setConfirm(lastAdmin ? { kind: "lastAdmin" } : { kind: "leave" })}>
+                        <UserMinus className="mr-2 h-4 w-4" /> Leave group
+                      </ActionMenuItem>
+                    </>
+                  )}
+                </ActionMenuContent>
+              </ActionMenu>
             </div>
           </div>
+        </section>
 
-          <div role="group" aria-label="Group sections" className="flex gap-5 overflow-x-auto border-b border-border px-4 scrollbar-hide sm:px-5">
+        {/* Three tabs that stay in reach as you scroll. */}
+        <div className="sticky top-[env(safe-area-inset-top,0px)] z-30 border-b border-border/70 bg-background/85 backdrop-blur-xl backdrop-saturate-150 md:top-[var(--nav-height)]">
+          <div role="tablist" aria-label="Group sections" className="flex px-2 sm:px-0">
             {sections.map((o) => {
               const active = o.value === section;
               return (
                 <button
                   key={o.value}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setSection(o.value)}
-                  aria-pressed={active}
                   className={cn(
-                    "h-11 shrink-0 whitespace-nowrap text-[15px] transition-colors",
-                    active ? "font-semibold text-foreground shadow-[inset_0_-2px_0_hsl(var(--foreground))]" : "font-medium text-muted-foreground hover:text-foreground"
+                    "relative flex h-12 flex-1 items-center justify-center gap-1.5 text-[15px] transition-colors sm:flex-none sm:px-5",
+                    active ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {o.label}
+                  {o.value === "members" && isModerator && requests.length > 0 && (
+                    <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground" aria-label={`${requests.length} asking to join`}>
+                      {requests.length}
+                    </span>
+                  )}
+                  {active && <motion.span layoutId="group-tab-underline" transition={{ type: "spring", stiffness: 500, damping: 40 }} className="absolute inset-x-6 bottom-0 h-[2px] rounded-full bg-foreground sm:inset-x-3" />}
                 </button>
               );
             })}
           </div>
-        </section>
+        </div>
+
+        {/* Requests to join, where admins and moderators can't miss them. */}
+        {isModerator && requests.length > 0 && section !== "members" && (
+          <div className="px-4 pt-3 sm:px-0">
+            <button
+              type="button"
+              onClick={() => setSection("members")}
+              className="press flex w-full items-center gap-3 rounded-2xl border border-primary/25 bg-primary/[0.07] px-3.5 py-3 text-left"
+            >
+              <span className="flex shrink-0 -space-x-2">
+                {requests.slice(0, 3).map((r) => (
+                  <Avatar key={r.id} className="h-8 w-8 ring-2 ring-background">
+                    <AvatarImage src={r.person.avatar_url || undefined} alt="" />
+                    <AvatarFallback className="text-[11px]">{r.person.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
+                  </Avatar>
+                ))}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-semibold">{askers}</span>
+                <span className="block text-[13px] text-muted-foreground">Review {requests.length === 1 ? "their request" : "requests"}</span>
+              </span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+            </button>
+          </div>
+        )}
 
         {/* A call is running in this group: offer to join it */}
         {callParticipants.length > 0 && (
-          <Card className="feed-section mb-2 border-primary/40 bg-primary/5 p-3 sm:mb-4 sm:p-4">
-            <div className="flex items-center gap-3">
+          <div className="px-4 pt-3 sm:px-0">
+            <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
               <div className="flex shrink-0 -space-x-2">
                 {callParticipants.slice(0, 3).map((p) => (
-                  <Avatar key={p.userId} className="h-9 w-9 ring-2 ring-background">
+                  <Avatar key={p.userId} className="h-9 w-9 ring-2 ring-card">
                     <AvatarImage src={p.avatar || undefined} alt="" />
                     <AvatarFallback className="text-xs">{p.name?.[0]?.toUpperCase()}</AvatarFallback>
                   </Avatar>
@@ -737,36 +800,52 @@ const GroupDetail = () => {
                 </p>
                 <p className="truncate text-xs text-muted-foreground">{callParticipants.map((p) => p.name).join(", ")}</p>
               </div>
-              <Button size="sm" variant="accent" onClick={() => joinGroupCall({ id: group.id, name: group.name }, !callParticipants.some((p) => p.video))} className="shrink-0 rounded-full px-4">
+              <Button size="sm" onClick={() => joinGroupCall({ id: group.id, name: group.name }, !callParticipants.some((p) => p.video))} className="shrink-0 rounded-full px-4">
                 Join
               </Button>
             </div>
-          </Card>
+          </div>
         )}
 
         {canEdit && <EditGroupModal group={group} open={showEditModal} onOpenChange={setShowEditModal} onGroupUpdated={loadGroup} />}
 
+        <div className="pt-2 sm:pt-3">
         {section === "discussion" && (
           <div className="space-y-2 sm:space-y-3">
             {isMember && !meMuted && (
-              <Card className="feed-section p-4">
-                <form onSubmit={handleCreatePost} className="space-y-3">
-                  <Textarea
-                    placeholder="Write something to the group…"
-                    aria-label="Write something to the group"
-                    value={postContent}
-                    onChange={(e) => setPostContent(e.target.value)}
-                    className="min-h-[80px] border-0 bg-secondary/60 text-[15px] focus-visible:ring-1"
-                    disabled={isPosting}
-                  />
-                  <div className="flex items-end justify-between gap-3">
-                    <ImageUpload bucket="post-images" userId={currentUserId!} onUploadComplete={setPostImage} currentImage={postImage} label="Photo" />
-                    <Button type="submit" className="shrink-0 rounded-full px-5" disabled={isPosting || (!postContent.trim() && !postImage)}>
-                      {isPosting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Post"}
-                    </Button>
-                  </div>
-                </form>
-              </Card>
+              composing ? (
+                <Card className="feed-section p-4">
+                  <form onSubmit={handleCreatePost} className="space-y-3">
+                    <Textarea
+                      autoFocus
+                      placeholder="Write something to the group…"
+                      aria-label="Write something to the group"
+                      value={postContent}
+                      onChange={(e) => setPostContent(e.target.value)}
+                      className="min-h-[96px] border-0 bg-secondary/60 text-[15px] focus-visible:ring-1"
+                      disabled={isPosting}
+                    />
+                    <div className="flex items-end justify-between gap-3">
+                      <ImageUpload bucket="post-images" userId={currentUserId!} onUploadComplete={setPostImage} currentImage={postImage} label="Photo" />
+                      <div className="flex shrink-0 gap-2">
+                        <Button type="button" variant="ghost" className="rounded-full px-4" onClick={() => { setComposing(false); setPostContent(""); setPostImage(""); }} disabled={isPosting}>Cancel</Button>
+                        <Button type="submit" className="rounded-full px-5" disabled={isPosting || (!postContent.trim() && !postImage)}>
+                          {isPosting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Post"}
+                        </Button>
+                      </div>
+                    </div>
+                  </form>
+                </Card>
+              ) : (
+                <button type="button" onClick={() => setComposing(true)} className="feed-section flex w-full items-center gap-3 border-b border-border/70 bg-background px-4 py-3 text-left">
+                  <Avatar className="h-10 w-10 shrink-0">
+                    <AvatarImage src={me?.avatar_url || undefined} alt="" />
+                    <AvatarFallback className="text-sm">{me?.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
+                  </Avatar>
+                  <span className="flex-1 truncate rounded-full bg-secondary/70 px-4 py-2.5 text-[15px] text-muted-foreground">Write something to the group…</span>
+                  <ImagePlus className="h-6 w-6 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+              )
             )}
             {isMember && meMuted && (
               <p className="feed-section flex items-center gap-2 bg-secondary px-4 py-3 text-sm text-muted-foreground sm:rounded-xl">
@@ -781,10 +860,10 @@ const GroupDetail = () => {
             ) : (
               <>
                 {pinned.map((p) => (
-                  <GroupPostCard key={p.id} post={p} currentUserId={currentUserId!} canManage={isAdmin} onDelete={(post) => setConfirm({ kind: "post", post })} onTogglePin={togglePin} />
+                  <GroupPostCard key={p.id} post={p} currentUserId={currentUserId!} canManage={isModerator} onDelete={(post) => setConfirm({ kind: "post", post })} onTogglePin={togglePin} />
                 ))}
                 {rest.map((p) => (
-                  <GroupPostCard key={p.id} post={p} currentUserId={currentUserId!} canManage={isAdmin} onDelete={(post) => setConfirm({ kind: "post", post })} onTogglePin={features.groupsV2 ? togglePin : undefined} />
+                  <GroupPostCard key={p.id} post={p} currentUserId={currentUserId!} canManage={isModerator} onDelete={(post) => setConfirm({ kind: "post", post })} onTogglePin={features.groupsV2 ? togglePin : undefined} />
                 ))}
               </>
             )}
@@ -793,31 +872,40 @@ const GroupDetail = () => {
 
         {section === "chat" && (
           lockedOut ? joinPrompt("the chat") : (
-            // The group's chat, in the same style as Messages (it shows in Chats once people use it).
-            <div className="feed-section h-[calc(100dvh-10rem-env(safe-area-inset-bottom,0px))] min-h-[380px] overflow-hidden rounded-[1.125rem] border bg-card md:h-[calc(100dvh-22rem)] md:min-h-[420px]">
-              <GroupConversation
-                embedded
-                group={{ ...group, created_at: group.created_at ?? new Date().toISOString() }}
-                currentUserId={currentUserId!}
-                onBack={() => {}}
-                onSeen={() => {}}
-                onLeft={() => {}}
-              />
+            // The group's chat, in the same style as Messages, with the group's calls on top.
+            <div className="feed-section flex h-[calc(100dvh-10rem-env(safe-area-inset-bottom,0px))] min-h-[380px] flex-col overflow-hidden border-border bg-card sm:rounded-2xl sm:border md:h-[calc(100dvh-22rem)] md:min-h-[420px]">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-1.5">
+                <p className="truncate text-[13px] text-muted-foreground">Everyone in the group · {members.length} {members.length === 1 ? "person" : "people"}</p>
+                <div className="flex shrink-0 items-center">
+                  <button type="button" onClick={() => startGroupCall(true)} className="press flex h-10 w-10 items-center justify-center rounded-full hover:bg-secondary" aria-label="Start group voice call">
+                    <Phone className="h-5 w-5" />
+                  </button>
+                  <button type="button" onClick={() => startGroupCall(false)} className="press flex h-10 w-10 items-center justify-center rounded-full hover:bg-secondary" aria-label="Start group video call">
+                    <Video className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+              <div className="min-h-0 flex-1">
+                <GroupConversation
+                  embedded
+                  group={{ ...group, created_at: group.created_at ?? new Date().toISOString() }}
+                  currentUserId={currentUserId!}
+                  onBack={() => {}}
+                  onSeen={() => {}}
+                  onLeft={() => {}}
+                />
+              </div>
             </div>
           )
-        )}
-
-        {section === "voice" && (
-          lockedOut || !currentUserId ? joinPrompt("voice rooms") : <VoiceRooms groupId={groupId!} currentUserId={currentUserId} />
         )}
 
         {section === "members" && (
           lockedOut ? joinPrompt("who's in it") : (
             <div className="space-y-2 sm:space-y-3">
-              {isAdmin && requests.length > 0 && (
-                <section className="feed-section border-y border-border/60 bg-card sm:rounded-2xl sm:border" aria-label="Requests to join">
-                  <h2 className="px-4 pt-3 text-[15px] font-semibold">Requests to join · {requests.length}</h2>
-                  <div className="divide-y divide-border">
+              {isModerator && requests.length > 0 && (
+                <section className="feed-section border-b border-border/70 bg-background sm:rounded-2xl sm:border" aria-label="Requests to join">
+                  <h2 className="px-4 pt-3 font-display text-[17px] font-medium">Asking to join · {requests.length}</h2>
+                  <div className="divide-y divide-border/70">
                     {requests.map((r) => (
                       <PersonRow
                         key={r.id}
@@ -827,8 +915,8 @@ const GroupDetail = () => {
                         subtitle={`Asked ${formatDistanceToNow(new Date(r.created_at), { addSuffix: true })}`}
                         className="py-2.5"
                         actions={<>
-                          <Button size="sm" variant="accent" className="h-9 rounded-lg px-3" disabled={answering === r.id} onClick={() => answerRequest(r, true)}>Approve</Button>
-                          <Button size="sm" variant="secondary" className="h-9 rounded-lg px-3" disabled={answering === r.id} onClick={() => answerRequest(r, false)}>Decline</Button>
+                          <Button size="sm" className="h-9 rounded-full px-4" disabled={answering === r.id} onClick={() => answerRequest(r, true)}>Approve</Button>
+                          <Button size="sm" variant="secondary" className="h-9 rounded-full px-4" disabled={answering === r.id} onClick={() => answerRequest(r, false)}>Decline</Button>
                         </>}
                       />
                     ))}
@@ -836,32 +924,37 @@ const GroupDetail = () => {
                 </section>
               )}
 
-              <section className="feed-section border-y border-border/60 bg-card sm:rounded-2xl sm:border" aria-label="Members">
+              <section className="feed-section bg-background sm:rounded-2xl sm:border" aria-label="Members">
                 <div className="flex items-center justify-between px-4 pt-3">
-                  <h2 className="text-[15px] font-semibold">Members · {members.length}</h2>
-                  <Button variant="secondary" size="sm" className="h-8 rounded-lg" onClick={() => setShowAddPeople(true)}>
+                  <h2 className="font-display text-[17px] font-medium">Members · {members.length}</h2>
+                  <Button variant="secondary" size="sm" className="h-8 rounded-full px-3" onClick={() => setShowAddPeople(true)}>
                     <UserPlus className="mr-1.5 h-4 w-4" /> Invite
                   </Button>
                 </div>
-                <div className="divide-y divide-border">
+                <div className="divide-y divide-border/70">
                   {members.map((member) => {
                     const muted = isMuted(member);
-                    const manageable = isAdmin && member.profiles.id !== currentUserId && member.profiles.id !== group.created_by &&
-                      (member.role !== "admin" || group.created_by === currentUserId);
+                    const isCreator = member.profiles.id === group.created_by;
+                    const self = member.profiles.id === currentUserId;
+                    // Admins manage others (only the creator demotes or removes admins); moderators
+                    // manage ordinary members. The database checks the same rules.
+                    const manageable = !self && !isCreator && (
+                      isAdmin ? (member.role !== "admin" || group.created_by === currentUserId) : isModerator && member.role === "member"
+                    );
+                    const canMute = features.groupsV2 && member.role === "member";
                     return (
                       <div key={member.id} className="flex items-center">
                         <PersonRow
                           id={member.profiles.id}
-                          name={member.profiles.id === currentUserId ? `${member.profiles.full_name || "You"} (you)` : member.profiles.full_name}
+                          name={self ? `${member.profiles.full_name || "You"} (you)` : member.profiles.full_name}
                           avatarUrl={member.profiles.avatar_url}
                           subtitle={<span className="flex items-center gap-1">
-                            {member.profiles.id === group.created_by ? "Creator · admin" : member.role === "admin" ? "Admin" : "Member"}
+                            {member.role === "moderator" && <Shield className="h-3.5 w-3.5" />}
+                            {roleLabel(member)}
                             {muted && <><span aria-hidden="true">·</span><VolumeX className="h-3.5 w-3.5" /> Muted</>}
                           </span>}
                           className="min-w-0 flex-1 py-2.5"
                         />
-                        {/* Admins manage others: the creator can't be changed, and only the creator
-                            removes or demotes other admins (the database checks the same rules). */}
                         {manageable && (
                           <ActionMenu>
                             <ActionMenuTrigger asChild>
@@ -870,16 +963,27 @@ const GroupDetail = () => {
                               </Button>
                             </ActionMenuTrigger>
                             <ActionMenuContent align="end" title={member.profiles.full_name || "Member"}>
-                              {member.role === "admin" ? (
+                              {isAdmin && member.role === "admin" && (
                                 <ActionMenuItem onSelect={() => changeRole(member, "member")}>
                                   <ShieldOff className="mr-2 h-4 w-4" /> Remove as admin
                                 </ActionMenuItem>
-                              ) : (
+                              )}
+                              {isAdmin && member.role !== "admin" && (
                                 <ActionMenuItem onSelect={() => changeRole(member, "admin")}>
                                   <ShieldCheck className="mr-2 h-4 w-4" /> Make admin
                                 </ActionMenuItem>
                               )}
-                              {features.groupsV2 && member.role !== "admin" && (
+                              {isAdmin && features.groupsV3 && member.role === "member" && (
+                                <ActionMenuItem onSelect={() => changeRole(member, "moderator")}>
+                                  <Shield className="mr-2 h-4 w-4" /> Make moderator
+                                </ActionMenuItem>
+                              )}
+                              {isAdmin && member.role === "moderator" && (
+                                <ActionMenuItem onSelect={() => changeRole(member, "member")}>
+                                  <ShieldOff className="mr-2 h-4 w-4" /> Remove as moderator
+                                </ActionMenuItem>
+                              )}
+                              {canMute && (
                                 muted ? (
                                   <ActionMenuItem onSelect={() => muteMember(member, null)}>
                                     <Volume2 className="mr-2 h-4 w-4" /> Let them post again
@@ -910,113 +1014,123 @@ const GroupDetail = () => {
             </div>
           )
         )}
+        </div>
+      </div>
 
-        {section === "events" && (
-          <section className="feed-section border-y border-border/60 bg-card sm:rounded-2xl sm:border" aria-label="Events">
-            {events === null ? (
-              [0, 1].map((r) => <RowSkeleton key={r} />)
-            ) : events.length === 0 ? (
-              <EmptyState
-                emoji="calendar"
-                title="No upcoming events"
-                text="Plan a meetup, a service or a match for the group."
-                action={isMember ? <Button onClick={() => navigate("/events")} className="rounded-full px-5">Create an event</Button> : undefined}
-              />
-            ) : (
-              <div className="divide-y divide-border">
-                {events.map((ev) => {
-                  const d = new Date(ev.start_date);
-                  return (
-                    <Link key={ev.id} to="/events" className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/50">
-                      <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-secondary">
-                        <span className="text-[11px] font-bold uppercase text-primary">{format(d, "MMM")}</span>
-                        <span className="text-lg font-bold leading-none">{format(d, "d")}</span>
+      {/* About, Events, Photos and Voice rooms: sheets over the group, swipe down to close. */}
+      <Drawer open={sheet !== null} onOpenChange={(open) => !open && setSheet(null)} shouldScaleBackground={false}>
+        <DrawerContent className="mx-auto max-w-2xl">
+          <DrawerTitle className="px-5 pb-1 pt-3 font-display text-[21px] font-medium">{sheet ? sheetTitle[sheet] : ""}</DrawerTitle>
+          <div className="min-h-[30dvh] overflow-y-auto overscroll-contain px-5 pb-6 pt-2">
+            {sheet === "about" && (
+              <div className="space-y-5">
+                <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-foreground/90">
+                  {group.description || "No description yet."}
+                </p>
+                <ul className="space-y-3.5 text-[15px]">
+                  <li className="flex gap-3">
+                    {group.is_private ? <Lock className="mt-0.5 h-5 w-5 shrink-0" /> : <Globe className="mt-0.5 h-5 w-5 shrink-0" />}
+                    <span>
+                      <span className="block font-semibold">{privacy}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {group.is_private ? "Only members see posts, members and the chat. People ask to join and admins let them in." : "Anyone on Ember can join and see posts."}
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-semibold">{ev.name}</span>
-                        <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
-                          <CalendarDays className="h-3.5 w-3.5 shrink-0" />{format(d, "EEE, h:mm a")}
-                          {ev.location && <><span aria-hidden="true">·</span><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{ev.location}</span></>}
-                        </span>
-                      </span>
-                    </Link>
-                  );
-                })}
+                    </span>
+                  </li>
+                  {categoryLabel(group.category) && (
+                    <li className="flex gap-3"><Users className="mt-0.5 h-5 w-5 shrink-0" /><span className="font-semibold">{categoryLabel(group.category)}</span></li>
+                  )}
+                  {group.created_at && (
+                    <li className="flex gap-3"><CalendarDays className="mt-0.5 h-5 w-5 shrink-0" /><span>Created {format(new Date(group.created_at), "d MMMM yyyy")}</span></li>
+                  )}
+                </ul>
+                {isMember && members.some((m) => m.role === "admin" || m.role === "moderator") && (
+                  <div>
+                    <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">Run by</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {members.filter((m) => m.role === "admin" || m.role === "moderator").map((m) => (
+                        <Link key={m.id} to={`/profile/${m.profiles.id}`} className="flex items-center gap-2 rounded-full bg-secondary py-1 pl-1 pr-3 text-sm font-medium">
+                          <Avatar className="h-7 w-7">
+                            <AvatarImage src={m.profiles.avatar_url || undefined} alt="" />
+                            <AvatarFallback className="text-[10px]">{m.profiles.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
+                          </Avatar>
+                          {m.profiles.full_name || "Admin"}
+                          <span className="text-muted-foreground">{m.role === "admin" ? "Admin" : "Moderator"}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
-          </section>
-        )}
 
-        {section === "photos" && (
-          lockedOut ? joinPrompt("photos") : photos.length === 0 ? (
-            <Card className="feed-section"><EmptyState emoji="camera" title="No photos yet" text="Photos shared in the group's posts show up here." /></Card>
-          ) : (
-            <div className="feed-section grid grid-cols-3 gap-0.5 overflow-hidden sm:gap-1 sm:rounded-2xl">
-              {photos.map((p, i) => (
-                <button key={p.id} type="button" onClick={() => setViewingPhoto(i)} className="aspect-square bg-secondary" aria-label="View photo">
-                  <img src={p.image_url!} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                </button>
-              ))}
-              <PhotoViewer images={photos.map((p) => p.image_url!)} index={viewingPhoto} onIndexChange={setViewingPhoto} />
-            </div>
-          )
-        )}
+            {sheet === "events" && (
+              events === null ? (
+                [0, 1].map((r) => <RowSkeleton key={r} />)
+              ) : events.length === 0 ? (
+                <EmptyState
+                  emoji="calendar"
+                  title="No upcoming events"
+                  text="Plan a meetup, a service or a match for the group."
+                  action={isMember ? <Button onClick={() => navigate("/events")} className="rounded-full px-5">Create an event</Button> : undefined}
+                />
+              ) : (
+                <div className="-mx-5 divide-y divide-border/70">
+                  {events.map((ev) => {
+                    const d = new Date(ev.start_date);
+                    return (
+                      <Link key={ev.id} to="/events" className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-secondary/50">
+                        <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-secondary">
+                          <span className="text-[11px] font-bold uppercase text-primary">{format(d, "MMM")}</span>
+                          <span className="text-lg font-bold leading-none">{format(d, "d")}</span>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">{ev.name}</span>
+                          <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
+                            <CalendarDays className="h-3.5 w-3.5 shrink-0" />{format(d, "EEE, h:mm a")}
+                            {ev.location && <><span aria-hidden="true">·</span><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{ev.location}</span></>}
+                          </span>
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )
+            )}
 
-        {section === "about" && (
-          <section className="feed-section space-y-4 border-y border-border/60 bg-card p-4 sm:rounded-2xl sm:border sm:p-5" aria-label="About this group">
-            <div>
-              <h2 className="text-[17px] font-bold">About</h2>
-              <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-foreground/90">
-                {group.description || "No description yet."}
-              </p>
-            </div>
-            <ul className="space-y-3 text-[15px]">
-              <li className="flex gap-3">
-                {group.is_private ? <Lock className="mt-0.5 h-5 w-5 shrink-0" /> : <Globe className="mt-0.5 h-5 w-5 shrink-0" />}
-                <span>
-                  <span className="block font-semibold">{privacy}</span>
-                  <span className="text-sm text-muted-foreground">
-                    {group.is_private ? "Only members see posts, members and the chat. People ask to join and admins let them in." : "Anyone on Ember can join and see posts."}
-                  </span>
-                </span>
-              </li>
-              {categoryLabel(group.category) && (
-                <li className="flex gap-3"><Users className="mt-0.5 h-5 w-5 shrink-0" /><span className="font-semibold">{categoryLabel(group.category)}</span></li>
-              )}
-              {group.created_at && (
-                <li className="flex gap-3"><CalendarDays className="mt-0.5 h-5 w-5 shrink-0" /><span>Created {format(new Date(group.created_at), "d MMMM yyyy")}</span></li>
-              )}
-            </ul>
-            {isMember && members.some((m) => m.role === "admin") && (
-              <div>
-                <h3 className="mb-2 text-[15px] font-semibold">Admins</h3>
-                <div className="flex flex-wrap gap-2">
-                  {members.filter((m) => m.role === "admin").map((m) => (
-                    <Link key={m.id} to={`/profile/${m.profiles.id}`} className="flex items-center gap-2 rounded-full bg-secondary py-1 pl-1 pr-3 text-sm font-medium">
-                      <Avatar className="h-7 w-7">
-                        <AvatarImage src={m.profiles.avatar_url || undefined} alt="" />
-                        <AvatarFallback className="text-[10px]">{m.profiles.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
-                      </Avatar>
-                      {m.profiles.full_name || "Admin"}
-                    </Link>
+            {sheet === "photos" && (
+              lockedOut ? null : photos.length === 0 ? (
+                <EmptyState emoji="camera" title="No photos yet" text="Photos shared in the group's posts show up here." />
+              ) : (
+                <div className="-mx-5 grid grid-cols-3 gap-0.5">
+                  {photos.map((p, i) => (
+                    <button key={p.id} type="button" onClick={() => { setSheet(null); setViewingPhoto(i); }} className="aspect-square bg-secondary" aria-label="View photo">
+                      <img src={p.image_url!} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                    </button>
                   ))}
                 </div>
-              </div>
+              )
             )}
-          </section>
-        )}
-      </div>
+
+            {sheet === "voice" && !lockedOut && currentUserId && <VoiceRooms groupId={groupId!} currentUserId={currentUserId} />}
+          </div>
+        </DrawerContent>
+      </Drawer>
+      <PhotoViewer images={photos.map((p) => p.image_url!)} index={viewingPhoto} onIndexChange={setViewingPhoto} />
 
       <ConfirmDialog
         open={!!confirm}
         onOpenChange={(open) => !open && setConfirm(null)}
         title={
-          confirm?.kind === "leave" ? `Leave ${group.name}?`
+          confirm?.kind === "lastAdmin" ? "Choose another admin first"
+            : confirm?.kind === "leave" ? `Leave ${group.name}?`
             : confirm?.kind === "remove" ? `Remove ${confirm.member.profiles.full_name || "this person"}?`
             : "Delete this post?"
         }
         description={
-          confirm?.kind === "leave"
+          confirm?.kind === "lastAdmin"
+            ? "You're this group's only admin. Make someone else an admin in Members, then you can leave."
+            : confirm?.kind === "leave"
             ? group.created_by === currentUserId
               ? "You created this group. You can join again later, and you'll still be able to edit it."
               : group.is_private
@@ -1028,9 +1142,10 @@ const GroupDetail = () => {
                 : "They'll lose access to the group's posts, chat and voice rooms. They can join again if the group is public."
               : "This can't be undone."
         }
-        confirmLabel={confirm?.kind === "leave" ? "Leave" : confirm?.kind === "remove" ? "Remove" : "Delete"}
+        confirmLabel={confirm?.kind === "lastAdmin" ? "Go to Members" : confirm?.kind === "leave" ? "Leave" : confirm?.kind === "remove" ? "Remove" : "Delete"}
         onConfirm={() => {
-          if (confirm?.kind === "leave") handleLeaveGroup();
+          if (confirm?.kind === "lastAdmin") setSection("members");
+          else if (confirm?.kind === "leave") handleLeaveGroup();
           else if (confirm?.kind === "remove") removeMember(confirm.member);
           else if (confirm?.kind === "post") handleDeletePost(confirm.post);
           setConfirm(null);
