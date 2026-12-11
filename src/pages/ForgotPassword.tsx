@@ -1,8 +1,9 @@
 import { publicUrl } from "@/lib/native/platform";
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, m as motion } from "framer-motion";
-import { ArrowLeft, Loader2, Mail } from "@/components/icons";
+import { Loader2, Mail } from "@/components/icons";
+import BackButton from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import AuthShell, { AuthBrand } from "@/components/auth/AuthShell";
 import AuthField from "@/components/auth/AuthField";
@@ -22,6 +23,7 @@ const ForgotPassword = () => {
   useSEO({ title: "Reset your password", description: "Get a link to choose a new Ember password." });
   const { toast } = useToast();
   const location = useLocation();
+  const navigate = useNavigate();
   const [email, setEmail] = useState(() => (location.state as { email?: string } | null)?.email ?? "");
   const [sending, setSending] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -53,12 +55,7 @@ const ForgotPassword = () => {
 
   return (
     <AuthShell showPanel={false}>
-      <Link
-        to="/auth"
-        className="-ml-2 mb-6 inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-[14px] font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" /> Back to log in
-      </Link>
+      <BackButton label="Back to log in" onClick={() => navigate("/auth")} className="mb-6" />
       <AuthBrand always />
 
       <AnimatePresence mode="wait" initial={false}>
@@ -96,7 +93,7 @@ const ForgotPassword = () => {
           </motion.div>
         ) : (
           <motion.div key="sent" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.2 }} className="text-center">
-            <motion.div initial={{ scale: 0.4, rotate: -12 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 16 }} className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-[28px] bg-primary/10">
+            <motion.div initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 320, damping: 26 }} className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-[28px] bg-primary/10">
               <Mail className="h-9 w-9 text-primary" />
             </motion.div>
             <h1 className="font-display text-[28px] font-medium leading-tight tracking-tight">Check your email</h1>

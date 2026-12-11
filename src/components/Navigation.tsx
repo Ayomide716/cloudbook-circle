@@ -406,7 +406,7 @@ export const AppNavigation = ({ currentUserId: pageUserId, hideMobileTopBar = fa
                       <DropdownMenuSeparator className="my-1.5 bg-border/50" />
                       <DropdownMenuItem className="p-3 cursor-pointer rounded-xl focus:bg-accent/10" onClick={() => navigate("/saved")}>
                         <Bookmark className="h-4 w-4 mr-3" />
-                        Saved Posts
+                        Saved posts
                       </DropdownMenuItem>
                       <DropdownMenuItem className="p-3 cursor-pointer rounded-xl focus:bg-accent/10" onClick={() => navigate("/events")}>
                         <CalendarDays className="h-4 w-4 mr-3" />
@@ -414,12 +414,12 @@ export const AppNavigation = ({ currentUserId: pageUserId, hideMobileTopBar = fa
                       </DropdownMenuItem>
                       <DropdownMenuItem className="p-3 cursor-pointer rounded-xl focus:bg-accent/10" onClick={() => navigate("/settings")}>
                         <Settings className="h-4 w-4 mr-3" />
-                        Notification Settings
+                        Settings
                       </DropdownMenuItem>
                       {isAdmin && (
                         <DropdownMenuItem className="p-3 cursor-pointer rounded-xl focus:bg-accent/10" onClick={() => navigate("/admin")}>
                           <Shield className="h-4 w-4 mr-3" />
-                          Admin Dashboard
+                          Admin
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuSeparator className="my-1.5 bg-border/50" />
@@ -428,7 +428,7 @@ export const AppNavigation = ({ currentUserId: pageUserId, hideMobileTopBar = fa
                         onClick={handleLogout}
                       >
                         <LogOut className="h-4 w-4 mr-3" />
-                        Log Out
+                        Log out
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

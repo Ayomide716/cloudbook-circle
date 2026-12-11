@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import type { User } from "@supabase/supabase-js";
 import { useEffectEvent } from "@/hooks/use-effect-event";
 import { Plus, Send, Film, ChevronUp, ChevronDown, ArrowLeft, Home, MessageCircle } from "@/components/icons";
+import { haptic } from "@/lib/haptics";
 import ReelComposer from "@/components/reels/ReelComposer";
 // Navigation removed - Reels uses its own minimal top bar
 import ReelCard from "@/components/ReelCard";
@@ -394,20 +395,21 @@ export default function Reels() {
     containerRef.current?.scrollTo({ top: 0 });
   };
 
-  // As in the redesign: two bold words, the open one underlined. Drawn twice (phone and desktop
-  // bars), so each copy gets its own sliding underline.
+  // For you / Friends: one small frosted glass pill, like the glass tab bar below it, with a soft
+  // white highlight that slides to the one you're on. Drawn twice (phone and desktop bars), so each
+  // copy gets its own highlight.
   const tabSwitch = (where: string) => (
-    <div role="tablist" aria-label="Which reels" className="flex gap-5">
+    <div role="tablist" aria-label="Which reels" className="flex rounded-full border border-white/15 bg-black/25 p-1 shadow-[0_4px_16px_-6px_rgb(0_0_0/0.5)] backdrop-blur-xl backdrop-saturate-150">
       {(["for-you", "friends"] as const).map((t) => (
         <button
           key={t}
           role="tab"
           aria-selected={tab === t}
-          onClick={() => pickTab(t)}
-          className={cn("relative h-11 text-[18px] transition-colors [text-shadow:0_1px_3px_rgb(0_0_0/0.45)]", tab === t ? "font-bold text-white" : "font-semibold text-white/70 hover:text-white")}
+          onClick={() => { if (t !== tab) haptic(8); pickTab(t); }}
+          className={cn("relative h-8 rounded-full px-4 text-[14px] font-semibold transition-colors duration-200", tab === t ? "text-white" : "text-white/65 hover:text-white")}
         >
-          {t === "for-you" ? "For you" : "Friends"}
-          {tab === t && <motion.span layoutId={`reels-tab-${where}`} className="absolute inset-x-0 bottom-0 h-[3px] rounded-full bg-white" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
+          {tab === t && <motion.span layoutId={`reels-tab-${where}`} className="absolute inset-0 rounded-full bg-white/20 shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]" transition={{ type: "spring", stiffness: 420, damping: 34 }} aria-hidden="true" />}
+          <span className="relative">{t === "for-you" ? "For you" : "Friends"}</span>
         </button>
       ))}
     </div>
@@ -443,12 +445,10 @@ export default function Reels() {
         </div>
       </div>
 
-      {/* Phones: For you / Friends on the left, create on the right. Reels is a tab, so no back arrow. */}
-      <div className={cn("md:hidden absolute top-0 left-0 right-0 z-20 flex items-center justify-between pl-4 pr-2 pt-[calc(env(safe-area-inset-top)+0.4rem)] transition-opacity duration-200", showComments && "pointer-events-none opacity-0")}>
+      {/* Phones: For you / Friends centred at the top. Making a reel is the tab bar's ➕, so no
+          second plus here; Reels is a tab, so no back arrow. */}
+      <div className={cn("md:hidden absolute top-0 left-0 right-0 z-20 flex items-center justify-center px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] transition-opacity duration-200", showComments && "pointer-events-none opacity-0")}>
         {tabSwitch("phone")}
-        <button onClick={() => setShowUpload(true)} className="flex h-11 w-11 items-center justify-center text-white [filter:drop-shadow(0_1px_3px_rgb(0_0_0/0.45))]" aria-label="Create reel">
-          <Plus className="h-7 w-7" />
-        </button>
       </div>
 
       {shown.length === 0 ? (

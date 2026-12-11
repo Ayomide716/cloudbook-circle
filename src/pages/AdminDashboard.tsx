@@ -1,15 +1,15 @@
-import { PageHeader } from "@/components/layout/PageHeader";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { PageHeader, Chips } from "@/components/layout/PageHeader";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Navigation from "@/components/Navigation";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RowSkeleton } from "@/components/skeletons/parts";
+import EmptyState from "@/components/EmptyState";
+import PersonRow from "@/components/PersonRow";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Flag, Users, FileText, AlertTriangle, CheckCircle, Trash2, Eye, X } from "@/components/icons";
+import { Check, Eye, Trash2, X } from "@/components/icons";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import MoveMediaCard from "@/components/MoveMediaCard";
 import StorageStatusCard from "@/components/StorageStatusCard";
@@ -18,7 +18,7 @@ import { features } from "@/lib/features";
 import PushTestCard from "@/components/PushTestCard";
 import { formatDistanceToNow } from "date-fns";
 import { useEffectEvent } from "@/hooks/use-effect-event";
-import { friendlyError } from "@/lib/utils";
+import { cn, friendlyError } from "@/lib/utils";
 
 interface Report {
   id: string;
@@ -48,6 +48,7 @@ const AdminDashboard = () => {
   const [reports, setReports] = useState<Report[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<"reports" | "people">("reports");
   const [stats, setStats] = useState({ totalUsers: 0, totalPosts: 0, newUsersToday: 0, activeToday: 0, postsToday: 0 });
 
   const checkAuth = useEffectEvent(async () => {
@@ -145,23 +146,41 @@ const AdminDashboard = () => {
     : report.reported_type === "profile" ? `/profile/${report.reported_id}`
     : null;
 
+  const openReports = reports.filter((r) => r.status === "pending").length;
+  const today = [
+    { label: "New people", value: stats.newUsersToday, note: `${stats.totalUsers.toLocaleString()} in total` },
+    { label: "Active", value: stats.activeToday, note: "Opened Ember" },
+    { label: "Posts", value: stats.postsToday, note: `${stats.totalPosts.toLocaleString()} in total` },
+    { label: "Open reports", value: openReports, note: `${reports.length} in total` },
+  ];
+
+  // The page's shape in grey while it loads, as on Settings.
   if (loading) return (
     <div className="min-h-screen bg-background">
-      <Navigation />
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin w-8 h-8 rounded-lg bg-primary" />
+      <Navigation currentUserId={currentUserId || undefined} />
+      <div className="mx-auto max-w-[640px] space-y-6 px-4 pb-28 sm:py-6" aria-busy="true">
+        <PageHeader back title="Admin" className="-mx-4 mb-3 sm:mx-0 sm:mb-6" />
+        <div className="grid grid-cols-2 gap-2.5">
+          {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[92px] rounded-2xl" />)}
+        </div>
+        <div className="overflow-hidden rounded-2xl border bg-card">
+          {[0, 1, 2].map((i) => <RowSkeleton key={i} avatar="h-9 w-9" lines={[50, 30]} />)}
+        </div>
       </div>
     </div>
   );
 
   if (isAdmin === false) return (
     <div className="min-h-screen bg-background">
-      <Navigation />
-      <div className="flex flex-col items-center justify-center h-64 gap-3">
-        <Shield className="h-12 w-12 text-muted-foreground" />
-        <p className="text-lg font-medium">Access Denied</p>
-        <p className="text-sm text-muted-foreground">You need admin privileges to view this page.</p>
-        <Button onClick={() => navigate("/")}>Go Home</Button>
+      <Navigation currentUserId={currentUserId || undefined} />
+      <div className="mx-auto max-w-[640px] px-4 sm:py-6">
+        <PageHeader back title="Admin" className="-mx-4 mb-3 sm:mx-0 sm:mb-6" />
+        <EmptyState
+          emoji="flag"
+          title="This page is for admins"
+          text="Your account doesn't have admin access, so there's nothing to see here."
+          action={<Button className="rounded-full" onClick={() => navigate("/")}>Back to your feed</Button>}
+        />
       </div>
     </div>
   );
@@ -170,127 +189,144 @@ const AdminDashboard = () => {
     <div className="min-h-screen bg-background">
       <Navigation currentUserId={currentUserId || undefined} />
 
-      <div className="max-w-5xl mx-auto px-4 py-6 mb-20 space-y-6">
-        <PageHeader back title="Admin Dashboard" className="!mb-0 !pb-0" />
+      <div className="settings-stagger mx-auto max-w-[640px] px-4 pb-28 sm:py-6 md:pb-8">
+        <PageHeader back title="Admin" className="-mx-4 mb-3 sm:mx-0 sm:mb-6" />
 
-        {/* Is uploading to Cloudflare R2 working, and where did the last upload go. */}
-        {features.usageAlerts && <UsageCard />}
-        <StorageStatusCard />
-        <PushTestCard />
-        <MoveMediaCard />
+        {/* Today at a glance, totals underneath. */}
+        <section className="mb-8">
+          <SectionTitle title="Today" />
+          <div className="grid grid-cols-2 gap-2.5">
+            {today.map((s) => (
+              <div key={s.label} className="rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+                <p className="text-[13px] font-medium text-muted-foreground">{s.label}</p>
+                <p className="mt-1 font-display text-[30px] font-medium leading-none tabular-nums tracking-tight">{s.value.toLocaleString()}</p>
+                <p className="mt-1.5 text-[12px] text-muted-foreground">{s.note}</p>
+              </div>
+            ))}
+          </div>
+        </section>
 
-        {/* Today at a glance (totals underneath), as in the redesign. */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {[
-            { label: "New users today", value: stats.newUsersToday, note: `${stats.totalUsers.toLocaleString()} in total`, icon: Users, tint: "text-primary" },
-            { label: "Active today", value: stats.activeToday, note: "Opened Ember today", icon: Users, tint: "text-primary" },
-            { label: "Posts today", value: stats.postsToday, note: `${stats.totalPosts.toLocaleString()} in total`, icon: FileText, tint: "text-primary" },
-            { label: "Open reports", value: reports.filter((r) => r.status === "pending").length, note: `${reports.length} in total`, icon: Flag, tint: "text-primary" },
-          ].map((s) => (
-            <Card key={s.label} className="rounded-2xl p-3.5">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><s.icon className={`h-4 w-4 ${s.tint}`} aria-hidden="true" />{s.label}</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight">{s.value.toLocaleString()}</p>
-              <p className="text-xs text-muted-foreground">{s.note}</p>
-            </Card>
-          ))}
-        </div>
+        <section className="mb-8">
+          <SectionTitle title={view === "reports" ? "Reports" : "Newest people"} />
+          <div className="mb-3">
+            <Chips
+              label="Show"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "reports", label: openReports ? `Reports · ${openReports}` : "Reports" },
+                { value: "people", label: "People" },
+              ]}
+            />
+          </div>
 
-        <Tabs defaultValue="reports">
-          <TabsList className="w-full">
-            <TabsTrigger value="reports" className="flex-1">Reports</TabsTrigger>
-            <TabsTrigger value="users" className="flex-1">Users</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="reports" className="space-y-3 mt-4">
-            {reports.length === 0 ? (
-              <Card className="p-8 text-center">
-                <CheckCircle className="h-12 w-12 mx-auto mb-3 text-green-500" />
-                <p className="text-lg font-medium">No reports to review</p>
-                <p className="text-sm text-muted-foreground">Everything looks good!</p>
-              </Card>
+          {view === "reports" ? (
+            reports.length === 0 ? (
+              <div className="rounded-2xl border border-border bg-card">
+                <EmptyState emoji="flag" title="No reports to review" text="When someone reports a post, reel or person, it shows up here." className="py-10" />
+              </div>
             ) : (
-              reports.map((report) => (
-                <Card key={report.id} className="p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Badge variant={report.status === "pending" ? "destructive" : "secondary"}>
-                          {report.status}
-                        </Badge>
-                        <Badge variant="outline">{report.reported_type}</Badge>
-                        <span className="text-xs text-muted-foreground">
+              <div className="list-rise divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+                {reports.map((report) => (
+                  <div key={report.id} className="flex items-start gap-3 p-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                        <span className={cn(
+                          "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                          report.status === "pending" ? "bg-primary/10 text-primary" : "bg-secondary text-muted-foreground"
+                        )}>
+                          {STATUS_LABEL[report.status] ?? report.status}
+                        </span>
+                        <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                          {TYPE_LABEL[report.reported_type] ?? report.reported_type}
+                        </span>
+                        <span className="text-[12px] text-muted-foreground">
                           {formatDistanceToNow(new Date(report.created_at), { addSuffix: true })}
                         </span>
                       </div>
-                      <p className="font-medium text-sm">{report.reason}</p>
-                      {report.description && (
-                        <p className="text-sm text-muted-foreground mt-1">{report.description}</p>
-                      )}
+                      <p className="text-[15px] font-medium">{report.reason}</p>
+                      {report.description && <p className="mt-0.5 text-[14px] text-muted-foreground">{report.description}</p>}
                     </div>
-                    <div className="flex gap-1">
+                    <div className="flex shrink-0 gap-0.5">
                       {reportedPath(report) && (
-                        <Button variant="ghost" size="icon" onClick={() => navigate(reportedPath(report)!)} title="View" aria-label={`View reported ${report.reported_type}`}>
-                          <Eye className="h-4 w-4" />
-                        </Button>
+                        <ReportAction label={`View reported ${report.reported_type}`} onClick={() => navigate(reportedPath(report)!)}><Eye /></ReportAction>
                       )}
                       {report.reported_type === "post" && report.status === "pending" && (
-                        <Button variant="ghost" size="icon" className="text-destructive" onClick={() => setPendingDeletePost(report)} title="Delete post" aria-label="Delete reported post">
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <ReportAction label="Delete reported post" danger onClick={() => setPendingDeletePost(report)}><Trash2 /></ReportAction>
                       )}
                       {report.status === "pending" && (
                         <>
-                          <Button variant="ghost" size="icon" className="text-green-600" onClick={() => setReportStatus(report, "resolved")} title="Mark resolved" aria-label="Mark resolved">
-                            <CheckCircle className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" onClick={() => setReportStatus(report, "dismissed")} title="Dismiss" aria-label="Dismiss report">
-                            <X className="h-4 w-4" />
-                          </Button>
+                          <ReportAction label="Mark resolved" onClick={() => setReportStatus(report, "resolved")}><Check /></ReportAction>
+                          <ReportAction label="Dismiss report" onClick={() => setReportStatus(report, "dismissed")}><X /></ReportAction>
                         </>
                       )}
                     </div>
                   </div>
-                </Card>
-              ))
-            )}
-          </TabsContent>
+                ))}
+              </div>
+            )
+          ) : (
+            <div className="list-rise divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card py-1">
+              {users.map((user) => (
+                <PersonRow
+                  key={user.id}
+                  id={user.id}
+                  name={user.full_name}
+                  avatarUrl={user.avatar_url}
+                  verified={user.is_verified}
+                  subtitle={user.created_at ? `Joined ${formatDistanceToNow(new Date(user.created_at), { addSuffix: true })}` : undefined}
+                />
+              ))}
+            </div>
+          )}
+        </section>
 
-          <ConfirmDialog
-            open={!!pendingDeletePost}
-            onOpenChange={(open) => !open && setPendingDeletePost(null)}
-            title="Delete the reported post?"
-            description="The post is removed for everyone and the report is marked resolved."
-            onConfirm={() => pendingDeletePost && handleDeletePost(pendingDeletePost)}
-          />
+        {/* Checks for storage, push and uploads. */}
+        <section className="space-y-2.5">
+          <SectionTitle title="Tools" desc="Checks for uploads, storage and notifications." />
+          {features.usageAlerts && <UsageCard />}
+          <StorageStatusCard />
+          <PushTestCard />
+          <MoveMediaCard />
+        </section>
 
-          <TabsContent value="users" className="space-y-2 mt-4">
-            {users.map((user) => (
-              <Card key={user.id} className="p-3">
-                <div className="flex items-center gap-3">
-                  <Avatar className="h-10 w-10">
-                    <AvatarImage src={user.avatar_url || undefined} />
-                    <AvatarFallback>{user.full_name?.[0]?.toUpperCase() || "U"}</AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="font-medium text-sm truncate">{user.full_name || "Anonymous"}</p>
-                      {user.is_verified && <Badge variant="secondary" className="text-xs">Verified</Badge>}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Joined {user.created_at ? formatDistanceToNow(new Date(user.created_at), { addSuffix: true }) : "unknown"}
-                    </p>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => navigate(`/profile/${user.id}`)}>
-                    View
-                  </Button>
-                </div>
-              </Card>
-            ))}
-          </TabsContent>
-        </Tabs>
+        <ConfirmDialog
+          open={!!pendingDeletePost}
+          onOpenChange={(open) => !open && setPendingDeletePost(null)}
+          title="Delete the reported post?"
+          description="The post is removed for everyone and the report is marked resolved."
+          onConfirm={() => pendingDeletePost && handleDeletePost(pendingDeletePost)}
+        />
       </div>
     </div>
   );
 };
+
+const STATUS_LABEL: Record<string, string> = { pending: "Open", resolved: "Resolved", dismissed: "Dismissed" };
+const TYPE_LABEL: Record<string, string> = { post: "Post", reel: "Reel", profile: "Person", comment: "Comment", group: "Group" };
+
+/** A settings-style group heading. */
+const SectionTitle = ({ title, desc }: { title: string; desc?: string }) => (
+  <div className="mb-2 px-1">
+    <h2 className="font-display text-[20px] font-medium leading-tight">{title}</h2>
+    {desc && <p className="mt-0.5 text-[13px] text-muted-foreground">{desc}</p>}
+  </div>
+);
+
+/** A quiet round icon button on a report row. */
+const ReportAction = ({ label, onClick, danger, children }: { label: string; onClick: () => void; danger?: boolean; children: React.ReactNode }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label={label}
+    title={label}
+    className={cn(
+      "press flex h-9 w-9 items-center justify-center rounded-full transition-colors [&_svg]:h-[18px] [&_svg]:w-[18px]",
+      danger ? "text-destructive hover:bg-destructive/10" : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+    )}
+  >
+    {children}
+  </button>
+);
 
 export default AdminDashboard;

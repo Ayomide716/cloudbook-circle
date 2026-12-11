@@ -63,7 +63,7 @@ const MoveMediaCard = () => {
   };
 
   return (
-    <Card className="p-4">
+    <Card className="rounded-2xl p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
       <p className="font-semibold">Move old media to Cloudflare</p>
       <p className="mt-1 text-sm text-muted-foreground">
         Photos and videos from before the switch still load from Supabase. This copies them to Cloudflare and updates the links. Safe to run again.

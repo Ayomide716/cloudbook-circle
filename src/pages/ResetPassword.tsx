@@ -78,10 +78,10 @@ const ResetPassword = () => {
       {status === "invalid" && (
         <div className="space-y-5 py-3">
           <p className="text-[15px] leading-relaxed text-muted-foreground">
-            This reset link has expired or was already used. Ask for a new one from the sign-in page.
+            This reset link has expired or was already used. You can ask for a new one below.
           </p>
           <Button asChild className="h-[52px] w-full rounded-full text-[15px] font-semibold">
-            <Link to="/auth">Back to sign in</Link>
+            <Link to="/auth">Back to log in</Link>
           </Button>
           <Button asChild variant="ghost" className="h-11 w-full rounded-full text-[14px] font-semibold">
             <Link to="/forgot-password">Send me a new link</Link>
