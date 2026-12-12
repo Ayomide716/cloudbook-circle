@@ -1,6 +1,8 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { useEvent, useEventListener } from "expo";
 import { Image } from "expo-image";
+import { smallPhoto } from "@shared/photo-sizes";
+import { localOf } from "@/lib/media";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -220,9 +222,17 @@ function StoryPage({
   );
   const paused = held || typing || menu || sharing || viewers || reading || voting || !loaded || !focused;
 
-  const player = useVideoPlayer(story.type === "video" ? story.url : null, (p) => {
+  // Your own just-posted story plays from your phone; others' videos are kept once watched.
+  const local = localOf(story.url);
+  const player = useVideoPlayer(story.type === "video" ? { uri: local ?? story.url, useCaching: !local } : null, (p) => {
     p.loop = false;
     p.timeUpdateEventInterval = 0.1;
+  });
+  // The next video starts loading now (muted, paused), so it's ready when you get to it.
+  const nextStory = group.stories[index + 1];
+  const nextVideo = nextStory?.type === "video" && !localOf(nextStory.url) ? nextStory.url : null;
+  useVideoPlayer(nextVideo ? { uri: nextVideo, useCaching: true } : null, (p) => {
+    p.muted = true;
   });
   const { status } = useEvent(player, "statusChange", { status: player.status });
   const time = useEvent(player, "timeUpdate");
@@ -239,7 +249,7 @@ function StoryPage({
   useEffect(() => {
     markSeen(story);
     const next = group.stories[index + 1];
-    if (next?.type === "image") Image.prefetch(next.url).catch(() => {});
+    if (next?.type === "image" && !localOf(next.url)) Image.prefetch([smallPhoto(next.url), next.url], "memory-disk").catch(() => {});
     // Once, when this story opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -390,10 +400,14 @@ function StoryPage({
         <Animated.View style={[styles.page, sheet]}>
           {story.type === "image" ? (
             <>
-              <Image source={{ uri: story.url }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} />
+              {/* The small copy, blurred, fills the edges (and shows at once while the full one loads). */}
+              <Image source={{ uri: smallPhoto(story.url) }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} cachePolicy="memory-disk" />
               <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.35)" }]} />
               <Image
-                source={{ uri: story.url }}
+                source={{ uri: localOf(story.url) ?? story.url }}
+                placeholder={smallPhoto(story.url) !== story.url ? { uri: smallPhoto(story.url) } : undefined}
+                placeholderContentFit={fill ? "cover" : "contain"}
+                cachePolicy="memory-disk"
                 style={StyleSheet.absoluteFill}
                 contentFit={fill ? "cover" : "contain"}
                 transition={120}
@@ -592,10 +606,17 @@ function StoryPage({
       </Sheet>
 
       {mine && (
-        <Sheet open={viewers} onClose={() => setViewers(false)} height={0.6}>
-          <Text variant="name" style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
-            Viewers
-          </Text>
+        <Sheet
+          open={viewers}
+          onClose={() => setViewers(false)}
+          height={0.38}
+          expandTo={0.88}
+          header={
+            <Text variant="name" style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+              Viewers{seen.data?.length ? ` · ${seen.data.length}` : ""}
+            </Text>
+          }
+        >
           <FlatList
             data={seen.data ?? []}
             keyExtractor={(v) => v.id}

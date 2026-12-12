@@ -139,11 +139,40 @@ export function usePerson(id: string) {
 const PAGE = 50;
 
 /** A conversation, oldest first, kept live. */
+/** The last messages of each chat are kept on the phone, so a chat opens at once with what you saw last. */
+const THREAD_KEEP = 40;
+const threadKey = (me: string, other: string) => ["thread", me, other];
+
+/** Fetches the newest messages of a few chats ahead of time, so the first open is instant too. */
+export async function prefetchThreads(qc: ReturnType<typeof useQueryClient>, me: string, others: string[]) {
+  for (const other of others) {
+    if (qc.getQueryData(threadKey(me, other))) continue;
+    const { data } = await supabase
+      .from("messages")
+      .select("*")
+      .or(between(me, other))
+      .order("created_at", { ascending: false })
+      .limit(THREAD_KEEP);
+    if (data && !qc.getQueryData(threadKey(me, other))) qc.setQueryData(threadKey(me, other), (data as Message[]).reverse());
+  }
+}
+
 export function useThread(me: string, other: string) {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [more, setMore] = useState(false);
+  const qc = useQueryClient();
+  const [messages, setMessages] = useState<Message[]>(() => qc.getQueryData<Message[]>(threadKey(me, other)) ?? []);
+  const [loading, setLoading] = useState(() => !qc.getQueryData(threadKey(me, other)));
+  const [more, setMore] = useState(true);
   const loadingOlder = useRef(false);
+  const fetched = useRef(false);
+
+  // Keep the newest messages for next time (not ones still sending).
+  useEffect(() => {
+    if (loading) return;
+    const t = setTimeout(() => {
+      qc.setQueryData(threadKey(me, other), messages.filter((m) => !m._local).slice(-THREAD_KEEP));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [qc, me, other, messages, loading]);
 
   const markRead = useCallback(async () => {
     await supabase.from("messages").update({ read: true }).eq("sender_id", other).eq("receiver_id", me).eq("read", false);
@@ -151,7 +180,7 @@ export function useThread(me: string, other: string) {
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
+    if (!qc.getQueryData(threadKey(me, other))) setLoading(true);
     supabase
       .from("messages")
       .select("*")
@@ -160,7 +189,10 @@ export function useThread(me: string, other: string) {
       .limit(PAGE)
       .then(({ data }) => {
         if (!alive) return;
-        setMessages((data ?? []).reverse());
+        fetched.current = true;
+        const fresh = (data ?? []).reverse() as Message[];
+        // Anything you started sending while this loaded stays at the bottom.
+        setMessages((prev) => [...fresh, ...prev.filter((m) => m._local)]);
         setMore((data ?? []).length >= PAGE);
         setLoading(false);
         markRead();
@@ -202,10 +234,11 @@ export function useThread(me: string, other: string) {
       alive = false;
       supabase.removeChannel(ch);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, other, markRead]);
 
   const loadOlder = useCallback(async () => {
-    if (!more || loadingOlder.current || !messages.length) return;
+    if (!fetched.current || !more || loadingOlder.current || !messages.length) return;
     loadingOlder.current = true;
     const { data } = await supabase
       .from("messages")

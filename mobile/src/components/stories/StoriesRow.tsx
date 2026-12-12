@@ -1,5 +1,7 @@
 import { router } from "expo-router";
-import { useRef, type ComponentRef } from "react";
+import { useEffect, useRef, type ComponentRef } from "react";
+import { Image } from "expo-image";
+import { smallPhoto } from "@shared/photo-sizes";
 import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { Avatar } from "@/components/Avatar";
@@ -28,6 +30,18 @@ export function StoriesRow() {
   const me = useUserId();
   const profile = useMyProfile().data;
   const groups = useStories(me).data ?? [];
+  // The first photo of each unseen story is fetched ahead (its small copy), so a story opens
+  // with its picture already there.
+  const ahead = groups
+    .filter((g) => g.unseen)
+    .slice(0, 8)
+    .map((g) => g.stories[0])
+    .filter((st) => st?.type === "image")
+    .map((st) => smallPhoto(st.url))
+    .join("|");
+  useEffect(() => {
+    if (ahead) Image.prefetch(ahead.split("|"), "memory-disk").catch(() => {});
+  }, [ahead]);
   const mine = groups.find((g) => g.userId === me);
   const others = groups.filter((g) => g.userId !== me);
 

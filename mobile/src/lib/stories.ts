@@ -4,7 +4,7 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { storyReplyImage } from "@shared/story-reply";
-import { preparePhoto, uploadMedia } from "./media";
+import { preparePhoto, rememberLocal, uploadMedia, uploadPhoto } from "./media";
 import { pickPhotos } from "./pick";
 import { supabase } from "./supabase";
 
@@ -185,7 +185,8 @@ export async function pickAndPostPhotoStory(me: string): Promise<boolean> {
   const picked = await pickPhotos(1);
   if (!picked?.[0]) return false;
   const p = await preparePhoto(picked[0].uri, picked[0].width, picked[0].height, 1600);
-  const url = await uploadMedia("post-images", p.uri, "image/webp");
+  const url = await uploadPhoto("post-images", p);
+  rememberLocal(url, p.uri);
   await addStory(me, url, "image");
   return true;
 }

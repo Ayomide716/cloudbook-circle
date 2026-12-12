@@ -90,7 +90,9 @@ function Shell() {
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: colors.background },
-            animation: "slide_from_right",
+            // A quick slide: about 200 ms on Android (the old slide took 400 ms).
+            animation: "ios_from_right",
+            animationDuration: 220,
             gestureEnabled: true,
             fullScreenGestureEnabled: true,
           }}

@@ -4,6 +4,7 @@
  */
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, ZoomIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { storyReplyOf } from "@shared/story-reply";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
@@ -32,6 +33,7 @@ export function HoldMenu({
 }) {
   const { colors, scheme } = useTheme();
   const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   if (!m) return null;
   const story = storyReplyOf(m);
   const shared = sharedOf(m.content);
@@ -41,7 +43,10 @@ export function HoldMenu({
     <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <Animated.View entering={FadeIn.duration(140)} style={styles.scrim}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.column, { alignItems: mine ? "flex-end" : "flex-start" }]} pointerEvents="box-none">
+        <View
+          style={[styles.column, { alignItems: mine ? "flex-end" : "flex-start", paddingTop: insets.top + 64, paddingBottom: insets.bottom + 16 }]}
+          pointerEvents="box-none"
+        >
           <Animated.View entering={ZoomIn.duration(180)} style={[styles.faces, { backgroundColor: card }]}>
             {MESSAGE_FACES.map((f) => (
               <PressableScale
@@ -60,14 +65,14 @@ export function HoldMenu({
             entering={ZoomIn.duration(180)}
             style={[styles.lifted, { backgroundColor: mine ? colors.chatSent : colors.chatSurface, maxHeight: height * 0.3 }]}
           >
-            <ScrollView>
+            <ScrollView style={{ flexGrow: 0 }}>
               <Text variant="body" color={mine ? "hsl(39, 28%, 94%)" : colors.foreground}>
                 {m.deleted_at ? "This message was deleted" : text}
               </Text>
             </ScrollView>
           </Animated.View>
           <Animated.View entering={FadeIn.duration(180).delay(40)} style={[styles.actions, { backgroundColor: card, maxHeight: height * 0.48 }]}>
-            <ScrollView bounces={false}>
+            <ScrollView bounces={false} style={{ flexGrow: 0 }}>
             {actions.map((a, i) => (
               <PressableScale
                 key={a.key}
@@ -96,7 +101,7 @@ const styles = StyleSheet.create({
   faces: { flexDirection: "row", borderRadius: 30, padding: 6, gap: 2, elevation: 6 },
   face: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   faceText: { fontSize: 27, lineHeight: 33 },
-  lifted: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, maxWidth: "85%", elevation: 4 },
+  lifted: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, maxWidth: "85%", flexShrink: 1, elevation: 4 },
   actions: { borderRadius: 16, overflow: "hidden", width: 240, elevation: 6 },
   action: { flexDirection: "row", alignItems: "center", height: 46, paddingHorizontal: 16, gap: 12 },
 });

@@ -19,7 +19,7 @@ import { useToast } from "@/components/Toast";
 import { useFriends, type Conversation } from "@/lib/chats";
 import { friendlyError } from "@/lib/errors";
 import { forwardMessages } from "@/lib/message-actions";
-import { preparePhoto, uploadMedia } from "@/lib/media";
+import { preparePhoto, rememberLocal, uploadMedia, uploadPhoto } from "@/lib/media";
 import { sharedLink, type SharedKind } from "@/lib/shared-links";
 import { playSound } from "@/lib/sounds";
 import { addStory, storiesKey, type Story } from "@/lib/stories";
@@ -210,7 +210,8 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
     if (item.kind !== "post") return;
     try {
       const p = await preparePhoto(uri, 1080, 1920, 1920);
-      const url = await uploadMedia("post-images", p.uri, "image/webp");
+      const url = await uploadPhoto("post-images", p);
+      rememberLocal(url, p.uri);
       await addStory(me, url, "image", { overlay: { post_id: item.id } });
       done();
     } catch (e) {

@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { shortTime } from "@shared/time";
@@ -16,7 +17,7 @@ import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { Ticks } from "@/components/chat/Ticks";
-import { preview, useConversations, useFriends, useInboxTyping, type Conversation } from "@/lib/chats";
+import { prefetchThreads, preview, useConversations, useFriends, useInboxTyping, type Conversation } from "@/lib/chats";
 import { usePrefs } from "@/lib/prefs";
 import { useUserId } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
@@ -28,6 +29,14 @@ export default function Chats() {
   const { colors } = useTheme();
   const me = useUserId();
   const chats = useConversations(me);
+  const qc = useQueryClient();
+  // Your top chats are fetched ahead, so opening one shows its messages straight away.
+  const top = (chats.data ?? []).slice(0, 6).map((c) => c.person.id).join(",");
+  useEffect(() => {
+    if (!me || !top) return;
+    const t = setTimeout(() => prefetchThreads(qc, me, top.split(",")).catch(() => {}), 1200);
+    return () => clearTimeout(t);
+  }, [qc, me, top]);
   const typing = useInboxTyping(me);
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);

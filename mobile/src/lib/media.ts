@@ -137,3 +137,15 @@ export async function uploadPhoto(
   const small = await uploadMedia(folder, photo.small, "image/webp", (p) => onProgress?.(share + p * (1 - share))).catch(() => null);
   return withSmall(url, small);
 }
+
+/**
+ * What you just posted, kept by its new address for this session: your own story or post plays
+ * from the file already on your phone instead of downloading it straight back.
+ */
+const localCopies = new Map<string, string>();
+export function rememberLocal(url: string, localUri: string) {
+  localCopies.set(url.split("#")[0], localUri);
+}
+export function localOf(url: string | null | undefined): string | null {
+  return url ? (localCopies.get(url.split("#")[0]) ?? null) : null;
+}

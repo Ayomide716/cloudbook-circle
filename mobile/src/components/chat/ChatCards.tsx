@@ -150,9 +150,9 @@ export function SharedCard({ item, mine }: { item: SharedRef; mine: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  quote: { flexDirection: "row", borderRadius: 12, overflow: "hidden", marginBottom: 6, minHeight: 56 },
+  quote: { flexDirection: "row", alignSelf: "stretch", minWidth: 190, borderRadius: 12, overflow: "hidden", marginBottom: 6, minHeight: 52 },
   bar: { width: 4 },
-  quoteText: { flex: 1, paddingHorizontal: 10, paddingVertical: 7, gap: 2, justifyContent: "center" },
+  quoteText: { flexGrow: 1, flexShrink: 1, paddingHorizontal: 10, paddingVertical: 7, gap: 2, justifyContent: "center" },
   who: { fontFamily: fonts.sansSemiBold, fontSize: 14 },
   kind: { flexDirection: "row", alignItems: "center", gap: 5 },
   thumb: { width: 52, backgroundColor: "rgba(0,0,0,0.3)" },

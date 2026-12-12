@@ -26,7 +26,7 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { gradientOf } from "@/lib/gradients";
-import { preparePhoto, uploadMedia } from "@/lib/media";
+import { preparePhoto, rememberLocal, uploadMedia, uploadPhoto } from "@/lib/media";
 import { useFriends } from "@/lib/people";
 import { useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
@@ -156,7 +156,9 @@ export default function NewStory() {
         });
         const words = caption;
         const over = hasOverlay ? overlay : null;
+        const localVideo = tooLong ? null : media.uri;
         postUpload(job, async (url) => {
+          if (localVideo) rememberLocal(url, localVideo);
           await addStory(me, url, "video", { caption: words, overlay: over });
           qc.invalidateQueries({ queryKey: storiesKey(me) });
           return `/story/${me}`;
@@ -170,7 +172,8 @@ export default function NewStory() {
         const shot = await captureRef(canvas as never, { format: "jpg", quality: 0.9, width: 1080, height: 1920, result: "tmpfile" });
         setCapturing(false);
         const p = await preparePhoto(shot, 1080, 1920, 1920);
-        const url = await uploadMedia("post-images", p.uri, "image/webp");
+        const url = await uploadPhoto("post-images", p);
+        rememberLocal(url, p.uri);
         await addStory(me, url, "image", { caption, overlay: hasOverlay ? overlay : null });
       }
       playSound("posted");

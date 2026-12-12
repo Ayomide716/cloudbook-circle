@@ -582,6 +582,9 @@ export default function Chat() {
           ref={list}
           inverted
           data={rows}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          windowSize={9}
           onScrollToIndexFailed={(e) => {
             list.current?.scrollToOffset({ offset: e.averageItemLength * e.index, animated: true });
             setTimeout(() => list.current?.scrollToIndex({ index: e.index, viewPosition: 0.5, animated: true }), 350);
