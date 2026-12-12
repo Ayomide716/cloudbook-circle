@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { BlurView } from "expo-blur";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -37,6 +38,7 @@ export default function Reels() {
   const toast = useToast();
   const update = useUpdateReel();
   const removeReel = useRemoveReel();
+  const qc = useQueryClient();
   const confirm = useConfirm();
   const list = useRef<FlatList<Reel>>(null);
   const { reel: reelParam } = useLocalSearchParams<{ reel?: string }>();
@@ -112,21 +114,36 @@ export default function Reels() {
       const yes = await confirm({
         title: asAdmin ? "Remove this reel?" : "Delete this reel?",
         body: asAdmin
-          ? `It's removed for everyone, ${reel.author.name ?? "its owner"} included. This can't be undone.`
+          ? `It's removed for everyone, ${reel.author.name ?? "its owner"} included. You'll have a few seconds to undo it.`
           : "It's removed for everyone, with its likes and comments.",
         confirm: asAdmin ? "Remove" : "Delete",
         danger: true,
       });
       if (!yes || !me) return;
+      // It hides at once with Undo for five seconds, and is only removed for good after that.
+      const saved = qc.getQueriesData({ queryKey: ["reels"] });
       removeReel(reel.id);
-      (asAdmin ? adminRemove("reels", reel.id) : deleteReel(me, reel.id))
-        .then(() => toast.show(asAdmin ? "Reel removed" : "Reel deleted"))
-        .catch((e) => {
+      let undone = false;
+      const timer = setTimeout(() => {
+        if (undone) return;
+        (asAdmin ? adminRemove("reels", reel.id) : deleteReel(me, reel.id)).catch((e) => {
           toast.show(friendlyError(e), "error");
           q.refetch();
         });
+      }, 5200);
+      toast.show(asAdmin ? "Reel removed" : "Reel deleted", "default", {
+        ms: 5000,
+        action: {
+          label: "Undo",
+          onPress: () => {
+            undone = true;
+            clearTimeout(timer);
+            saved.forEach(([key, data]) => qc.setQueryData(key, data));
+          },
+        },
+      });
     },
-    [confirm, me, removeReel, toast, q]
+    [confirm, me, removeReel, toast, q, qc]
   );
 
   const toggleMute = useCallback(() => {

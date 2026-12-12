@@ -129,23 +129,40 @@ export function PostOptions({
     }
   };
 
-  // An admin removing someone else's post: gone for good, no Undo, so it asks first.
+  // An admin removing someone else's post: it hides at once, with Undo for five seconds, and is
+  // only removed for good once that has gone (the database can't bring a removed post back).
   const adminDrop = async () => {
     close();
     const yes = await confirm({
       title: "Remove this post?",
-      body: `It's removed for everyone, ${post.author.name} included. This can't be undone.`,
+      body: `It's removed for everyone, ${post.author.name} included. You'll have a few seconds to undo it.`,
       confirm: "Remove",
       danger: true,
     });
     if (!yes) return;
-    try {
-      await adminRemove("posts", post.id);
-      drop(post.id);
-      toast.show("Post removed");
-    } catch (e) {
-      toast.show(friendlyError(e), "error");
-    }
+    const saved = [...qc.getQueriesData({ queryKey: ["feed"] }), ...qc.getQueriesData({ queryKey: ["post-list"] })];
+    drop(post.id);
+    let undone = false;
+    const timer = setTimeout(async () => {
+      if (undone) return;
+      try {
+        await adminRemove("posts", post.id);
+      } catch (e) {
+        saved.forEach(([key, data]) => qc.setQueryData(key, data));
+        toast.show(friendlyError(e), "error");
+      }
+    }, 5200);
+    toast.show("Post removed", "default", {
+      ms: 5000,
+      action: {
+        label: "Undo",
+        onPress: () => {
+          undone = true;
+          clearTimeout(timer);
+          saved.forEach(([key, data]) => qc.setQueryData(key, data));
+        },
+      },
+    });
   };
 
   const block = async () => {
