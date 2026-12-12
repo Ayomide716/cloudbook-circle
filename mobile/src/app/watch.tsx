@@ -13,7 +13,7 @@ import { Text } from "@/components/Text";
 import { VideoCover } from "@/components/video/VideoCover";
 import { useUserId } from "@/lib/session";
 import { fillWatchCovers } from "@/lib/watch-covers";
-import { minutes, useWatch } from "@/lib/places";
+import { minutes, prefetchWatch, useWatch } from "@/lib/places";
 import { ease, stagger } from "@/theme/tokens";
 
 /** Watch: longer videos, newest first. Tap one to play it. */
@@ -43,6 +43,7 @@ export default function Watch() {
                 image={v.thumbnail_url}
                 imageHeight={200}
                 placeholder={<VideoCover id={v.id} url={v.video_url} thumb={v.thumbnail_url} title={v.title} duration={minutes(v.duration)} />}
+                onPressIn={() => prefetchWatch(v.id)}
                 onPress={() => router.push({ pathname: "/watch/[id]", params: { id: v.id } })}
               >
                 <Text variant="name" numberOfLines={2} style={{ fontSize: 16 }}>

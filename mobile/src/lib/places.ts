@@ -3,6 +3,7 @@
  * as the web app; reads only what each screen shows.
  */
 import { useQuery } from "@tanstack/react-query";
+import { queryClient } from "./query";
 import { supabase } from "./supabase";
 
 type Author = { full_name: string | null; avatar_url: string | null } | null;
@@ -419,16 +420,19 @@ export function useWatchVideo(id: string, have: boolean) {
 }
 
 /** Up next: videos that share this one's hashtags or creator (related_watch), else the list. */
+async function fetchUpNext(id: string): Promise<WatchVideo[] | null> {
+  const { data, error } = await supabase.rpc("related_watch", { _video: id, _limit: 12 });
+  if (error) return null;
+  return watchByIds((data ?? []).map((r) => r.id));
+}
+
 export function useUpNext(id: string) {
-  return useQuery({
-    queryKey: ["watch-next", id],
-    enabled: !!id,
-    queryFn: async (): Promise<WatchVideo[] | null> => {
-      const { data, error } = await supabase.rpc("related_watch", { _video: id, _limit: 12 });
-      if (error) return null;
-      return watchByIds((data ?? []).map((r) => r.id));
-    },
-  });
+  return useQuery({ queryKey: ["watch-next", id], enabled: !!id, queryFn: () => fetchUpNext(id) });
+}
+
+/** Starts loading a Watch video's Up next as a finger touches it, so the page opens with it. */
+export function prefetchWatch(id: string) {
+  queryClient.prefetchQuery({ queryKey: ["watch-next", id], queryFn: () => fetchUpNext(id), staleTime: 60_000 }).catch(() => {});
 }
 
 export function countViews(me: string, id: string) {

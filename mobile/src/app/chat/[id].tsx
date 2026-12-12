@@ -485,6 +485,28 @@ export default function Chat() {
     list.current?.scrollToIndex({ index: at, viewPosition: 0.5, animated: true });
   };
 
+  // Stable handlers for the bubbles: they read the latest state through a ref, so typing in the
+  // box (or any other change on this screen) doesn't redraw every message.
+  const latest = useRef({ onFace, pick, openOnce, setReplyTo, thread, toast });
+  latest.current = { onFace, pick, openOnce, setReplyTo, thread, toast };
+  const stable = useMemo(
+    () => ({
+      onFace: (m: Message, type: string) => latest.current.onFace(m, type),
+      pick: (m: Message) => latest.current.pick(m),
+      openOnce: (m: Message) => latest.current.openOnce(m),
+      reply: (m: Message) => {
+        latest.current.setReplyTo(m);
+        input.current?.focus();
+      },
+      retry: (m: Message) => {
+        const { thread: t, toast: tt } = latest.current;
+        t.setMessages((prev) => prev.filter((x) => x.id !== m.id));
+        t.send({ content: m.content, reply_to: m.reply_to }).catch((e) => tt.show((e as Error).message, "error"));
+      },
+    }),
+    []
+  );
+
   const sub = typing.theyType ? "typing…" : isOnline(status) ? "Online" : status?.last_seen ? lastSeen(status.last_seen) : "";
 
   return (
@@ -645,23 +667,17 @@ export default function Chat() {
                 tint={tint}
                 otherName={shownName.split(" ")[0] || "Them"}
                 reactions={reactions.get(item.m.id)}
-                onReact={onFace}
+                onReact={stable.onFace}
                 starred={starred.has(item.m.id)}
                 pinned={pins.includes(item.m.id)}
                 selecting={!!selected}
                 selected={!!selected?.has(item.m.id)}
-                onSelect={pick}
+                onSelect={stable.pick}
                 onLongPress={setHeld}
                 onOpenMedia={setViewing}
-                onOpenOnce={openOnce}
-                onReply={(m) => {
-                  setReplyTo(m);
-                  input.current?.focus();
-                }}
-                onRetry={(m) => {
-                  thread.setMessages((prev) => prev.filter((x) => x.id !== m.id));
-                  thread.send({ content: m.content, reply_to: m.reply_to }).catch((e) => toast.show((e as Error).message, "error"));
-                }}
+                onOpenOnce={stable.openOnce}
+                onReply={stable.reply}
+                onRetry={stable.retry}
               />
             )
           }

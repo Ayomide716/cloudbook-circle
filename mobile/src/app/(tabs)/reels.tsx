@@ -161,10 +161,13 @@ export default function Reels() {
   const toggleMute = useCallback(() => {
     setMuted((m) => !m);
   }, []);
+  // Stable, so scrolling to a new reel doesn't redraw every other reel.
+  const at = useRef({ index, count: reels.length });
+  at.current = { index, count: reels.length };
   const next = useCallback(() => {
-    const i = index + 1;
-    if (i < reels.length) list.current?.scrollToIndex({ index: i, animated: true });
-  }, [index, reels.length]);
+    const i = at.current.index + 1;
+    if (i < at.current.count) list.current?.scrollToIndex({ index: i, animated: true });
+  }, []);
   const exitClear = useCallback(() => setClear(false), []);
   const notInterested = useCallback(
     (reel: Reel) => {

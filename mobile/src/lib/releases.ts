@@ -13,6 +13,8 @@ export const RELEASES: Release[] = [
     title: "Faster everywhere, and a real Explore",
     highlights: [
       "Screens slide open in half the time, and chats open with your last messages already there",
+      "Chats, profiles and Watch videos start loading as your finger touches them, and a post opens at once from the feed",
+      "Chats and Reels redraw less while you type and scroll, so they stay smooth",
       "Stories load faster: a preview shows at once, the next story gets ready while you watch, and your own story plays from your phone",
       "Explore: trending hashtags, people you may know, and popular photos, reels and Watch videos",
       "Posts with several photos swipe sideways in the feed, with dots underneath",

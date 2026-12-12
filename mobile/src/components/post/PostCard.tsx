@@ -13,7 +13,7 @@ import { playSound } from "@/lib/sounds";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { space, spring } from "@/theme/tokens";
-import { openProfile } from "@/lib/nav";
+import { openProfile, prefetchProfile } from "@/lib/nav";
 import { Avatar } from "../Avatar";
 import { PressableScale } from "../PressableScale";
 import { Text } from "../Text";
@@ -156,7 +156,12 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
   return (
     <View style={[styles.card, { borderColor: colors.border }]}>
       <View style={styles.head}>
-        <PressableScale scaleTo={0.96} accessibilityLabel={`${post.author.name}'s profile`} onPress={() => openProfile(post.user_id)}>
+        <PressableScale
+          scaleTo={0.96}
+          accessibilityLabel={`${post.author.name}'s profile`}
+          onPressIn={() => prefetchProfile(post.user_id)}
+          onPress={() => openProfile(post.user_id)}
+        >
           <Avatar uri={post.author.avatar} name={post.author.name} size={40} />
         </PressableScale>
         <View style={styles.who}>

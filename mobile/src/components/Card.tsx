@@ -11,6 +11,7 @@ export function Card({
   imageHeight = 140,
   placeholder,
   onPress,
+  onPressIn,
   children,
   style,
 }: {
@@ -18,6 +19,8 @@ export function Card({
   imageHeight?: number;
   placeholder?: ReactNode;
   onPress?: () => void;
+  /** As a finger touches it: start loading what it opens. */
+  onPressIn?: () => void;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -27,11 +30,12 @@ export function Card({
       scaleTo={0.985}
       disabled={!onPress}
       onPress={onPress}
+      onPressIn={onPressIn}
       style={[styles.card, { borderColor: colors.border, backgroundColor: colors.card }, style]}
     >
       {(image !== undefined || placeholder) && (
         <View style={{ height: imageHeight, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" }}>
-          {image ? <Image source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" transition={160} /> : placeholder}
+          {image ? <Image source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" transition={160} cachePolicy="memory-disk" /> : placeholder}
         </View>
       )}
       <View style={styles.body}>{children}</View>

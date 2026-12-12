@@ -24,21 +24,23 @@ export type Profile = {
 export type Person = { id: string; full_name: string | null; avatar_url: string | null };
 export type Relation = "self" | "friends" | "sent" | "received" | "none";
 
+export async function fetchProfile(id: string): Promise<Profile | null> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select(
+      "id, full_name, avatar_url, cover_url, bio, is_verified, location, work, education, hometown, website, relationship_status, birthday, created_at"
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
 export function useProfile(id: string | null | undefined) {
   return useQuery({
     queryKey: ["profile-page", id],
     enabled: !!id,
-    queryFn: async (): Promise<Profile | null> => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select(
-          "id, full_name, avatar_url, cover_url, bio, is_verified, location, work, education, hometown, website, relationship_status, birthday, created_at"
-        )
-        .eq("id", id!)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => fetchProfile(id!),
   });
 }
 

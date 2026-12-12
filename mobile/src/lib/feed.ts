@@ -2,7 +2,7 @@
  * The Home feed: the same ranked feed as the web app (get_ranked_posts), plus each post's
  * photos, place, poll, reactions and whether you saved it.
  */
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 
 const PAGE_SIZE = 10;
@@ -197,6 +197,21 @@ function rowToPost(p: PostRow): Post {
     saved: false,
     score: 0,
   };
+}
+
+/** A post already on the phone (the feed, a profile, a hashtag list), so its page opens at once. */
+export function cachedPost(qc: QueryClient, id: string): Post | undefined {
+  for (const [, d] of qc.getQueriesData<InfiniteData<FeedPage>>({ queryKey: ["feed"] })) {
+    for (const page of d?.pages ?? []) {
+      const hit = page.posts.find((p) => p.id === id);
+      if (hit) return hit;
+    }
+  }
+  for (const [, list] of qc.getQueriesData<Post[]>({ queryKey: ["post-list"] })) {
+    const hit = Array.isArray(list) ? list.find((p) => p.id === id) : undefined;
+    if (hit) return hit;
+  }
+  return undefined;
 }
 
 /** One post, for its own page. */

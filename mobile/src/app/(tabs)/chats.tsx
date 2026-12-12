@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { shortTime } from "@shared/time";
-import { openProfile } from "@/lib/nav";
+import { openProfile, prefetchProfile } from "@/lib/nav";
+import { queryClient } from "@/lib/query";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
@@ -111,12 +112,19 @@ function Row({ c, me, index, typing }: { c: Conversation; me: string; index: num
         scaleTo={0.985}
         accessibilityRole="button"
         accessibilityLabel={`${c.person.full_name}${unread ? `, ${c.unread} unread` : ""}`}
+        // The chat starts loading as your finger touches it.
+        onPressIn={() => prefetchThreads(queryClient, me, [c.person.id]).catch(() => {})}
         onPress={() => {
           router.push({ pathname: "/chat/[id]", params: { id: c.person.id } });
         }}
         style={styles.row}
       >
-        <PressableScale scaleTo={0.94} accessibilityLabel={`${c.person.full_name}'s profile`} onPress={() => openProfile(c.person.id)}>
+        <PressableScale
+          scaleTo={0.94}
+          accessibilityLabel={`${c.person.full_name}'s profile`}
+          onPressIn={() => prefetchProfile(c.person.id)}
+          onPress={() => openProfile(c.person.id)}
+        >
           <Avatar uri={c.person.avatar_url} name={c.person.full_name} size={52} />
         </PressableScale>
         <View style={styles.middle}>
