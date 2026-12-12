@@ -96,7 +96,7 @@ export const TERMS: LegalDoc = {
     {
       id: "termination",
       title: "Ending your account",
-      paragraphs: ["We may suspend or close accounts that break these terms. You can delete your account at any time in Settings, which removes your profile, posts and messages from Ember. Photo and video files you uploaded can stay in our storage after that, so email us if you want them deleted too."],
+      paragraphs: ["We may suspend or close accounts that break these terms. You can delete your account at any time in Settings, which removes your profile, posts and messages from Ember. Photos, videos, voice notes and other files you uploaded can stay in our storage after that, so email us if you want them deleted too."],
     },
     {
       id: "disclaimers",
@@ -186,7 +186,7 @@ export const PRIVACY: LegalDoc = {
         "Choose who sees each post, hide when you were last online, and turn off read receipts and the typing indicator",
         "Mute a chat, block someone, or report them",
         'Tell Ember you\'re "Not interested" in a creator or hashtag',
-        "Delete your account at any time in Settings, which removes your profile, posts and messages. To have your uploaded photo and video files deleted too, email us",
+        "Delete your account at any time in Settings, which removes your profile, posts and messages. To have your uploaded photos, videos, voice notes and other files deleted too, email us",
       ],
     },
     {
