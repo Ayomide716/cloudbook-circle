@@ -12,6 +12,7 @@ import { ConfirmProvider } from "@/components/Confirm";
 import { ToastProvider } from "@/components/Toast";
 import { UploadCorner } from "@/components/UploadCorner";
 import { CallProvider } from "@/lib/calls/CallProvider";
+import { ActiveCallHost, ReturnToCallBar } from "@/lib/calls/ActiveCall";
 import { persistOptions, queryClient } from "@/lib/query";
 import { SessionProvider, useSession } from "@/lib/session";
 import { initSentry, wrapRoot } from "@/lib/sentry";
@@ -57,7 +58,10 @@ function RootLayout() {
               <ToastProvider>
                 <ConfirmProvider>
                   <CallProvider>
-                    <Shell />
+                    <ActiveCallHost>
+                      <Shell />
+                      <ReturnToCallBar />
+                    </ActiveCallHost>
                   </CallProvider>
                 </ConfirmProvider>
               </ToastProvider>

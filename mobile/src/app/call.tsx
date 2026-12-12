@@ -21,7 +21,7 @@ import { Text } from "@/components/Text";
 import { nativeCalls } from "../../modules/ember-calls";
 import { useCalls, type ActiveCall } from "@/lib/calls/CallProvider";
 import { formatDuration } from "@/lib/calls/ice";
-import { useCallSession } from "@/lib/calls/session";
+import { useActiveSession } from "@/lib/calls/ActiveCall";
 import { useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -43,9 +43,14 @@ export default function CallRoute() {
     else if (!active) router.replace("/");
   }, [active]);
 
-  // The back button doesn't drop a call by accident; the red button does.
+  // Back keeps the call on and goes to your chats (a bar at the top brings you back), as on
+  // WhatsApp; only the red button ends it.
   useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (router.canGoBack()) router.back();
+      else router.replace("/");
+      return true;
+    });
     return () => sub.remove();
   }, []);
 
@@ -53,8 +58,14 @@ export default function CallRoute() {
   return <CallScreen key={active.key} call={active} me={me} onEnd={endCall} />;
 }
 
-function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: ReturnType<typeof useCalls>["endCall"] }) {
-  const s = useCallSession(call, me, onEnd);
+function CallScreen({ call }: { call: ActiveCall; me: string; onEnd: ReturnType<typeof useCalls>["endCall"] }) {
+  // The call runs above the screens (ActiveCallHost), so going back keeps it on.
+  const session = useActiveSession();
+  if (!session) return <View style={{ flex: 1, backgroundColor: launch.dark }} />;
+  return <CallView call={call} s={session.s} />;
+}
+
+function CallView({ call, s }: { call: ActiveCall; s: NonNullable<ReturnType<typeof useActiveSession>>["s"] }) {
   const { peerRinging } = useCalls();
   const insets = useSafeAreaInsets();
   const [controls, setControls] = useState(true);
@@ -84,13 +95,6 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
             : "Calling…"
           : "Connecting…";
 
-  // Android's "ongoing call" notification keeps the call alive in the background.
-  const connected = s.status === "connected";
-  useEffect(() => {
-    if (!connected) return;
-    nativeCalls.startOngoing(call.peer.name, !call.isVoiceOnly);
-  }, [connected, call.peer.name, call.isVoiceOnly]);
-  useEffect(() => () => nativeCalls.stopOngoing(), []);
 
   // Controls fade away during a video call and come back with a tap.
   useEffect(() => {
@@ -151,6 +155,15 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
               {call.isVoiceOnly && s.status !== "connected" ? `Voice call · ${statusText}` : statusText}
             </Text>
           </View>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="Minimize the call"
+            hitSlop={12}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+            style={[styles.minimize, { top: insets.top + 12 }]}
+          >
+            <Icon name="ChevronDown" size={26} color={INK} />
+          </PressableScale>
           {remoteVideo && (
             <LinearGradient colors={["transparent", "rgba(0,0,0,0.55)"]} style={[styles.shadeBottom, { height: insets.bottom + 180 }]} />
           )}
@@ -245,7 +258,7 @@ const SELF_H = 152;
 const EDGE = 16;
 
 /** You, small, in a corner. Drag it to another corner and it springs there. */
-function SelfView({ stream, mirror }: { stream: NonNullable<ReturnType<typeof useCallSession>["local"]>; mirror: boolean }) {
+function SelfView({ stream, mirror }: { stream: NonNullable<NonNullable<ReturnType<typeof useActiveSession>>["s"]["local"]>; mirror: boolean }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const left = EDGE;
@@ -281,6 +294,7 @@ function SelfView({ stream, mirror }: { stream: NonNullable<ReturnType<typeof us
 }
 
 const styles = StyleSheet.create({
+  minimize: { position: "absolute", left: 16, width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)" },
   root: { flex: 1, backgroundColor: launch.dark },
   center: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 60 },
   head: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 4 },
