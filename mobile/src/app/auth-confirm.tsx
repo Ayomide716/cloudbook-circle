@@ -54,7 +54,7 @@ export default function AuthConfirm() {
         }
         if (!alive) return;
         setState("done");
-        setTimeout(() => alive && router.replace(p.type === "recovery" ? "/" : "/welcome"), 900);
+        setTimeout(() => alive && router.replace(p.type === "recovery" ? "/new-password" : "/welcome"), 900);
       } catch (e) {
         if (!alive) return;
         const msg = e instanceof Error ? e.message : "";
@@ -87,9 +87,9 @@ export default function AuthConfirm() {
             <View style={[styles.badge, { backgroundColor: colors.primary }]}>
               <Icon name="Check" size={44} color={colors.primaryForeground} />
             </View>
-            <Text style={styles.title}>You're in</Text>
+            <Text style={styles.title}>{p.type === "recovery" ? "Link confirmed" : "You're in"}</Text>
             <Text variant="body" tone="muted" style={{ textAlign: "center" }}>
-              Your email is confirmed. Let's set up your profile.
+              {p.type === "recovery" ? "Now choose a new password." : "Your email is confirmed. Let's set up your profile."}
             </Text>
           </Animated.View>
         ) : (

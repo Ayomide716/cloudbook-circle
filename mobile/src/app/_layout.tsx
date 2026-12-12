@@ -127,6 +127,7 @@ function Shell() {
             <Stack.Screen name="memories" />
             <Stack.Screen name="share" options={{ animation: "slide_from_bottom" }} />
             <Stack.Screen name="live-map" />
+            <Stack.Screen name="new-password" options={{ gestureEnabled: false }} />
             <Stack.Screen name="qr" options={{ animation: "slide_from_bottom", contentStyle: { backgroundColor: "#000" } }} />
             <Stack.Screen
               name="wrapped"

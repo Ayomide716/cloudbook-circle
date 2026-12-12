@@ -32,6 +32,16 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
           return `/auth-confirm?${p.toString()}`;
         }
         return "/";
+      case "reset-password": {
+        // The reset link: tokens after the # (older emails) or a token_hash in the query.
+        const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
+        const p = new URLSearchParams({ type: "recovery" });
+        for (const k of ["token_hash", "code", "access_token", "refresh_token", "error_description"]) {
+          const v = q.get(k) ?? hash.get(k);
+          if (v) p.set(k, v);
+        }
+        return `/auth-confirm?${p.toString()}`;
+      }
       case "post":
         return seg[1] ? `/post/${encodeURIComponent(seg[1])}` : "/";
       case "profile":
