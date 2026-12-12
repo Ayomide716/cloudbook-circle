@@ -12,7 +12,18 @@ import { useEffect } from "react";
 import { Platform } from "react-native";
 import { queryClient } from "@/lib/query";
 import { supabase } from "@/lib/supabase";
-import { CALL_CATEGORY, CALL_CHANNEL, CHANNEL, RING_FRESH_MS, callNotificationId, readData, type CallPush } from "./push-task";
+import {
+  CALL_CATEGORY,
+  CALL_CHANNEL,
+  CHANNEL,
+  RING_FRESH_MS,
+  callNotificationId,
+  messageAction,
+  readData,
+  setUpMessageChannels,
+  showMessage,
+  type CallPush,
+} from "./push-task";
 
 export const FCM_PREFIX = "https://fcm.googleapis.com/v1/ember-device/";
 const TOKEN_KEY = "ember_fcm_token";
@@ -33,6 +44,8 @@ export function routeFor(url: string | undefined | null): Href | null {
   const post = path.match(/^\/post\/([\w-]+)$/);
   if (post) return { pathname: "/post/[id]", params: { id: post[1] } };
   if (path === "/friends") return "/friends";
+  if (path === "/memories") return "/memories";
+  if (path === "/wrapped") return q.get("period") ? { pathname: "/wrapped", params: { period: q.get("period")! } } : "/wrapped";
   if (path === "/groups") return "/groups";
   if (path === "/events") return "/events";
   if (path === "/admin") return "/admin";
@@ -70,6 +83,7 @@ async function setUpChannels() {
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     bypassDnd: false,
   });
+  await setUpMessageChannels();
   await Notifications.setNotificationCategoryAsync(CALL_CATEGORY, [
     { identifier: "answer", buttonTitle: "Answer", options: { opensAppToForeground: true } },
     { identifier: "decline", buttonTitle: "Decline", options: { opensAppToForeground: false, isDestructive: true } },
@@ -99,7 +113,8 @@ async function saveToken(token: string) {
       () => {},
       () => {}
     );
-  const { error } = await supabase.rpc("save_push_subscription", { _endpoint: FCM_PREFIX + token, _p256dh: "fcm", _auth: "" });
+  // "fcm2": this app shows messages itself (Reply, Mark as read) and has a channel per kind.
+  const { error } = await supabase.rpc("save_push_subscription", { _endpoint: FCM_PREFIX + token, _p256dh: "fcm2", _auth: "" });
   if (!error) await AsyncStorage.setItem(TOKEN_KEY, token);
 }
 
@@ -160,6 +175,10 @@ function handleNativeCall(action: string, payload: string) {
 
 function handleResponse(r: Notifications.NotificationResponse) {
   const data = (r.notification.request.content.data ?? {}) as Record<string, string>;
+  if (r.actionIdentifier === "reply" || r.actionIdentifier === "read") {
+    messageAction(r.actionIdentifier, data, r.userText, r.notification.request.identifier).catch(() => {});
+    return;
+  }
   const trigger = r.notification.request.trigger as { remoteMessage?: unknown } | null;
   const d = data.type || data.url ? data : readData(trigger?.remoteMessage);
   if (d.type === "call" && d.callerId) {
@@ -183,6 +202,14 @@ export function usePush(signedIn: boolean) {
       saveToken(String(t.data)).catch(() => {});
     });
     const tapSub = Notifications.addNotificationResponseReceivedListener(handleResponse);
+    // A message sent as data while Ember is open: shown unless you're in that chat.
+    const gotSub = Notifications.addNotificationReceivedListener((n) => {
+      const trigger = n.request.trigger as { remoteMessage?: unknown } | null;
+      if (n.request.content.title || !trigger?.remoteMessage) return;
+      const d = readData(trigger.remoteMessage);
+      if (d.type !== "message" || pathFor(d.url) === currentPath) return;
+      showMessage(d).catch(() => {});
+    });
     const callSub = nativeCalls.onAction((a) => handleNativeCall(a.action, a.payload));
     const waiting = nativeCalls.takePendingAction();
     if (waiting) handleNativeCall(waiting.action, waiting.payload);
@@ -195,6 +222,7 @@ export function usePush(signedIn: boolean) {
     return () => {
       tokenSub.remove();
       tapSub.remove();
+      gotSub.remove();
       callSub.remove();
     };
   }, [signedIn]);

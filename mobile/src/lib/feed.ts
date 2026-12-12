@@ -238,6 +238,17 @@ export async function fetchPostsBy(authorId: string, userId: string, limit = 30)
   return posts;
 }
 
+/** Posts by id, in the order given (Memories). */
+export async function fetchPostsByIds(ids: string[], userId: string): Promise<Post[]> {
+  if (!ids.length) return [];
+  const { data, error } = await supabase.from("posts").select(POST_SELECT).in("id", ids);
+  if (error) throw error;
+  const byId = new Map(((data ?? []) as unknown as PostRow[]).map((r) => [r.id, rowToPost(r)]));
+  const posts = ids.map((id) => byId.get(id)).filter((p): p is Post => !!p);
+  await enrich(posts, userId);
+  return posts;
+}
+
 /** The posts you saved, the latest save first. */
 export async function fetchSavedPosts(userId: string): Promise<Post[]> {
   const { data: saved, error } = await supabase

@@ -48,7 +48,7 @@ export default function Login() {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: tidyName(name) }, emailRedirectTo: `${WEB_URL}/` },
+          options: { data: { full_name: tidyName(name) }, emailRedirectTo: `${WEB_URL}/auth/confirm` },
         });
         if (error) throw error;
         if (!data.session) setWaiting(email.trim());
@@ -198,7 +198,7 @@ function CheckEmail({ email, onBack }: { email: string; onBack: () => void }) {
   const [resent, setResent] = useState(false);
   const resend = async () => {
     setSending(true);
-    const { error } = await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${WEB_URL}/` } });
+    const { error } = await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${WEB_URL}/auth/confirm` } });
     setSending(false);
     if (error) return toast.show(friendlyError(error), "error");
     setResent(true);

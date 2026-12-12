@@ -90,7 +90,7 @@ const dayLabel = (d: Date) => {
 
 /** A conversation: bubbles grouped by sender, dates as small pills, a composer that grows. */
 export default function Chat() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, text: preset } = useLocalSearchParams<{ id: string; text?: string }>();
   const me = useUserId()!;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -123,7 +123,7 @@ export default function Chat() {
   const { starred, toggle: toggleStar } = useStarred(me);
   const { hidden, hide } = useHiddenMessages(me);
   const typing = useTyping(me, id);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(typeof preset === "string" ? preset : "");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [held, setHeld] = useState<Message | null>(null);
   // Choosing several messages (Select), editing one, its info, forwarding, deleting.

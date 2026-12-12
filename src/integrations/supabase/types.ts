@@ -1881,6 +1881,7 @@ export type Database = {
           read_receipts: boolean
           hometown: string | null
           birthday: string | null
+          birthday_visibility: string
           relationship_status: string | null
           avatar_url: string | null
           banned_at: string | null
@@ -1901,6 +1902,7 @@ export type Database = {
           read_receipts?: boolean
           hometown?: string | null
           birthday?: string | null
+          birthday_visibility?: string
           relationship_status?: string | null
           avatar_url?: string | null
           banned_at?: string | null
@@ -1921,6 +1923,7 @@ export type Database = {
           read_receipts?: boolean
           hometown?: string | null
           birthday?: string | null
+          birthday_visibility?: string
           relationship_status?: string | null
           avatar_url?: string | null
           banned_at?: string | null
@@ -2726,6 +2729,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      my_wrapped: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       mark_group_read: { Args: { _group: string }; Returns: undefined }
       mark_group_posts_seen: { Args: { _group: string }; Returns: undefined }
       my_group_new_posts: { Args: Record<PropertyKey, never>; Returns: { group_id: string; new_posts: number }[] }

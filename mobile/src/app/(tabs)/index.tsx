@@ -20,6 +20,8 @@ import { IconButton } from "@/components/IconButton";
 import { LoadError } from "@/components/LoadError";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
 import { StoriesRow } from "@/components/stories/StoriesRow";
+import { BirthdaysCard, MemoriesCard } from "@/components/home/HomeCards";
+import { scheduleReminders } from "@/lib/reminders";
 import { NewPostsPill } from "@/components/post/NewPostsPill";
 import { VideoFocus } from "@/components/post/FeedVideo";
 import { PostCard } from "@/components/post/PostCard";
@@ -68,6 +70,12 @@ export default function Home() {
       })
       .catch(() => {});
   }, [me?.id, me?.created_at]);
+  // Friends' birthdays and memories as morning reminders, worked out once a day.
+  useEffect(() => {
+    if (!userId) return;
+    const t = setTimeout(() => scheduleReminders(userId).catch(() => {}), 8000);
+    return () => clearTimeout(t);
+  }, [userId]);
   const [refreshing, setRefreshing] = useState(false);
   const [commentsFor, setCommentsFor] = useState<Post | null>(null);
   const shift = useSharedValue(0);
@@ -148,6 +156,8 @@ export default function Home() {
           }}
         />
       </View>
+      {userId && <BirthdaysCard me={userId} />}
+      {userId && <MemoriesCard me={userId} />}
     </View>
   );
 

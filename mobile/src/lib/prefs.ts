@@ -29,6 +29,14 @@ type Prefs = {
   seenUpdate: number;
   /** Shake the phone to report a problem. */
   shakeToReport: boolean;
+  /** A new app version you said "Later" to, and when, so the prompt waits a few days. */
+  laterApk: { version: string; at: number } | null;
+  /** A morning reminder on friends' birthdays. */
+  birthdayReminders: boolean;
+  /** A morning nudge when you have memories from that day. */
+  memoryReminders: boolean;
+  /** Memories you chose not to see again, by post id. */
+  hiddenMemories: string[];
 };
 
 const DEFAULTS: Prefs = {
@@ -45,6 +53,10 @@ const DEFAULTS: Prefs = {
   nicknames: {},
   seenUpdate: 0,
   shakeToReport: true,
+  laterApk: null,
+  birthdayReminders: true,
+  memoryReminders: true,
+  hiddenMemories: [],
 };
 const KEY = "ember.prefs";
 let state: Prefs = DEFAULTS;

@@ -3,6 +3,8 @@ import { requireOptionalNativeModule } from "expo-modules-core";
 type EmberMediaNative = {
   trimVideo(uri: string, startMs: number, endMs: number): Promise<string>;
   compressVideo?(uri: string, shortSide: number, bitrate: number): Promise<string>;
+  shareFile?(contentUri: string, mime: string, text: string | null): Promise<boolean>;
+  brandVideo?(uri: string, name: string): Promise<string>;
 };
 
 const native = requireOptionalNativeModule<EmberMediaNative>("EmberMedia");
@@ -26,6 +28,28 @@ export async function compressVideo(uri: string, bitrate = 2_500_000): Promise<s
   if (!native?.compressVideo) return uri;
   try {
     return await native.compressVideo(uri, 720, bitrate);
+  } catch {
+    return uri;
+  }
+}
+
+/** Android's share sheet with a file (a content:// address). False when this build can't. */
+export async function shareNative(contentUri: string, mime: string, text?: string): Promise<boolean> {
+  if (!native?.shareFile) return false;
+  return native.shareFile(contentUri, mime, text ?? null);
+}
+
+/** Whether this build can put Ember's mark on saved reels. */
+export const canBrand = !!native?.brandVideo;
+
+/**
+ * A copy of a reel with "ember." and the poster's name in the corner, like TikTok's saved
+ * videos, made on the phone with its own video encoder. Any problem: the plain video.
+ */
+export async function brandVideo(uri: string, name: string): Promise<string> {
+  if (!native?.brandVideo) return uri;
+  try {
+    return await native.brandVideo(uri, name);
   } catch {
     return uri;
   }

@@ -27,6 +27,8 @@ const PLACES: { label: string; icon: SolarName; href?: string }[] = [
   { label: "Watch", icon: "MonitorPlay", href: "/watch" },
   { label: "Offline videos", icon: "Download", href: "/offline" },
   { label: "Explore", icon: "Compass", href: "/explore" },
+  { label: "Memories", icon: "History", href: "/memories" },
+  { label: "Ember Wrapped", icon: "Sparkles", href: "/wrapped" },
 ];
 
 /** Menu: your profile, one grid of places, then Settings. */

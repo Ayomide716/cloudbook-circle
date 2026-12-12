@@ -1,12 +1,24 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeInDown, SlideInLeft, SlideInRight, SlideOutLeft, SlideOutRight, ZoomIn } from "react-native-reanimated";
+import { useEffect, useState } from "react";
+import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  SlideInLeft,
+  SlideInRight,
+  SlideOutLeft,
+  SlideOutRight,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  ZoomIn,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GROUP_CATEGORIES } from "@shared/group-categories";
 import { Avatar } from "@/components/Avatar";
+import { BirthdayWheels, formatBirthday, parseBirthday, VisibilityChoice, type BirthdayVisibility } from "@/components/BirthdayPicker";
 import { Button } from "@/components/Button";
 import { PersonRow } from "@/components/PersonRow";
 import { PressableScale } from "@/components/PressableScale";
@@ -16,6 +28,9 @@ import { friendlyError } from "@/lib/errors";
 import { preparePhoto, uploadMedia } from "@/lib/media";
 import { useFriendActions, useSuggestions } from "@/lib/people";
 import { pickPhotos } from "@/lib/pick";
+import { saveMyBirthday, useMyBirthday } from "@/lib/birthdays";
+import { registerPush } from "@/lib/push";
+import { scheduleReminders } from "@/lib/reminders";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -62,9 +77,31 @@ export default function Welcome() {
   const [sent, setSent] = useState<Set<string>>(new Set());
   const photo = avatar ?? profile?.avatar_url ?? null;
   const first = profile?.full_name?.split(" ")[0];
-  const STEPS = 3;
+  const STEPS = 5;
+  const [name, setName] = useState("");
+  useEffect(() => {
+    if (profile?.full_name && !name) setName(profile.full_name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.full_name]);
+  const mine = useMyBirthday(me).data;
+  const [bday, setBday] = useState({ y: new Date().getFullYear() - 20, m: 0, d: 1 });
+  const [bdayTouched, setBdayTouched] = useState(false);
+  const [who, setWho] = useState<BirthdayVisibility>("friends");
+  useEffect(() => {
+    const b = parseBirthday(mine?.birthday);
+    if (b && !bdayTouched) setBday(b);
+    if (mine) setWho(mine.visibility);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mine]);
+  const [notify, setNotify] = useState<"idle" | "asking" | "on" | "off">("idle");
+  const progress = useSharedValue(0);
   const intro = step < 0 ? INTRO[step + INTRO.length] : null;
   const last = step === STEPS - 1;
+
+  useEffect(() => {
+    progress.value = withTiming(step < 0 ? 0 : (step + 1) / STEPS, { duration: 420 });
+  }, [step, progress]);
+  const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
 
   const go = (to: number) => {
     setDir(to > step ? 1 : -1);
@@ -72,7 +109,40 @@ export default function Welcome() {
   };
   const finish = () => {
     AsyncStorage.setItem(welcomeDoneKey(me), "1").catch(() => {});
-    router.back();
+    scheduleReminders(me).catch(() => {});
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  };
+
+  /** Saves what this step asked for (if anything changed), then moves on. */
+  const next = async () => {
+    try {
+      if (step === 0) {
+        const clean = name.trim().replace(/\s+/g, " ");
+        if (clean.length >= 2 && clean !== profile?.full_name) {
+          const { error } = await supabase.from("profiles").update({ full_name: clean.slice(0, 60) }).eq("id", me);
+          if (error) throw error;
+          qc.invalidateQueries({ queryKey: ["profile", me] });
+        }
+      }
+      if (step === 1 && (bdayTouched || (mine && who !== mine.visibility))) {
+        await saveMyBirthday(me, formatBirthday(bday.y, bday.m, bday.d), who);
+        qc.invalidateQueries({ queryKey: ["my-birthday", me] });
+        qc.invalidateQueries({ queryKey: ["profile-page", me] });
+      }
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+      return;
+    }
+    if (last) finish();
+    else go(step + 1);
+  };
+
+  const turnOnNotifications = async () => {
+    setNotify("asking");
+    const r = await registerPush();
+    setNotify(r === "denied" ? "off" : "on");
+    if (r !== "denied") setTimeout(finish, 700);
   };
 
   const addPhoto = async () => {
@@ -148,10 +218,8 @@ export default function Welcome() {
             ))}
           </View>
         ) : (
-          <View style={styles.bars}>
-            {Array.from({ length: STEPS }, (_, i) => (
-              <View key={i} style={[styles.bar, { backgroundColor: i <= step ? colors.primary : colors.border }]} />
-            ))}
+          <View style={[styles.track, { backgroundColor: colors.border }]}>
+            <Animated.View style={[styles.trackFill, { backgroundColor: colors.primary }, fill]} />
           </View>
         )}
         <PressableScale onPress={finish} hitSlop={10}>
@@ -186,15 +254,23 @@ export default function Welcome() {
                   ? `Welcome to Ember, ${first}`
                   : "Welcome to Ember"
                 : step === 1
-                  ? "What are you into?"
-                  : "Find your friends"}
+                  ? "When's your birthday?"
+                  : step === 2
+                    ? "What are you into?"
+                    : step === 3
+                      ? "Find your friends"
+                      : "Don't miss a message"}
             </Text>
             <Text variant="body" tone="muted" style={styles.stepText}>
               {step === 0
-                ? "Add a profile photo so friends know it's you."
+                ? "Add a photo and the name friends know you by."
                 : step === 1
-                  ? "Pick a few. Groups about them come first."
-                  : "Add a few people you know: their posts fill your feed."}
+                  ? "Friends get a reminder to wish you a happy birthday. You choose who sees it."
+                  : step === 2
+                    ? "Pick a few. Groups about them come first."
+                    : step === 3
+                      ? "Add a few people you know: their posts fill your feed."
+                      : "Ember tells you about messages, calls and birthdays. You can change this any time in Settings."}
             </Text>
 
             {step === 0 && (
@@ -214,10 +290,44 @@ export default function Welcome() {
                     Looking good.
                   </Animated.Text>
                 ) : null}
+                <View style={{ alignSelf: "stretch", gap: 6, marginTop: 4 }}>
+                  <Text variant="second" tone="muted" style={{ fontFamily: fonts.sansMedium }}>
+                    Your name
+                  </Text>
+                  <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="First and last name"
+                    placeholderTextColor={colors.mutedForeground}
+                    autoCapitalize="words"
+                    autoComplete="name"
+                    maxLength={60}
+                    returnKeyType="done"
+                    style={[styles.input, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.card }]}
+                  />
+                </View>
               </View>
             )}
 
             {step === 1 && (
+              <Animated.View entering={FadeIn.delay(120).duration(300)} style={{ gap: 20, paddingTop: 20 }}>
+                <BirthdayWheels
+                  value={bday}
+                  onChange={(v) => {
+                    setBday(v);
+                    setBdayTouched(true);
+                  }}
+                />
+                <View style={{ gap: 8 }}>
+                  <Text variant="second" tone="muted" style={{ fontFamily: fonts.sansMedium }}>
+                    Who can see it
+                  </Text>
+                  <VisibilityChoice value={who} onChange={setWho} />
+                </View>
+              </Animated.View>
+            )}
+
+            {step === 2 && (
               <View style={styles.chips}>
                 {GROUP_CATEGORIES.filter((c) => c.value !== "other").map((c) => {
                   const on = interests.includes(c.value);
@@ -241,7 +351,7 @@ export default function Welcome() {
               </View>
             )}
 
-            {step === 2 && (
+            {step === 3 && (
               <View style={{ marginTop: 12, marginHorizontal: -space.page }}>
                 {(suggestions.data ?? []).length === 0 ? (
                   <Text variant="second" tone="muted" style={{ textAlign: "center", padding: 20 }}>
@@ -269,22 +379,51 @@ export default function Welcome() {
                 )}
               </View>
             )}
+            {step === 4 && (
+              <View style={{ alignItems: "center", paddingTop: 36, gap: 18 }}>
+                <Animated.View
+                  entering={ZoomIn.springify().damping(12).delay(80)}
+                  style={[styles.introIcon, { backgroundColor: colors.primary, marginBottom: 0 }]}
+                >
+                  <Icon name={notify === "on" ? "Check" : "Bell"} size={48} color={colors.primaryForeground} />
+                </Animated.View>
+                {notify === "on" ? (
+                  <Animated.Text entering={FadeInDown.duration(260)} style={[styles.looking, { color: colors.primary }]}>
+                    You're all set.
+                  </Animated.Text>
+                ) : notify === "off" ? (
+                  <Text variant="second" tone="muted" style={{ textAlign: "center", maxWidth: 300 }}>
+                    Notifications are off. You can turn them on later in your phone's settings for Ember.
+                  </Text>
+                ) : null}
+              </View>
+            )}
           </ScrollView>
         )}
       </Animated.View>
 
       <View style={{ paddingHorizontal: space.page, gap: 4 }}>
-        <Button
-          label={last ? "Start exploring" : step === -1 ? "Set up my profile" : "Continue"}
-          full
-          size="lg"
-          onPress={() => (last ? finish() : go(step + 1))}
-        />
+        {last ? (
+          notify === "idle" || notify === "asking" ? (
+            <Button label="Turn on notifications" full size="lg" loading={notify === "asking"} onPress={turnOnNotifications} />
+          ) : (
+            <Button label="Start exploring" full size="lg" onPress={finish} />
+          )
+        ) : (
+          <Button
+            label={step === -1 ? "Set up my profile" : "Continue"}
+            full
+            size="lg"
+            onPress={() => (step < 0 ? go(step + 1) : next())}
+          />
+        )}
         {intro ? (
           <Button label="Skip the intro" full variant="soft" onPress={() => go(0)} />
-        ) : !last ? (
+        ) : last ? (
+          notify === "idle" ? <Button label="Not now" full variant="soft" onPress={finish} /> : null
+        ) : (
           <Button label="Skip for now" full variant="soft" onPress={() => go(step + 1)} />
-        ) : null}
+        )}
       </View>
     </View>
   );
@@ -295,8 +434,9 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.page, height: 44 },
   dots: { flexDirection: "row", gap: 6, alignItems: "center" },
   dot: { height: 6, borderRadius: 3 },
-  bars: { flexDirection: "row", gap: 4, width: 96 },
-  bar: { flex: 1, height: 4, borderRadius: 2 },
+  track: { width: 120, height: 4, borderRadius: 2, overflow: "hidden" },
+  trackFill: { height: 4, borderRadius: 2 },
+  input: { height: 50, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, fontFamily: fonts.sans, fontSize: 16 },
   introBody: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 },
   introIcon: { width: 112, height: 112, borderRadius: 36, alignItems: "center", justifyContent: "center", marginBottom: 36 },
   introTitle: { fontFamily: fonts.serif, fontSize: 32, lineHeight: 38, textAlign: "center" },

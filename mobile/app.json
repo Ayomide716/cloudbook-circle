@@ -30,6 +30,53 @@
       "permissions": [
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/post/"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/profile/"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/reels"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/watch"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/groups/"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/explore"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/auth/confirm"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "web": {

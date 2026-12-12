@@ -20,6 +20,7 @@ import { usePresence } from "@/lib/presence";
 import { setPushPath, signOut, usePush } from "@/lib/push";
 import { useBanCheck } from "@/lib/admin";
 import { WhatsNew } from "@/components/WhatsNew";
+import { NewAppVersion } from "@/components/NewAppVersion";
 import { ReportSheet } from "@/components/ReportSheet";
 import { setViewer } from "@/lib/views";
 import { Alert } from "react-native";
@@ -118,6 +119,11 @@ function Shell() {
             <Stack.Screen name="saved" />
             <Stack.Screen name="search" options={{ animation: "fade" }} />
             <Stack.Screen name="explore" />
+            <Stack.Screen name="memories" />
+            <Stack.Screen
+              name="wrapped"
+              options={{ animation: "fade_from_bottom", gestureEnabled: false, contentStyle: { backgroundColor: "#141210" } }}
+            />
             <Stack.Screen name="settings/index" />
             <Stack.Screen name="settings/profile" />
             <Stack.Screen name="settings/about" />
@@ -156,12 +162,14 @@ function Shell() {
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="(auth)" options={{ animation: "fade" }} />
           </Stack.Protected>
+          <Stack.Screen name="auth-confirm" options={{ animation: "fade", gestureEnabled: false }} />
           <Stack.Screen name="parts" />
           <Stack.Screen name="legal/[doc]" />
         </Stack>
       )}
       {signedIn && <UploadCorner />}
       {signedIn && ready && <WhatsNew />}
+      {signedIn && ready && <NewAppVersion />}
       <ReportSheet />
       <StatusBar style="auto" />
       <SplashOverlay />

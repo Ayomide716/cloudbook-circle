@@ -26,4 +26,18 @@ export const haptic = {
   tick: () => buzz(Haptics.ImpactFeedbackStyle.Light),
   /** Pull to refresh starting. */
   refresh: () => buzz(Haptics.ImpactFeedbackStyle.Light),
+  /** Switching a tab, a toggle or a segmented choice. */
+  select: () => {
+    if (!web) Haptics.selectionAsync().catch(() => {});
+  },
+  /** A message sent, a post published. */
+  send: () => buzz(Haptics.ImpactFeedbackStyle.Soft),
+  /** Something saved or done. */
+  success: () => {
+    if (!web) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  },
+  /** Something went wrong, or a delete. */
+  warn: () => {
+    if (!web) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+  },
 };
