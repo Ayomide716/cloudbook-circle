@@ -63,29 +63,49 @@ export async function fetchReel(me: string | null, id: string): Promise<Reel | n
   return data ? toReel(me, data as unknown as Row) : null;
 }
 
+async function myRecentReels(me: string): Promise<Reel[]> {
+  const since = new Date(Date.now() - 3 * 24 * 3600_000).toISOString();
+  const { data } = await supabase
+    .from("reels")
+    .select(SELECT)
+    .eq("user_id", me)
+    .gt("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(3);
+  return ((data ?? []) as unknown as Row[]).map((r) => toReel(me, r));
+}
+
 export function useReels(me: string | null, feed: ReelFeed) {
   return useInfiniteQuery({
     queryKey: ["reels", feed, me],
     enabled: !!me,
+    // The list you were watching stays put when you come back to Ember, so the reels you already
+    // saw play from the phone's copy. (It used to re-rank on every return, which swapped in new
+    // reels that had to download.) Pull down for new ones; after half an hour it refreshes.
+    staleTime: 30 * 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     initialPageParam: { shown: [], before: null } as Page,
     queryFn: async ({ pageParam }) => {
       if (feed === "foryou" && !rankOff) {
         const ranked = await supabase.rpc("for_you_reels", { _limit: RANKED, _exclude: pageParam.shown.slice(-300) });
         if (!ranked.error) {
           const ids = (ranked.data ?? []).map((r) => r.id);
-          if (!ids.length) return [] as Reel[];
+          // Your own reels from the last three days come first, so you see what you posted.
+          const mine = pageParam.shown.length === 0 ? await myRecentReels(me!) : [];
+          if (!ids.length) return mine;
           const { data, error } = await supabase.from("reels").select(SELECT).in("id", ids);
           if (error) throw error;
           const byId = new Map(((data ?? []) as unknown as Row[]).map((r) => [r.id, toReel(me, r)]));
-          return ids.map((id) => byId.get(id)).filter((r): r is Reel => !!r);
+          return [...mine, ...ids.map((id) => byId.get(id)).filter((r): r is Reel => !!r)];
         }
         rankOff = true;
       }
       let q = supabase.from("reels").select(SELECT).order("created_at", { ascending: false }).limit(PAGE);
       if (pageParam.before) q = q.lt("created_at", pageParam.before);
       if (feed === "friends") {
-        const ids = await friendIds(me!);
-        if (!ids.length) return [] as Reel[];
+        // Your friends' reels, and yours among them.
+        const ids = [...(await friendIds(me!)), me!];
         q = q.in("user_id", ids);
       }
       const { data, error } = await q;

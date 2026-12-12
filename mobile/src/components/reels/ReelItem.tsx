@@ -117,9 +117,13 @@ export const ReelItem = memo(function ReelItem({
   ended.current = onEnded;
   const isActive = useRef(active);
   isActive.current = active;
+  // Android also reports "played to the end" each time a looping video starts over, so this
+  // checks the setting itself: with auto scroll off, a reel only ever loops.
+  const auto = useRef(autoScroll);
+  auto.current = autoScroll;
   useEffect(() => {
     const sub = player.addListener("playToEnd", () => {
-      if (isActive.current) ended.current();
+      if (isActive.current && auto.current) ended.current();
     });
     return () => sub.remove();
   }, [player]);

@@ -13,6 +13,7 @@ import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { EmberShareSheet } from "@/components/reshare/EmberShareSheet";
+import { ExpandableCaption } from "@/components/ExpandableCaption";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { saveReaction, toggleReaction, useUpdatePost, type Post } from "@/lib/feed";
@@ -309,9 +310,9 @@ export const FullVideo = memo(function FullVideo({
               </Text>
             </Pressable>
             {!!post.content && (
-              <Text style={styles.caption} numberOfLines={2}>
-                {post.content}
-              </Text>
+              <View style={{ marginBottom: 8 }}>
+                <ExpandableCaption text={post.content} />
+              </View>
             )}
             <View style={styles.times}>
               <Text style={styles.small}>{clock(progress * duration)}</Text>
@@ -328,19 +329,16 @@ export const FullVideo = memo(function FullVideo({
         </GestureDetector>
         {shown && (
           <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(220)} style={styles.actions}>
-            <Action
+            <Pill
               icon="Heart"
               solid={liked}
-              color={liked ? "#F0524A" : "#fff"}
-              label={total ? compactCount(total) : "Like"}
+              color={liked ? LIKED : "#fff"}
+              label={liked ? "Remove your like" : "Like"}
+              count={total}
               onPress={like}
             />
-            <Action icon="MessageCircle" label={post.comments ? compactCount(post.comments) : "Comment"} onPress={() => onComments(post)} />
-            <Action
-              icon="Share"
-              label="Share"
-              onPress={() => setSharing(true)}
-            />
+            <Pill icon="MessageCircle" label="Comments" count={post.comments} onPress={() => onComments(post)} />
+            <Pill icon="Share" label="Share" round onPress={() => setSharing(true)} />
           </Animated.View>
         )}
       </View>
@@ -370,23 +368,30 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
   );
 }
 
-function Action({
+const LIKED = "hsl(16, 55%, 62%)";
+
+/** The same round-ended buttons as on a photo you open from the feed. */
+function Pill({
   icon,
   label,
   onPress,
+  count,
+  round,
   solid,
   color = "#fff",
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
+  count?: number;
+  round?: boolean;
   solid?: boolean;
   color?: string;
 }) {
   return (
-    <PressableScale accessibilityRole="button" accessibilityLabel={label} scaleTo={0.9} onPress={onPress} style={styles.action}>
-      <Icon name={icon} size={22} color={color} solid={solid} />
-      <Text style={styles.actionText}>{label}</Text>
+    <PressableScale accessibilityRole="button" accessibilityLabel={label} scaleTo={0.9} onPress={onPress} style={[styles.pillBtn, round && styles.pillRound]}>
+      <Icon name={icon} size={round ? 20 : 21} color={color} solid={solid} />
+      {!!count && count > 0 && <Text style={[styles.pillText, { color }]}>{compactCount(count)}</Text>}
     </PressableScale>
   );
 }
@@ -424,7 +429,19 @@ const styles = StyleSheet.create({
   line: { height: 2, borderRadius: 1, backgroundColor: "rgba(255,255,255,0.28)", overflow: "hidden" },
   lineTall: { height: 4, borderRadius: 2 },
   lineFill: { height: "100%", backgroundColor: "#fff" },
-  actions: { flexDirection: "row", justifyContent: "space-around", paddingTop: 6 },
-  action: { flexDirection: "row", alignItems: "center", gap: 7, height: 40, paddingHorizontal: 10 },
-  actionText: { color: "#fff", fontFamily: fonts.sansSemiBold, fontSize: 14 },
+  actions: { flexDirection: "row", gap: 10, paddingTop: 8 },
+  pillBtn: {
+    height: 46,
+    minWidth: 46,
+    paddingHorizontal: 16,
+    borderRadius: 23,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.35)",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  pillRound: { paddingHorizontal: 0, width: 46 },
+  pillText: { fontFamily: fonts.sansSemiBold, fontSize: 15 },
 });
