@@ -66,6 +66,7 @@ export default function Compose() {
   const [place, setPlace] = useState("");
   const [showPlace, setShowPlace] = useState(false);
   const [expiry, setExpiry] = useState(0);
+  const [friendsOnly, setFriendsOnly] = useState(false);
   const [posting, setPosting] = useState(false);
   const [video, setVideo] = useState<Video | null>(null);
   const [poll, setPoll] = useState<{ question: string; options: string[] } | null>(null);
@@ -153,6 +154,7 @@ export default function Compose() {
       const where = place.trim() || null;
       const expires = e.ms ? new Date(Date.now() + e.ms).toISOString() : null;
       const people = tagged.map((t) => t.id);
+      const onlyFriends = friendsOnly;
       sent.current = true;
       setUploadCover(video.job, await coverOf(videoPlayer));
       postUpload(video.job, async (url) => {
@@ -166,6 +168,7 @@ export default function Compose() {
             video_url: url,
             location: where,
             expires_at: expires,
+            ...(onlyFriends ? { audience: "friends" } : {}),
           })
           .select("id")
           .single();
@@ -191,6 +194,7 @@ export default function Compose() {
           ...(onColour ? { background: bg } : {}),
           location: place.trim() || null,
           expires_at: e.ms ? new Date(Date.now() + e.ms).toISOString() : null,
+          ...(friendsOnly ? { audience: "friends" } : {}),
         })
         .select("id")
         .single();
@@ -263,12 +267,19 @@ export default function Compose() {
               )}
             </Text>
             <View style={styles.pills}>
-              <View style={[styles.pill, { borderColor: colors.border }]}>
-                <Icon name="Globe" size={14} color={colors.mutedForeground} />
+              <PressableScale
+                scaleTo={0.95}
+                accessibilityRole="button"
+                accessibilityLabel={`Who can see it: ${friendsOnly ? "Friends" : "Public"}. Tap to change.`}
+                onPress={() => setFriendsOnly((f) => !f)}
+                style={[styles.pill, { borderColor: colors.border }]}
+              >
+                <Icon name={friendsOnly ? "Users" : "Globe"} size={14} color={colors.mutedForeground} />
                 <Text variant="chip" tone="muted">
-                  Public
+                  {friendsOnly ? "Friends" : "Public"}
                 </Text>
-              </View>
+                <Icon name="ChevronDown" size={13} color={colors.mutedForeground} />
+              </PressableScale>
               <PressableScale
                 scaleTo={0.95}
                 accessibilityRole="button"

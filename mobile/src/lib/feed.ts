@@ -29,6 +29,8 @@ export type Post = {
   comments: number;
   saved: boolean;
   score: number;
+  /** Who can see it: everyone (public) or the author's friends. */
+  audience?: "public" | "friends";
 };
 
 export type FeedPage = { posts: Post[]; next: { score: number; id: string } | null };
@@ -123,6 +125,9 @@ async function enrich(posts: Post[], userId: string) {
       supabase.from("post_tags").select("post_id, user_id").in("post_id", ids),
     ]);
     const savedIds = new Set((saved ?? []).map((s) => s.post_id));
+    // Read on its own, so the feed still loads before the audience SQL has been run.
+    const { data: audiences } = await supabase.from("posts").select("id, audience").in("id", ids);
+    const audienceOf = new Map((audiences ?? []).map((a) => [a.id, a.audience]));
     // post_tags has no link to profiles in the database, so names are read separately.
     const tagIds = [...new Set((tags ?? []).map((t) => t.user_id))];
     const { data: tagPeople } = tagIds.length
@@ -142,6 +147,7 @@ async function enrich(posts: Post[], userId: string) {
         if (r.user_id === userId) p.myReaction = r.reaction_type;
       }
       p.saved = savedIds.has(p.id);
+      p.audience = audienceOf.get(p.id) === "friends" ? "friends" : "public";
       const mine = (tags ?? []).filter((t) => t.post_id === p.id);
       if (mine.length) p.tags = mine.map((t) => ({ id: t.user_id, name: tagNames.get(t.user_id) ?? "a friend" }));
     }
@@ -294,4 +300,11 @@ export async function setSaved(postId: string, userId: string, saved: boolean) {
     : await supabase.from("saved_posts").delete().eq("post_id", postId).eq("user_id", userId);
   // Already saved (from the web, or a tap that crossed with this one): that's the state we want.
   if (error && !(saved && error.code === "23505")) throw error;
+}
+
+/** Changes who can see your post. Throws if the audience SQL hasn't been run yet. */
+export async function setPostAudience(userId: string, postId: string, audience: "public" | "friends") {
+  const { data, error } = await supabase.from("posts").update({ audience }).eq("id", postId).eq("user_id", userId).select("id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("That post couldn't be changed.");
 }

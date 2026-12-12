@@ -9,6 +9,11 @@ import { isOnline } from "@/lib/presence";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { Bubble } from "@/components/chat/Bubble";
+import { ChatSettings } from "@/components/chat/ChatSettings";
+import { useConfirm } from "@/components/Confirm";
+import { friendlyError } from "@/lib/errors";
+import { openProfile } from "@/lib/nav";
+import { supabase } from "@/lib/supabase";
 import { MediaPanel } from "@/components/chat/MediaPanel";
 import { VoiceButton, voiceLabel } from "@/components/chat/VoiceButton";
 import { IconButton } from "@/components/IconButton";
@@ -25,7 +30,7 @@ import { compressVideo } from "../../../modules/ember-media";
 import { GIPHY_STICKER, stickerMessage } from "@/lib/stickers";
 import { useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
-import { Icon } from "@/icons/Icon";
+import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius, space } from "@/theme/tokens";
 
@@ -52,6 +57,9 @@ export default function Chat() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const toast = useToast();
+  const confirm = useConfirm();
+  const [chatMenu, setChatMenu] = useState(false);
+  const [settings, setSettings] = useState(false);
   useSystemBars();
   const who = usePerson(id).data;
   const thread = useThread(me, id);
@@ -192,6 +200,7 @@ export default function Chat() {
         </PressableScale>
         <IconButton icon="Phone" label="Voice call" variant="plain" onPress={() => call(true)} />
         <IconButton icon="Video" label="Video call" variant="plain" onPress={() => call(false)} />
+        <IconButton icon="MoreHorizontal" label="Chat options" variant="plain" onPress={() => setChatMenu(true)} />
       </View>
 
       {thread.loading ? (
@@ -204,7 +213,7 @@ export default function Chat() {
         <FlatList
           inverted
           data={rows}
-          keyExtractor={(r) => (r.kind === "day" ? r.key : r.m.id)}
+          keyExtractor={(r) => (r.kind === "day" ? r.key : (r.m._key ?? r.m.id))}
           onEndReached={thread.loadOlder}
           onEndReachedThreshold={0.4}
           keyboardShouldPersistTaps="handled"
@@ -368,6 +377,47 @@ export default function Chat() {
           </View>
         )}
       </Sheet>
+      <Sheet open={chatMenu} onClose={() => setChatMenu(false)} height="fit">
+        <View style={{ paddingHorizontal: space.page, gap: 4 }}>
+          <Action
+            icon="User"
+            label="View profile"
+            onPress={() => {
+              setChatMenu(false);
+              openProfile(id);
+            }}
+          />
+          <Action
+            icon="Settings"
+            label="Chat settings"
+            onPress={() => {
+              setChatMenu(false);
+              setTimeout(() => setSettings(true), 250);
+            }}
+          />
+          <Action
+            icon="Ban"
+            label={`Block ${who?.person?.full_name?.split(" ")[0] ?? "this person"}`}
+            danger
+            onPress={async () => {
+              setChatMenu(false);
+              const name = who?.person?.full_name?.split(" ")[0] ?? "this person";
+              const yes = await confirm({
+                title: `Block ${name}?`,
+                body: "You won't see each other's posts or messages, and they won't be told.",
+                confirm: "Block",
+                danger: true,
+              });
+              if (!yes) return;
+              const { error } = await supabase.rpc("block_user", { _target: id });
+              if (error) return toast.show(friendlyError(error), "error");
+              toast.show(`${name} is blocked`);
+              router.back();
+            }}
+          />
+        </View>
+      </Sheet>
+      <ChatSettings open={settings} onClose={() => setSettings(false)} />
     </KeyboardAvoidingView>
   );
 }
@@ -378,7 +428,7 @@ function Action({
   onPress,
   danger,
 }: {
-  icon: "Forward" | "Copy" | "Trash2";
+  icon: IconName;
   label: string;
   onPress: () => void;
   danger?: boolean;

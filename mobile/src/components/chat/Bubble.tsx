@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring, ZoomIn } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { Message } from "@/lib/chats";
 import { haptic } from "@/lib/haptics";
@@ -88,10 +88,8 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
         <Icon name="Forward" size={18} color={colors.mutedForeground} />
       </Animated.View>
       <GestureDetector gesture={pan}>
-        <Animated.View
-          style={[{ maxWidth: "80%" }, slide]}
-          entering={m._local ? ZoomIn.springify().stiffness(300).damping(25) : FadeIn.duration(160)}
-        >
+        {/* No entrance animation: a message you send shows the instant you tap Send, as on WhatsApp. */}
+        <Animated.View style={[{ maxWidth: "80%" }, slide]}>
           <PressableScale
             scaleTo={0.97}
             delayLongPress={320}

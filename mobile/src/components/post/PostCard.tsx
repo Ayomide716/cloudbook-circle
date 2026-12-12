@@ -174,10 +174,18 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
               {post.tags.length > 2 ? ` and ${post.tags.length - 2} more` : ""}
             </Text>
           )}
-          <Text variant="second" tone="muted" numberOfLines={1}>
-            {shortTime(post.created_at)}
-            {post.location ? ` · ${post.location}` : ""}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Text variant="second" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {shortTime(post.created_at)}
+              {post.location ? ` · ${post.location}` : ""}
+              {" ·"}
+            </Text>
+            <Icon
+              name={post.audience === "friends" ? "Users" : "Globe"}
+              size={13}
+              color={colors.mutedForeground}
+            />
+          </View>
         </View>
         <PressableScale
           hitSlop={10}

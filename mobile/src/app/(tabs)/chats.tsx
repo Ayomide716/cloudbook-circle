@@ -7,6 +7,7 @@ import { openProfile } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
+import { ChatSettings } from "@/components/chat/ChatSettings";
 import { LoadError } from "@/components/LoadError";
 import { PersonRow } from "@/components/PersonRow";
 import { PressableScale } from "@/components/PressableScale";
@@ -29,12 +30,22 @@ export default function Chats() {
   const typing = useInboxTyping(me);
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);
+  const [settings, setSettings] = useState(false);
   const list = (chats.data ?? []).filter(
     (c) => !query.trim() || (c.person.full_name ?? "").toLowerCase().includes(query.trim().toLowerCase())
   );
 
   return (
-    <Screen title="Chats" tab="chats" actions={<IconButton icon="PenLine" label="New chat" onPress={() => setPicking(true)} />}>
+    <Screen
+      title="Chats"
+      tab="chats"
+      actions={
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <IconButton icon="Settings" label="Chat settings" onPress={() => setSettings(true)} />
+          <IconButton icon="PenLine" label="New chat" onPress={() => setPicking(true)} />
+        </View>
+      }
+    >
       <View style={[styles.search, { backgroundColor: colors.secondary }]}>
         <Icon name="Search" size={17} color={colors.mutedForeground} />
         <TextInput
@@ -73,6 +84,7 @@ export default function Chats() {
         list.map((c, i) => <Row key={c.person.id} c={c} me={me!} index={i} typing={!!typing[c.person.id]} />)
       )}
       <NewChat open={picking} onClose={() => setPicking(false)} />
+      <ChatSettings open={settings} onClose={() => setSettings(false)} />
     </Screen>
   );
 }

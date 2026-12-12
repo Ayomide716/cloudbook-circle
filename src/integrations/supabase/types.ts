@@ -1736,6 +1736,7 @@ export type Database = {
       }
       posts: {
         Row: {
+          audience: string
           background: string | null
           location: string | null
           content: string
@@ -1749,6 +1750,7 @@ export type Database = {
           video_url: string | null
         }
         Insert: {
+          audience?: string
           background?: string | null
           location?: string | null
           content: string
@@ -1762,6 +1764,7 @@ export type Database = {
           video_url?: string | null
         }
         Update: {
+          audience?: string
           background?: string | null
           location?: string | null
           content?: string

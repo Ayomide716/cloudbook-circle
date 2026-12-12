@@ -9,7 +9,12 @@ import type { Database } from "@webtypes/supabase";
 import { playSound } from "./sounds";
 import { supabase } from "./supabase";
 
-export type Message = Database["public"]["Tables"]["messages"]["Row"] & { _local?: string; _failed?: boolean };
+export type Message = Database["public"]["Tables"]["messages"]["Row"] & {
+  _local?: string;
+  _failed?: boolean;
+  /** The placeholder's id, kept once the saved message replaces it, so its bubble isn't redrawn. */
+  _key?: string;
+};
 export type Person = { id: string; full_name: string | null; avatar_url: string | null };
 export type Conversation = { person: Person; last: Message; unread: number };
 
@@ -146,7 +151,7 @@ export function useThread(me: string, other: string) {
             );
             if (i >= 0) {
               const next = [...prev];
-              next[i] = { ...m, _local: undefined };
+              next[i] = { ...m, _local: undefined, _key: prev[i]._local };
               return next;
             }
             return [...prev, m];
@@ -221,7 +226,7 @@ export function useThread(me: string, other: string) {
         if (error) throw error;
         playSound("send");
         setMessages((prev) =>
-          prev.some((x) => x.id === data.id) ? prev.filter((x) => x.id !== local) : prev.map((x) => (x.id === local ? data : x))
+          prev.some((x) => x.id === data.id) ? prev.filter((x) => x.id !== local) : prev.map((x) => (x.id === local ? { ...data, _key: local } : x))
         );
       } catch {
         setMessages((prev) => prev.map((x) => (x.id === local ? { ...x, _failed: true } : x)));

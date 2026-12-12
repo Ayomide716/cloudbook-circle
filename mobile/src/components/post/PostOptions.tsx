@@ -14,6 +14,7 @@ import { friendlyError } from "@/lib/errors";
 import { hidePost } from "@/lib/hidden";
 import { WEB_URL } from "@/lib/links";
 import type { FeedPage, Post } from "@/lib/feed";
+import { setPostAudience, useUpdatePost } from "@/lib/feed";
 import { supabase } from "@/lib/supabase";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -113,6 +114,21 @@ export function PostOptions({
     });
   };
 
+  // Public or Friends, as on Facebook: it changes at once and goes back if saving fails.
+  const updatePost = useUpdatePost();
+  const changeAudience = async () => {
+    close();
+    const to = post.audience === "friends" ? "public" : "friends";
+    updatePost(post.id, (p) => ({ ...p, audience: to }));
+    try {
+      await setPostAudience(userId, post.id, to);
+      toast.show(to === "friends" ? "Only your friends can see this post now" : "Everyone can see this post now");
+    } catch (e) {
+      updatePost(post.id, (p) => ({ ...p, audience: post.audience }));
+      toast.show(friendlyError(e), "error");
+    }
+  };
+
   // An admin removing someone else's post: gone for good, no Undo, so it asks first.
   const adminDrop = async () => {
     close();
@@ -196,6 +212,11 @@ export function PostOptions({
           {mine ? (
             <>
               <Row icon="Pencil" label="Edit post" onPress={() => setMode("edit")} />
+              <Row
+                icon={post.audience === "friends" ? "Globe" : "Users"}
+                label={post.audience === "friends" ? "Change audience to Public" : "Change audience to Friends"}
+                onPress={changeAudience}
+              />
               <Row icon="Trash2" label="Delete post" danger onPress={remove} />
             </>
           ) : (
