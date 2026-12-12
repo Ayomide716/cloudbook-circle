@@ -8,6 +8,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 import { scheduleOnRN } from "react-native-worklets";
 import { storyReplyOf } from "@shared/story-reply";
 import { viewOnceKind, type Message } from "@/lib/chats";
+import { faceEmoji, type Reaction } from "@/lib/message-actions";
 import { sharedOf } from "@/lib/shared-links";
 import { haptic } from "@/lib/haptics";
 import { loadPhoto, useHoldPhoto } from "@/lib/data-saver";
@@ -44,6 +45,15 @@ type Props = {
   tint?: string | null;
   /** The other person's name (or nickname), for quotes: "Ada · Story". */
   otherName?: string;
+  /** Faces on this message; a tap on them ("") takes your own face off. */
+  reactions?: Reaction[];
+  onReact?: (m: Message, type: string) => void;
+  starred?: boolean;
+  pinned?: boolean;
+  /** Choosing several messages: a tap picks this one. */
+  selecting?: boolean;
+  selected?: boolean;
+  onSelect?: (m: Message) => void;
 };
 
 /** Chat photos are at most about two thirds of the screen wide, as on WhatsApp. */
@@ -72,7 +82,7 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([],
  * with a tail only on the last of a run. Swipe it right to reply (a tick at the threshold);
  * hold it for reactions and actions. A sent bubble grows out of the composer and settles.
  */
-export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry, onOpenMedia, onOpenOnce, album, tint, otherName = "Them" }: Props) {
+export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry, onOpenMedia, onOpenOnce, album, tint, otherName = "Them", reactions, onReact, starred, pinned, selecting, selected, onSelect }: Props) {
   const { colors } = useTheme();
   const toast = useToast();
   const x = useSharedValue(0);
@@ -128,17 +138,22 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   // Inside the frame the photo's corners follow the bubble's, a frame's width tighter.
   const inner = Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, Math.max(3, v - FRAME)]));
   const bareMedia = !!media && !words.trim();
-  const meta = last ? (
+  const metaColor = mine || (framed && !words.trim() && !!media) ? "rgba(255,255,255,0.8)" : colors.mutedForeground;
+  const meta = last || starred || pinned ? (
     <>
+      {pinned && <Icon name="Pin" size={11} color={metaColor} />}
+      {starred && <Icon name="Star" size={11} color={metaColor} solid />}
       {m.edited && !m.deleted_at && (
         <Text style={styles.metaText} color={mine || (framed && bareMedia) ? "rgba(255,255,255,0.75)" : colors.mutedForeground}>
           edited
         </Text>
       )}
-      <Text style={styles.metaText} color={mine || (framed && bareMedia) ? "rgba(255,255,255,0.8)" : colors.mutedForeground}>
-        {m._failed ? "Not sent · tap to retry" : m._local ? "Sending…" : time(m.created_at)}
-      </Text>
-      {mine && !m._local && !m.deleted_at && <Ticks read={!!m.read} delivered={!!m.delivered_at} light />}
+      {last && (
+        <Text style={styles.metaText} color={mine || (framed && bareMedia) ? "rgba(255,255,255,0.8)" : colors.mutedForeground}>
+          {m._failed ? "Not sent · tap to retry" : m._local ? "Sending…" : time(m.created_at)}
+        </Text>
+      )}
+      {last && mine && !m._local && !m.deleted_at && <Ticks read={!!m.read} delivered={!!m.delivered_at} light />}
     </>
   ) : null;
   // A photo with no words carries its time on the photo itself, over a soft dark fade.
@@ -150,7 +165,21 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   ) : null;
 
   return (
-    <View style={[styles.line, { justifyContent: mine ? "flex-end" : "flex-start", marginBottom: last ? 8 : 2 }]}>
+    <View
+      style={[
+        styles.line,
+        { justifyContent: mine ? "flex-end" : "flex-start", marginBottom: (last ? 8 : 2) + (reactions?.length ? 14 : 0) },
+        selected && { backgroundColor: "hsla(15, 52%, 50%, 0.18)" },
+      ]}
+    >
+      {selecting && (
+        <PressableScale
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: !!selected }}
+          onPress={() => onSelect?.(m)}
+          style={[StyleSheet.absoluteFill, { zIndex: 2 }]}
+        />
+      )}
       <Animated.View style={[styles.hint, hint]}>
         <Icon name="Forward" size={18} color={colors.mutedForeground} />
       </Animated.View>
@@ -162,10 +191,13 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
             delayLongPress={320}
             onLongPress={() => {
               haptic.hold();
-              onLongPress(m);
+              if (selecting) onSelect?.(m);
+              else onLongPress(m);
             }}
             onPress={
-              m._failed && onRetry
+              selecting
+                ? () => onSelect?.(m)
+                : m._failed && onRetry
                 ? () => onRetry(m)
                 : once && !mine && !m.view_once_opened_at && onOpenOnce
                   ? () => onOpenOnce(m)
@@ -189,6 +221,14 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               },
             ]}
           >
+            {m.forwarded && !m.deleted_at && (
+              <View style={styles.forwarded}>
+                <Icon name="Forward" size={13} color={mine ? "rgba(255,255,255,0.7)" : colors.mutedForeground} />
+                <Text style={styles.forwardedText} color={mine ? "rgba(255,255,255,0.7)" : colors.mutedForeground}>
+                  Forwarded
+                </Text>
+              </View>
+            )}
             {quoted && !m.deleted_at && (
               <MessageQuote
                 who={quotedMine ? "You" : otherName}
@@ -250,6 +290,22 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               </View>
             )}
           </PressableScale>
+          {!!reactions?.length && (
+            <PressableScale
+              scaleTo={0.9}
+              accessibilityRole="button"
+              accessibilityLabel={`Reactions: ${reactions.map((r) => faceEmoji(r.reaction_type)).join(" ")}`}
+              onPress={() => onReact?.(m, "")}
+              style={[styles.faces, { backgroundColor: colors.background, borderColor: colors.border }, mine ? { right: 10 } : { left: 10 }]}
+            >
+              <Text style={styles.facesText}>{[...new Set(reactions.map((r) => faceEmoji(r.reaction_type)))].join("")}</Text>
+              {reactions.length > 1 && (
+                <Text style={styles.facesCount} color={colors.mutedForeground}>
+                  {reactions.length}
+                </Text>
+              )}
+            </PressableScale>
+          )}
         </Animated.View>
       </GestureDetector>
     </View>
@@ -426,6 +482,21 @@ function OnceRow({ kind, mine, opened, fg }: { kind: keyof typeof ONCE_LABEL; mi
 const PLACEHOLDERS = ["GIF", "📷 Photo", "🎥 Video", "Sent an image"];
 
 const styles = StyleSheet.create({
+  forwarded: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 3, paddingHorizontal: 2 },
+  forwardedText: { fontSize: 12, fontFamily: "Figtree-Medium", fontStyle: "italic" },
+  faces: {
+    position: "absolute",
+    bottom: -16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  facesText: { fontSize: 13, lineHeight: 17 },
+  facesCount: { fontSize: 11, fontFamily: "Figtree-SemiBold" },
   sticker: { width: 132, height: 132 },
   line: { flexDirection: "row", paddingHorizontal: 12 },
   hint: { position: "absolute", left: 18, top: "30%" },

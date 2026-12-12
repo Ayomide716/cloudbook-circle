@@ -18,6 +18,7 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { useFriends, type Conversation } from "@/lib/chats";
 import { friendlyError } from "@/lib/errors";
+import { forwardMessages } from "@/lib/message-actions";
 import { preparePhoto, uploadMedia } from "@/lib/media";
 import { sharedLink, type SharedKind } from "@/lib/shared-links";
 import { playSound } from "@/lib/sounds";
@@ -47,7 +48,9 @@ export type Shareable =
   | { kind: "post"; id: string; ownerId: string; author: string; content: string | null; photo: string | null; audience: string }
   | { kind: "reel"; id: string; ownerId: string }
   | { kind: "watch"; id: string; ownerId: string; title: string }
-  | { kind: "story"; story: Story; ownerName: string };
+  | { kind: "story"; story: Story; ownerName: string }
+  /** Chat messages sent on, marked "Forwarded". */
+  | { kind: "forward"; messages: { content: string; image_url: string | null }[] };
 
 type Target = { key: string; kind: "person" | "group"; id: string; name: string; avatar: string | null };
 
@@ -55,9 +58,9 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
   const toast = useToast();
   const qc = useQueryClient();
   const { colors } = useTheme();
-  const ownerId = item.kind === "story" ? item.story.userId : item.ownerId;
+  const ownerId = item.kind === "story" ? item.story.userId : item.kind === "forward" ? me : item.ownerId;
   const allowed = useReshareAllowed(ownerId, me);
-  const link = item.kind === "story" ? null : sharedLink({ kind: item.kind as SharedKind, id: item.id });
+  const link = item.kind === "story" || item.kind === "forward" ? null : sharedLink({ kind: item.kind as SharedKind, id: item.id });
   // Someone's story isn't sent into chats: it would outlast its 24 hours and reach people they didn't pick.
   const chats = item.kind !== "story";
   const friendsOnly = item.kind === "post" && item.audience === "friends";
@@ -132,7 +135,18 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
     });
 
   const send = async () => {
-    if (!link || !picked.size || sending) return;
+    if (!picked.size || sending) return;
+    if (item.kind === "forward") {
+      setSending(true);
+      const failed = await forwardMessages(me, item.messages, [...picked.values()]);
+      setSending(false);
+      if (failed) return toast.show("Some messages didn't send. Try again.", "error");
+      playSound("send");
+      toast.show(picked.size === 1 ? `Forwarded to ${[...picked.values()][0].name.split(" ")[0]}` : `Forwarded to ${picked.size} chats`);
+      qc.invalidateQueries({ queryKey: ["chats", me] });
+      return onClose();
+    }
+    if (!link) return;
     setSending(true);
     const content = note.trim() ? `${note.trim()}\n${link}` : link;
     try {
@@ -157,7 +171,7 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
 
   // Share to your story.
   const storyBlock =
-    item.kind === "reel" || item.kind === "watch"
+    item.kind === "reel" || item.kind === "watch" || item.kind === "forward"
       ? "hide"
       : !allowed
         ? "They've turned off sharing to stories"
@@ -227,7 +241,12 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
     <>
       <Sheet open={open} onClose={() => !busy && onClose()} height={chats ? 0.72 : "fit"} expandTo={chats ? 0.94 : undefined} keyboard="inset">
         <View style={{ flex: chats ? 1 : undefined, paddingBottom: chats ? 0 : 12 }}>
-          <View style={styles.actions}>
+          {item.kind === "forward" && (
+            <Text variant="name" style={{ paddingHorizontal: 20, paddingBottom: 10 }}>
+              Forward {item.messages.length > 1 ? `${item.messages.length} messages` : "message"} to…
+            </Text>
+          )}
+          <View style={[styles.actions, !actions.length && { display: "none" }]}>
             {actions.map((a) => (
               <PressableScale
                 key={a.label}
@@ -314,7 +333,8 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
                   <TextInput
                     value={note}
                     onChangeText={setNote}
-                    placeholder="Add a message"
+                    editable={item.kind !== "forward"}
+                    placeholder={item.kind === "forward" ? `${picked.size} selected` : "Add a message"}
                     placeholderTextColor={colors.mutedForeground}
                     style={[styles.note, { color: colors.foreground, backgroundColor: colors.secondary }]}
                   />

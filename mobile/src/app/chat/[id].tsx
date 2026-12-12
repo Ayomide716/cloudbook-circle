@@ -11,6 +11,20 @@ import { BackButton } from "@/components/BackButton";
 import { albumable, Bubble } from "@/components/chat/Bubble";
 import { AttachSheet, PhotoPicker, type AttachResult, type PickerStart } from "@/components/chat/AttachPicker";
 import { MediaSheet, MuteSheet, NicknameSheet, SearchSheet, ThemeSheet } from "@/components/chat/ChatExtras";
+import { HoldMenu, type HoldAction } from "@/components/chat/HoldMenu";
+import { EmberShareSheet } from "@/components/reshare/EmberShareSheet";
+import {
+  EDIT_MS,
+  editMessage,
+  reportMessage,
+  UNSEND_MS,
+  useChatPins,
+  useHiddenMessages,
+  useMessageReactions,
+  useStarred,
+} from "@/lib/message-actions";
+import { storyReplyOf } from "@shared/story-reply";
+import { sharedOf } from "@/lib/shared-links";
 import { WallpaperSheet, WallpaperView } from "@/components/chat/Wallpaper";
 import { themeColor, themeLabel, useChatMute, useChatTheme, useWallpaper } from "@/lib/chat-look";
 import { usePrefs } from "@/lib/prefs";
@@ -88,10 +102,27 @@ export default function Chat() {
   const realName = who?.person?.full_name ?? "";
   const shownName = prefs.nicknames[id] || realName;
   const thread = useThread(me, id);
+  const { reactions, react } = useMessageReactions(
+    me,
+    id,
+    thread.messages.map((m) => m.id)
+  );
+  const { pins, toggle: togglePin } = useChatPins(me, id);
+  const { starred, toggle: toggleStar } = useStarred(me);
+  const { hidden, hide } = useHiddenMessages(me);
   const typing = useTyping(me, id);
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [held, setHeld] = useState<Message | null>(null);
+  // Choosing several messages (Select), editing one, its info, forwarding, deleting.
+  const [selected, setSelected] = useState<Map<string, Message> | null>(null);
+  const [editing, setEditing] = useState<Message | null>(null);
+  const [info, setInfo] = useState<Message | null>(null);
+  const [forwarding, setForwarding] = useState<Message[] | null>(null);
+  const [deleting, setDeleting] = useState<Message[] | null>(null);
+  const [starredOpen, setStarredOpen] = useState(false);
+  const [pinAt, setPinAt] = useState(0);
+  const list = useRef<FlatList<Row>>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   // Stickers and GIFs open where the keyboard was, at the keyboard's own height.
   const [panel, setPanel] = useState(false);
@@ -139,7 +170,7 @@ export default function Chat() {
   // Newest first, for a list that starts at the bottom.
   const rows = useMemo(() => {
     const out: Row[] = [];
-    const ms = thread.messages;
+    const ms = thread.messages.filter((x) => !hidden.has(x.id));
     const at = (x: Message) => new Date(x.created_at ?? Date.now());
     const close = (a: Message | undefined, b: Message, within: number) =>
       !!a &&
@@ -177,12 +208,25 @@ export default function Chat() {
       if (idx > 0 || thread.messages.length === 0 || new Date(thread.messages[0].created_at ?? 0).getTime() <= at) out.splice(idx, 0, note);
     }
     return out.reverse();
-  }, [thread.messages, chatTheme, me, shownName]);
+  }, [thread.messages, chatTheme, me, shownName, hidden]);
 
   const send = async () => {
     const body = text.trim();
     if (!body) return;
     setText("");
+    if (editing) {
+      const target = editing;
+      setEditing(null);
+      if (body === target.content) return;
+      thread.setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, content: body, edited: true } : x)));
+      try {
+        await editMessage(target.id, body);
+      } catch (e) {
+        thread.setMessages((prev) => prev.map((x) => (x.id === target.id ? target : x)));
+        toast.show(friendlyError(e), "error");
+      }
+      return;
+    }
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
     typing.stop();
@@ -297,11 +341,157 @@ export default function Chat() {
   };
 
   const status = who?.status;
+  // Holding a message: what you can do with it.
+  const plainText = (m: Message) => storyReplyOf(m)?.text || sharedOf(m.content)?.note || m.content;
+  const closeHold = () => setHeld(null);
+  const after = (fn: () => void) => () => {
+    closeHold();
+    fn();
+  };
+  const holdActions = (m: Message): HoldAction[] => {
+    const own = m.sender_id === me;
+    const age = Date.now() - new Date(m.created_at ?? Date.now()).getTime();
+    const out: HoldAction[] = [];
+    if (m.deleted_at) {
+      out.push({ key: "delete", icon: "Trash2", label: "Delete for me", danger: true, onPress: after(() => setDeleting([m])) });
+      return out;
+    }
+    out.push({
+      key: "reply",
+      icon: "Undo2",
+      label: "Reply",
+      onPress: after(() => {
+        setReplyTo(m);
+        input.current?.focus();
+      }),
+    });
+    if (plainText(m).trim() && !viewOnceKind(m))
+      out.push({
+        key: "copy",
+        icon: "Copy",
+        label: "Copy",
+        onPress: after(() => {
+          Clipboard.setStringAsync(plainText(m));
+          toast.show("Copied");
+        }),
+      });
+    if (!viewOnceKind(m) && !m._local) out.push({ key: "forward", icon: "Forward", label: "Forward", onPress: after(() => setForwarding([m])) });
+    if (!m._local) {
+      const pinned = pins.includes(m.id);
+      out.push({
+        key: "pin",
+        icon: pinned ? "PinOff" : "Pin",
+        label: pinned ? "Unpin" : "Pin",
+        onPress: after(() =>
+          togglePin(m.id)
+            .then((on) => toast.show(on ? "Pinned" : "Unpinned"))
+            .catch((e) => toast.show(friendlyError(e), "error"))
+        ),
+      });
+      const star = starred.has(m.id);
+      out.push({
+        key: "star",
+        icon: star ? "StarOff" : "Star",
+        label: star ? "Unstar" : "Star",
+        onPress: after(() =>
+          toggleStar(m.id)
+            .then((on) => toast.show(on ? "Starred. Find it under Starred messages" : "Unstarred"))
+            .catch((e) => toast.show(friendlyError(e), "error"))
+        ),
+      });
+    }
+    if (own && !m._local && !m.image_url && !viewOnceKind(m) && !storyReplyOf(m) && age < EDIT_MS)
+      out.push({
+        key: "edit",
+        icon: "Pencil",
+        label: "Edit",
+        onPress: after(() => {
+          setReplyTo(null);
+          setEditing(m);
+          setText(m.content);
+          setTimeout(() => input.current?.focus(), 250);
+        }),
+      });
+    if (own && !m._local) out.push({ key: "info", icon: "Info", label: "Info", onPress: after(() => setInfo(m)) });
+    out.push({ key: "select", icon: "CheckCircle", label: "Select", onPress: after(() => setSelected(new Map([[m.id, m]]))) });
+    if (!own)
+      out.push({
+        key: "report",
+        icon: "Flag",
+        label: "Report",
+        danger: true,
+        onPress: after(async () => {
+          const ok = await confirm({ title: "Report this message?", body: "Ember's team will look at it. They won't know it was you.", confirm: "Report", danger: true });
+          if (!ok) return;
+          reportMessage(me, m.id, "Reported from a chat")
+            .then(() => toast.show("Reported. Thanks for telling us."))
+            .catch((e) => toast.show(friendlyError(e), "error"));
+        }),
+      });
+    out.push({ key: "delete", icon: "Trash2", label: "Delete", danger: true, onPress: after(() => setDeleting([m])) });
+    return out;
+  };
+  const myFace = (mid: string) => reactions.get(mid)?.find((r) => r.user_id === me)?.reaction_type ?? null;
+  const onFace = (m: Message, type: string) => {
+    const t = type || myFace(m.id);
+    if (!t) return;
+    haptic.like();
+    react(m.id, t).catch((e) => toast.show(friendlyError(e), "error"));
+  };
+  const pick = (m: Message) =>
+    setSelected((prev) => {
+      const n = new Map(prev ?? []);
+      if (n.has(m.id)) n.delete(m.id);
+      else n.set(m.id, m);
+      return n.size ? n : null;
+    });
+  const chosen = selected ? [...selected.values()].sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "")) : [];
+  const removeMessages = async (ms: Message[], everyone: boolean) => {
+    setDeleting(null);
+    setSelected(null);
+    try {
+      if (everyone) await Promise.all(ms.map((m) => thread.remove(m.id)));
+      else await hide(ms.map((m) => m.id));
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    }
+  };
+  // The pinned bar: the newest pin first; a tap jumps to it, and the next tap to the one before.
+  const pinnedLoaded = pins.map((pid) => byId.get(pid)).filter((x): x is Message => !!x && !x.deleted_at);
+  const shownPin = pinnedLoaded.length ? pinnedLoaded[pinAt % pinnedLoaded.length] : null;
+  const jumpTo = (mid: string) => {
+    const at = rows.findIndex((r) => r.kind === "msg" && (r.m.id === mid || r.album?.some((x) => x.id === mid)));
+    if (at < 0) return toast.show("Scroll up to find it");
+    list.current?.scrollToIndex({ index: at, viewPosition: 0.5, animated: true });
+  };
+
   const sub = typing.theyType ? "typing…" : isOnline(status) ? "Online" : status?.last_seen ? lastSeen(status.last_seen) : "";
 
   return (
     <KeyboardAvoidingView style={[styles.flex, { backgroundColor: colors.background }]} behavior="padding">
-      <View style={[styles.head, { paddingTop: insets.top + 6, borderColor: colors.border }]}>
+      {selected ? (
+        <View style={[styles.head, { paddingTop: insets.top + 6, borderColor: colors.border }]}>
+          <IconButton icon="X" label="Stop selecting" variant="plain" onPress={() => setSelected(null)} />
+          <Text variant="name" style={{ flex: 1 }}>
+            {selected.size} selected
+          </Text>
+          {chosen.every((m) => plainText(m).trim()) && (
+            <IconButton
+              icon="Copy"
+              label="Copy"
+              variant="plain"
+              onPress={() => {
+                Clipboard.setStringAsync(chosen.map(plainText).join("\n"));
+                setSelected(null);
+                toast.show("Copied");
+              }}
+            />
+          )}
+          <IconButton icon="Forward" label="Forward" variant="plain" onPress={() => setForwarding(chosen.filter((m) => !viewOnceKind(m) && !m.deleted_at))} />
+          <IconButton icon="Trash2" label="Delete" variant="plain" onPress={() => setDeleting(chosen)} />
+        </View>
+      ) : (
+        <View style={[styles.head, { paddingTop: insets.top + 6, borderColor: colors.border }]}>
         <BackButton />
         <PressableScale scaleTo={0.98} style={styles.who} onPress={() => router.push({ pathname: "/profile/[id]", params: { id } })}>
           <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={38} online={isOnline(status)} />
@@ -326,6 +516,38 @@ export default function Chat() {
         <IconButton icon="MoreHorizontal" label="Chat options" variant="plain" onPress={() => setChatMenu(true)} />
       </View>
 
+      )}
+      {shownPin && !selected && (
+        <PressableScale
+          scaleTo={0.99}
+          accessibilityRole="button"
+          accessibilityLabel="Go to the pinned message"
+          onPress={() => {
+            jumpTo(shownPin.id);
+            setPinAt((n) => n + 1);
+          }}
+          style={[styles.pinBar, { borderColor: colors.border, backgroundColor: colors.background }]}
+        >
+          <View style={[styles.replyLine, { backgroundColor: colors.primary }]} />
+          <Icon name="Pin" size={16} color={colors.mutedForeground} />
+          <View style={{ flex: 1 }}>
+            <Text variant="chip" tone="primary">
+              {pinnedLoaded.length > 1 ? `Pinned message ${(pinAt % pinnedLoaded.length) + 1} of ${pinnedLoaded.length}` : "Pinned message"}
+            </Text>
+            <Text variant="second" tone="muted" numberOfLines={1}>
+              {plainText(shownPin) || "Photo"}
+            </Text>
+          </View>
+          <IconButton
+            icon="X"
+            label="Unpin"
+            variant="plain"
+            size={30}
+            onPress={() => togglePin(shownPin.id).catch((e) => toast.show(friendlyError(e), "error"))}
+          />
+        </PressableScale>
+      )}
+
       <View style={styles.flex}>
         <WallpaperView w={wallpaper} />
       {thread.loading ? (
@@ -336,8 +558,13 @@ export default function Chat() {
         </View>
       ) : (
         <FlatList
+          ref={list}
           inverted
           data={rows}
+          onScrollToIndexFailed={(e) => {
+            list.current?.scrollToOffset({ offset: e.averageItemLength * e.index, animated: true });
+            setTimeout(() => list.current?.scrollToIndex({ index: e.index, viewPosition: 0.5, animated: true }), 350);
+          }}
           keyExtractor={(r) => {
             if (r.kind !== "msg") return r.key;
             const head = r.album?.[0] ?? r.m;
@@ -394,6 +621,13 @@ export default function Chat() {
                 album={item.album}
                 tint={tint}
                 otherName={shownName.split(" ")[0] || "Them"}
+                reactions={reactions.get(item.m.id)}
+                onReact={onFace}
+                starred={starred.has(item.m.id)}
+                pinned={pins.includes(item.m.id)}
+                selecting={!!selected}
+                selected={!!selected?.has(item.m.id)}
+                onSelect={pick}
                 onLongPress={setHeld}
                 onOpenMedia={setViewing}
                 onOpenOnce={openOnce}
@@ -412,6 +646,33 @@ export default function Chat() {
       )}
       </View>
 
+      {editing && (
+        <Animated.View
+          entering={FadeInDown.duration(200)}
+          exiting={FadeOut.duration(120)}
+          style={[styles.replyBar, { borderColor: colors.border, backgroundColor: colors.background }]}
+        >
+          <View style={[styles.replyLine, { backgroundColor: colors.primary }]} />
+          <View style={{ flex: 1 }}>
+            <Text variant="chip" tone="primary">
+              Editing message
+            </Text>
+            <Text variant="second" tone="muted" numberOfLines={1}>
+              {editing.content}
+            </Text>
+          </View>
+          <IconButton
+            icon="X"
+            label="Stop editing"
+            variant="plain"
+            size={30}
+            onPress={() => {
+              setEditing(null);
+              setText("");
+            }}
+          />
+        </Animated.View>
+      )}
       {replyTo && (
         <Animated.View
           entering={FadeInDown.duration(200)}
@@ -503,43 +764,83 @@ export default function Chat() {
         </View>
       )}
 
-      <Sheet open={!!held} onClose={() => setHeld(null)} height="fit">
-        {held && (
-          <View style={{ paddingHorizontal: space.page, gap: 4 }}>
-            <Action
-              icon="Forward"
-              label="Reply"
-              onPress={() => {
-                setReplyTo(held);
-                setHeld(null);
-                input.current?.focus();
-              }}
-            />
-            {!!held.content && (
-              <Action
-                icon="Copy"
-                label="Copy"
-                onPress={() => {
-                  Clipboard.setStringAsync(held.content);
-                  setHeld(null);
-                  toast.show("Copied");
-                }}
-              />
-            )}
-            {held.sender_id === me && !held.deleted_at && !held._local && (
-              <Action
-                icon="Trash2"
-                label="Delete for everyone"
-                danger
-                onPress={() => {
-                  thread.remove(held.id);
-                  setHeld(null);
-                }}
-              />
-            )}
+      <HoldMenu
+        m={held}
+        mine={held?.sender_id === me}
+        myFace={held ? myFace(held.id) : null}
+        onFace={(t) => {
+          if (held) onFace(held, t);
+          closeHold();
+        }}
+        actions={held ? holdActions(held) : []}
+        onClose={closeHold}
+      />
+      <Sheet open={!!deleting} onClose={() => setDeleting(null)} height="fit">
+        {deleting && (
+          <View style={{ paddingHorizontal: space.page, gap: 4, paddingBottom: 8 }}>
+            <Text variant="sectionTitle" style={{ paddingVertical: 8 }}>
+              {deleting.length > 1 ? `Delete ${deleting.length} messages?` : "Delete message?"}
+            </Text>
+            {deleting.every(
+              (m) => m.sender_id === me && !m.deleted_at && !m._local && Date.now() - new Date(m.created_at ?? 0).getTime() < UNSEND_MS
+            ) && <Action icon="Trash2" label="Delete for everyone" danger onPress={() => removeMessages(deleting, true)} />}
+            <Action icon="Trash2" label="Delete for me" danger onPress={() => removeMessages(deleting, false)} />
+            <Action icon="X" label="Cancel" onPress={() => setDeleting(null)} />
           </View>
         )}
       </Sheet>
+      <Sheet open={!!info} onClose={() => setInfo(null)} height="fit">
+        {info && (
+          <View style={{ paddingHorizontal: space.page, gap: 14, paddingBottom: 16 }}>
+            <Text variant="sectionTitle">Message info</Text>
+            <InfoRow icon="Send" label="Sent" at={info.created_at} />
+            <InfoRow icon="Check" label="Delivered" at={info.delivered_at ?? (info.read ? info.created_at : null)} />
+            <InfoRow icon="Eye" label="Read" at={info.read_at ?? null} fallback={info.read ? "Read" : "Not read yet"} />
+          </View>
+        )}
+      </Sheet>
+      <Sheet open={starredOpen} onClose={() => setStarredOpen(false)} height={0.6}>
+        <Text variant="name" style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+          Starred messages
+        </Text>
+        <FlatList
+          data={thread.messages.filter((m) => starred.has(m.id) && !m.deleted_at).reverse()}
+          keyExtractor={(m) => m.id}
+          ListEmptyComponent={
+            <Text variant="second" tone="muted" style={{ textAlign: "center", paddingTop: 24, paddingHorizontal: 24 }}>
+              Hold a message and tap Star to keep it here.
+            </Text>
+          }
+          renderItem={({ item: m }) => (
+            <PressableScale
+              scaleTo={0.98}
+              onPress={() => {
+                setStarredOpen(false);
+                setTimeout(() => jumpTo(m.id), 300);
+              }}
+              style={{ paddingHorizontal: 20, paddingVertical: 10, gap: 2 }}
+            >
+              <Text variant="chip" tone="primary">
+                {m.sender_id === me ? "You" : shownName.split(" ")[0]}
+              </Text>
+              <Text variant="body" numberOfLines={2}>
+                {plainText(m) || "Photo"}
+              </Text>
+            </PressableScale>
+          )}
+        />
+      </Sheet>
+      {forwarding && (
+        <EmberShareSheet
+          item={{ kind: "forward", messages: forwarding.map((m) => ({ content: m.content, image_url: m.image_url })) }}
+          me={me}
+          open
+          onClose={() => {
+            setForwarding(null);
+            setSelected(null);
+          }}
+        />
+      )}
       <Sheet open={chatMenu} onClose={() => setChatMenu(false)} height="fit">
         <View style={{ paddingHorizontal: space.page, gap: 2 }}>
           <Action
@@ -551,6 +852,14 @@ export default function Chat() {
             }}
           />
           <Action icon="Search" label="Search in chat" onPress={() => openExtra("search")} />
+          <Action
+            icon="Star"
+            label="Starred messages"
+            onPress={() => {
+              setChatMenu(false);
+              setTimeout(() => setStarredOpen(true), 250);
+            }}
+          />
           <Action icon="Images" label="Photos, videos and links" onPress={() => openExtra("media")} />
           <Action icon="Palette" label={`Theme · ${themeLabel(chatTheme?.theme)}`} onPress={() => openExtra("theme")} />
           <Action icon="Image" label="Wallpaper" onPress={() => openExtra("wallpaper")} />
@@ -679,6 +988,23 @@ export default function Chat() {
   );
 }
 
+function InfoRow({ icon, label, at, fallback }: { icon: IconName; label: string; at: string | null | undefined; fallback?: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <Icon name={icon} size={19} color={colors.mutedForeground} />
+      <Text variant="body" style={{ flex: 1 }}>
+        {label}
+      </Text>
+      <Text variant="second" tone="muted">
+        {at
+          ? new Date(at).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
+          : (fallback ?? "Not yet")}
+      </Text>
+    </View>
+  );
+}
+
 function Action({
   icon,
   label,
@@ -703,6 +1029,7 @@ function Action({
 }
 
 const styles = StyleSheet.create({
+  pinBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 12, paddingRight: 6, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   hidden: { height: 0, paddingTop: 0, paddingBottom: 0, overflow: "hidden", borderTopWidth: 0 },
   onceRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12 },
   onceMark: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center" },
