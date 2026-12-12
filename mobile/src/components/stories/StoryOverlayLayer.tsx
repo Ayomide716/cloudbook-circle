@@ -6,6 +6,8 @@ import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
+import { TaggedText } from "@/components/TaggedText";
+import { hasTags } from "@/lib/hashtags";
 import type { StoryOverlay } from "@/lib/stories";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
@@ -85,10 +87,10 @@ export function StoryOverlayLayer({
         </PressableScale>
       )}
       {!!caption && (
-        <View pointerEvents="none" style={[styles.caption, { bottom: bottomInset + (mine ? 28 : 84) }]}>
-          <Text variant="body" color="#fff" style={{ textAlign: "center" }}>
+        <View pointerEvents={hasTags(caption) ? "box-none" : "none"} style={[styles.caption, { bottom: bottomInset + (mine ? 28 : 84) }]}>
+          <TaggedText variant="body" color="#fff" tagColor="#fff" style={{ textAlign: "center" }}>
             {caption}
-          </Text>
+          </TaggedText>
         </View>
       )}
     </View>

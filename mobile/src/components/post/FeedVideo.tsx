@@ -74,7 +74,9 @@ export function FeedVideo({ postId, uri, alwaysActive = false }: { postId: strin
       <VideoView
         player={player}
         style={StyleSheet.absoluteFill}
-        contentFit="contain"
+        // Fills the box (4:5 at the tallest, as on Instagram), so a tall video has no side bars.
+        // Tapping opens it whole.
+        contentFit="cover"
         nativeControls={false}
         surfaceType="textureView"
         pointerEvents="none"

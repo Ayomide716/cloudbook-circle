@@ -120,6 +120,7 @@ function Shell() {
             <Stack.Screen name="welcome" options={{ animation: "fade_from_bottom", gestureEnabled: false }} />
             <Stack.Screen name="admin" />
             <Stack.Screen name="archive" />
+            <Stack.Screen name="hashtag/[tag]" />
             <Stack.Screen name="create/[kind]" />
             <Stack.Screen name="reel-new" options={{ animation: "slide_from_bottom", contentStyle: { backgroundColor: "#000" } }} />
             <Stack.Screen name="story-new" options={{ animation: "slide_from_bottom", contentStyle: { backgroundColor: "#000" } }} />

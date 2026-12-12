@@ -12,6 +12,7 @@ import { Avatar } from "@/components/Avatar";
 import { HeartBurst } from "@/components/post/HeartBurst";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
+import { TaggedText } from "@/components/TaggedText";
 import { haptic } from "@/lib/haptics";
 import { WEB_URL } from "@/lib/links";
 import type { Reel } from "@/lib/reels";
@@ -414,9 +415,9 @@ export const ReelItem = memo(function ReelItem({
         </Pressable>
         {!!reel.caption && (
           <Pressable onPress={() => setExpanded((e) => !e)}>
-            <Text variant="body" color="rgba(255,255,255,0.92)" numberOfLines={expanded ? 8 : 2}>
+            <TaggedText variant="body" color="rgba(255,255,255,0.92)" tagColor="#fff" numberOfLines={expanded ? 8 : 2}>
               {reel.caption}
-            </Text>
+            </TaggedText>
           </Pressable>
         )}
       </View>

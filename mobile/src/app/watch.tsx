@@ -10,7 +10,7 @@ import { LoadError } from "@/components/LoadError";
 import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
-import { WatchCover } from "@/components/video/WatchCover";
+import { VideoCover } from "@/components/video/VideoCover";
 import { useUserId } from "@/lib/session";
 import { fillWatchCovers } from "@/lib/watch-covers";
 import { minutes, useWatch } from "@/lib/places";
@@ -42,7 +42,7 @@ export default function Watch() {
               <Card
                 image={v.thumbnail_url}
                 imageHeight={200}
-                placeholder={<WatchCover title={v.title} duration={minutes(v.duration)} />}
+                placeholder={<VideoCover id={v.id} url={v.video_url} thumb={v.thumbnail_url} title={v.title} duration={minutes(v.duration)} />}
                 onPress={() => router.push({ pathname: "/watch/[id]", params: { id: v.id } })}
               >
                 <Text variant="name" numberOfLines={2} style={{ fontSize: 16 }}>

@@ -8,6 +8,7 @@ import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { encodeMentions, MENTION_RE, mentionName, mentionQueryAt, plainMentions, rankPeople, type Mention } from "@shared/mentions";
 import { shortTime } from "@shared/time";
 import { useIsAdmin } from "@/lib/admin";
+import { openTag, splitTags } from "@/lib/hashtags";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { useUpdatePost, type Post } from "@/lib/feed";
@@ -239,6 +240,12 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     setTimeout(() => openProfile(id), 260);
   };
 
+  // A hashtag in a comment: the sheet closes first and the hashtag's page opens under it.
+  const tagged = (tag: string) => {
+    onClose();
+    setTimeout(() => openTag(tag), 260);
+  };
+
   const remove = async (c: Comment) => {
     const yes = await confirm({ title: "Delete comment?", body: "This can't be undone.", confirm: "Delete", danger: true });
     if (!yes) return;
@@ -410,7 +417,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
                       >
                         {item.c.profiles?.full_name ?? "Someone"}
                       </Text>
-                      <CommentBody content={item.c.content} onPerson={person} />
+                      <CommentBody content={item.c.content} onPerson={person} onTag={tagged} />
                     </View>
                     <View style={[styles.meta, reel && { marginLeft: 0 }]}>
                       <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
@@ -555,7 +562,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
 }
 
 /** A comment's words, with @mentions as tappable names; a sticker shows as the sticker. */
-function CommentBody({ content, onPerson }: { content: string; onPerson: (id: string) => void }) {
+function CommentBody({ content, onPerson, onTag }: { content: string; onPerson: (id: string) => void; onTag: (tag: string) => void }) {
   const { colors } = useTheme();
   const sticker = stickerOf(content);
   const src = sticker ? stickerSource(sticker) : null;
@@ -579,7 +586,15 @@ function CommentBody({ content, onPerson }: { content: string; onPerson: (id: st
             {p.text}
           </Text>
         ) : (
-          p.text
+          splitTags(p.text).map((t, j) =>
+            t.kind === "text" ? (
+              t.text
+            ) : (
+              <Text key={`${i}-${j}`} variant="body" style={{ fontFamily: fonts.sansSemiBold }} color={colors.primary} onPress={() => onTag(t.tag)}>
+                #{t.tag}
+              </Text>
+            )
+          )
         )
       )}
     </Text>

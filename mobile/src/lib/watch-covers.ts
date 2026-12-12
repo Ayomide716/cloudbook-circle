@@ -1,8 +1,8 @@
 /**
- * Your own Watch videos saved without a cover get one, made on your phone from the video and
- * saved for everyone. Only on Wi-Fi (it reads the start of each video), a few at a time.
+ * Watch videos saved without a cover get one from the very start of the video, as on YouTube.
+ * Your own are saved for everyone; anyone else's is made on this phone and kept here. It reads
+ * only the first moments of each video, one at a time.
  */
-import * as Network from "expo-network";
 import { createVideoPlayer } from "expo-video";
 import { uploadMedia } from "./media";
 import { queryClient } from "./query";
@@ -31,8 +31,6 @@ export async function fillWatchCovers(
 ) {
   const mine = videos.filter((v) => v.user_id === me && !v.thumbnail_url && !tried.has(v.id)).slice(0, 3);
   if (!mine.length) return;
-  const net = await Network.getNetworkStateAsync().catch(() => null);
-  if (net?.type !== Network.NetworkStateType.WIFI) return;
   let changed = false;
   for (const v of mine) {
     tried.add(v.id);
@@ -40,7 +38,7 @@ export async function fillWatchCovers(
     player.muted = true;
     try {
       if (!(await ready(player))) continue;
-      const cover = await coverOf(player, Math.min(2, (v.duration ?? 4) / 2));
+      const cover = await coverOf(player, 0.5);
       if (!cover) continue;
       const url = await uploadMedia("post-images", cover, "image/webp");
       const { error } = await supabase.from("watch_videos").update({ thumbnail_url: url }).eq("id", v.id).eq("user_id", me);
@@ -52,4 +50,25 @@ export async function fillWatchCovers(
     }
   }
   if (changed) queryClient.invalidateQueries({ queryKey: ["watch"] });
+}
+
+// One at a time, so a list of videos doesn't open them all at once.
+let chain: Promise<unknown> = Promise.resolve();
+
+/** A cover made on this phone from the start of a video (for videos saved without one). */
+export function localCover(url: string): Promise<string | null> {
+  const run = chain.then(async () => {
+    const player = createVideoPlayer(url);
+    player.muted = true;
+    try {
+      if (!(await ready(player))) return null;
+      return await coverOf(player, 0.5);
+    } catch {
+      return null;
+    } finally {
+      player.release();
+    }
+  });
+  chain = run.catch(() => null);
+  return run;
 }

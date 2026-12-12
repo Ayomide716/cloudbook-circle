@@ -308,3 +308,18 @@ export async function setPostAudience(userId: string, postId: string, audience: 
   if (error) throw error;
   if (!data?.length) throw new Error("That post couldn't be changed.");
 }
+
+/** Posts that use a hashtag, newest first (matched as a whole tag, so #art doesn't find #artist). */
+export async function fetchPostsTagged(tag: string, userId: string, limit = 40): Promise<Post[]> {
+  const { data, error } = await supabase
+    .from("posts")
+    .select(POST_SELECT)
+    .ilike("content", `%#${tag}%`)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  const re = new RegExp(`#${tag}(?![A-Za-z0-9_À-ɏͰ-ϿЀ-ӿ֐-ۿऀ-ॿ぀-ヿ一-鿿가-힯])`, "i");
+  const posts = ((data ?? []) as unknown as PostRow[]).filter((r) => re.test(r.content ?? "")).map(rowToPost);
+  await enrich(posts, userId);
+  return posts;
+}
