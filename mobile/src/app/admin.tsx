@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { PersonRow } from "@/components/PersonRow";
 import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
-import { MoveMediaCard, StorageTestCard } from "@/components/admin/AdminTools";
+import { MoveMediaCard, PushTestCard, StorageTestCard } from "@/components/admin/AdminTools";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
@@ -396,6 +396,7 @@ export default function Admin() {
           color={relay.data === "Cloudflare" ? colors.primary : colors.mutedForeground}
         />
       </View>
+      <PushTestCard />
       <StorageTestCard />
       <MoveMediaCard />
     </Screen>

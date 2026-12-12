@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius } from "@/theme/tokens";
+import { testPush } from "@/lib/push-test";
 
 type Step = { ok: boolean; text: string };
 
@@ -125,6 +126,50 @@ export function StorageTestCard() {
               All good: new uploads go to Cloudflare R2.
             </Text>
           )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Sends you a test notification and says which step fails, if one does (lib/push-test). */
+export function PushTestCard() {
+  const { colors } = useTheme();
+  const [busy, setBusy] = useState(false);
+  const [steps, setSteps] = useState<Step[] | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setSteps(null);
+    try {
+      setSteps((await testPush()).steps);
+    } catch {
+      setSteps([{ ok: false, text: "The test couldn't run. Check your connection." }]);
+    }
+    setBusy(false);
+  };
+  return (
+    <View style={[styles.card, { borderColor: colors.border, backgroundColor: colors.card }]}>
+      <View style={styles.top}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="name" style={{ fontSize: 15 }}>
+            Push notifications
+          </Text>
+          <Text variant="second" tone="muted">
+            Sends a test notification to you, on this phone.
+          </Text>
+        </View>
+        <Button label="Test" variant="soft" loading={busy} onPress={run} />
+      </View>
+      {steps && (
+        <View style={{ gap: 6, marginTop: 10 }}>
+          {steps.map((s, i) => (
+            <View key={i} style={styles.step}>
+              <Icon name={s.ok ? "CheckCircle" : "XCircle"} size={16} color={s.ok ? colors.primary : colors.destructive} />
+              <Text variant="second" style={{ flex: 1 }}>
+                {s.text}
+              </Text>
+            </View>
+          ))}
         </View>
       )}
     </View>
