@@ -10,12 +10,16 @@ import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { Bubble } from "@/components/chat/Bubble";
 import { ChatSettings } from "@/components/chat/ChatSettings";
+import { MediaViewer, type Viewing } from "@/components/chat/MediaViewer";
+import { VoicePlayer } from "@/components/chat/VoicePlayer";
+import { Image as ExpoImage } from "expo-image";
+import { haptic } from "@/lib/haptics";
 import { useConfirm } from "@/components/Confirm";
 import { friendlyError } from "@/lib/errors";
 import { openProfile } from "@/lib/nav";
 import { supabase } from "@/lib/supabase";
 import { MediaPanel } from "@/components/chat/MediaPanel";
-import { VoiceButton, voiceLabel } from "@/components/chat/VoiceButton";
+import { useVoiceRecorder, VoiceButton, VoicePanel, voiceLabel } from "@/components/chat/VoiceButton";
 import { IconButton } from "@/components/IconButton";
 import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
@@ -23,9 +27,9 @@ import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { useCalls } from "@/lib/calls/CallProvider";
-import { usePerson, useThread, useTyping, type Message } from "@/lib/chats";
+import { openViewOnce, usePerson, useThread, useTyping, viewOnceKind, type Message } from "@/lib/chats";
 import { preparePhoto, uploadMedia, uploadPhoto } from "@/lib/media";
-import { pickMedia } from "@/lib/pick";
+import { pickMedia, type PickedMedia } from "@/lib/pick";
 import { compressVideo } from "../../../modules/ember-media";
 import { GIPHY_STICKER, stickerMessage } from "@/lib/stickers";
 import { useUserId } from "@/lib/session";
@@ -71,12 +75,21 @@ export default function Chat() {
   // Stickers and GIFs open where the keyboard was, at the keyboard's own height.
   const [panel, setPanel] = useState(false);
   const [kbHeight, setKbHeight] = useState(300);
+  // Searching GIFs or stickers brings up the keyboard too: then the panel stays open above it,
+  // shorter, with the search box and results in view (it used to close).
+  const searching = useRef(false);
+  const [panelSearch, setPanelSearch] = useState(false);
   useEffect(() => {
     const sub = Keyboard.addListener("keyboardDidShow", (e) => {
+      if (searching.current) return;
       setKbHeight(Math.max(260, Math.min(e.endCoordinates.height, 380)));
       setPanel(false);
     });
-    return () => sub.remove();
+    const hide = Keyboard.addListener("keyboardDidHide", () => setPanelSearch(false));
+    return () => {
+      sub.remove();
+      hide.remove();
+    };
   }, []);
   useEffect(() => {
     if (!panel) return;
@@ -137,11 +150,17 @@ export default function Chat() {
     }
   };
 
-  const sendVoice = (uri: string, seconds: number) => {
+  const rec = useVoiceRecorder({
+    onSend: (uri, seconds, once) => sendVoice(uri, seconds, once),
+    onHint: () => toast.show("Hold the mic to record"),
+    onDenied: () => toast.show("Ember needs the microphone for voice messages. You can allow it in your phone's settings."),
+    onFailed: () => toast.show("Couldn't start recording. Please try again.", "error"),
+  });
+  const sendVoice = (uri: string, seconds: number, once?: boolean) => {
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
     thread
-      .send({ content: voiceLabel(seconds), image_url: uri, reply_to: reply }, () =>
+      .send({ content: voiceLabel(seconds), image_url: uri, reply_to: reply, viewOnce: once ? "voice" : undefined }, () =>
         uploadMedia("voice-messages", uri, "audio/mp4", undefined, "m4a")
       )
       .catch((e) => toast.show((e as Error).message, "error"));
@@ -153,14 +172,26 @@ export default function Chat() {
     thread.send({ content, image_url, reply_to: reply }).catch((e) => toast.show((e as Error).message, "error"));
   };
 
+  // Picked photos and videos wait in a preview first, where a single one can be made view once.
+  const [preview, setPreview] = useState<PickedMedia[] | null>(null);
+  const [previewOnce, setPreviewOnce] = useState(false);
   const sendPhotos = async () => {
     const picked = await pickMedia(10);
-    if (!picked) return;
+    if (!picked?.length) return;
+    setPreviewOnce(false);
+    setPreview(picked);
+  };
+  const sendPreview = () => {
+    const picked = preview ?? [];
+    const once = previewOnce && picked.length === 1;
+    setPreview(null);
+    const reply = replyTo?.id ?? null;
+    setReplyTo(null);
     for (const p of picked) {
       if (p.video) {
         // Shows in the chat at once; shrunk to 720p, then uploaded.
         thread
-          .send({ content: "🎥 Video", image_url: p.uri }, async () => {
+          .send({ content: "🎥 Video", image_url: p.uri, reply_to: reply, viewOnce: once ? "video" : undefined }, async () => {
             const small = await compressVideo(p.uri);
             return uploadMedia("chat-images", small, small === p.uri ? (p.mime ?? "video/mp4") : "video/mp4");
           })
@@ -168,11 +199,46 @@ export default function Chat() {
         continue;
       }
       thread
-        .send({ content: "", image_url: p.uri }, async () => {
+        .send({ content: "", image_url: p.uri, reply_to: reply, viewOnce: once ? "photo" : undefined }, async () => {
           const prepared = await preparePhoto(p.uri, p.width, p.height, 1600);
           return uploadPhoto("chat-images", prepared);
         })
         .catch((e) => toast.show((e as Error).message, "error"));
+    }
+  };
+
+  // Full screen photos and videos, and opening a view-once message you were sent.
+  const [viewing, setViewing] = useState<Viewing>(null);
+  const [onceText, setOnceText] = useState<string | null>(null);
+  const [onceVoice, setOnceVoice] = useState<string | null>(null);
+  const openOnce = async (m: Message) => {
+    const kind = viewOnceKind(m);
+    try {
+      const got = await openViewOnce(m.id);
+      thread.setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, view_once_opened_at: new Date().toISOString() } : x)));
+      if (!got) return toast.show("This was already opened.");
+      if (kind === "text") setOnceText(got);
+      else if (kind === "voice") setOnceVoice(got);
+      else setViewing({ uri: got, video: kind === "video", once: true });
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    }
+  };
+
+  // Hold Send for the view-once choice (WhatsApp has none for text; this is Ember's).
+  const [sendMenu, setSendMenu] = useState(false);
+  const sendOnce = async () => {
+    setSendMenu(false);
+    const body = text.trim();
+    if (!body) return;
+    setText("");
+    const reply = replyTo?.id ?? null;
+    setReplyTo(null);
+    typing.stop();
+    try {
+      await thread.send({ content: body, reply_to: reply, viewOnce: "text" });
+    } catch (e) {
+      toast.show((e as Error).message, "error");
     }
   };
 
@@ -255,6 +321,8 @@ export default function Chat() {
                 last={item.last}
                 quoted={item.m.reply_to ? (byId.get(item.m.reply_to) ?? null) : null}
                 onLongPress={setHeld}
+                onOpenMedia={setViewing}
+                onOpenOnce={openOnce}
                 onReply={(m) => {
                   setReplyTo(m);
                   input.current?.focus();
@@ -288,7 +356,14 @@ export default function Chat() {
         </Animated.View>
       )}
 
-      <View style={[styles.composer, { paddingBottom: panel ? 8 : Math.max(insets.bottom, 8), borderColor: colors.border }]}>
+      {rec.active && <VoicePanel rec={rec} bottom={rec.holding ? 0 : Math.max(insets.bottom, 8)} />}
+      <View
+        style={[
+          styles.composer,
+          { paddingBottom: panel ? 8 : Math.max(insets.bottom, 8), borderColor: colors.border },
+          rec.active && !rec.holding && styles.hidden,
+        ]}
+      >
         <IconButton icon="ImagePlus" label="Send photos or videos" variant="plain" onPress={sendPhotos} />
         <IconButton
           icon={panel ? "Keyboard" : "Smile"}
@@ -313,26 +388,30 @@ export default function Chat() {
         {text.trim() ? (
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="Send"
+            accessibilityLabel="Send. Hold to send as view once"
             scaleTo={0.88}
             onPress={send}
+            delayLongPress={320}
+            onLongPress={() => {
+              haptic.hold();
+              setSendMenu(true);
+            }}
             style={[styles.send, { backgroundColor: colors.foreground }]}
           >
             <Icon name="Send" size={19} color={colors.background} />
           </PressableScale>
         ) : (
-          <VoiceButton
-            onSend={sendVoice}
-            onHint={() => toast.show("Hold the mic to record, let go to send")}
-            onDenied={() => toast.show("Ember needs the microphone for voice messages. You can allow it in your phone's settings.")}
-            onFailed={() => toast.show("Couldn't start recording. Please try again.", "error")}
-          />
+          <VoiceButton rec={rec} />
         )}
       </View>
       {panel && (
-        <View style={{ paddingBottom: insets.bottom }}>
+        <View style={{ paddingBottom: panelSearch ? 0 : insets.bottom }}>
           <MediaPanel
-            height={kbHeight}
+            height={panelSearch ? 250 : kbHeight}
+            onSearching={(on) => {
+              searching.current = on;
+              if (on) setPanelSearch(true);
+            }}
             onSticker={(sid) => sendPicked(stickerMessage(sid))}
             onGif={(url) => sendPicked("GIF", url)}
             onGiphySticker={(url) => sendPicked(GIPHY_STICKER, url)}
@@ -418,6 +497,108 @@ export default function Chat() {
         </View>
       </Sheet>
       <ChatSettings open={settings} onClose={() => setSettings(false)} />
+      <MediaViewer item={viewing} onClose={() => setViewing(null)} />
+      <Sheet open={sendMenu} onClose={() => setSendMenu(false)} height="fit">
+        <View style={{ paddingHorizontal: space.page, gap: 4 }}>
+          <PressableScale scaleTo={0.98} onPress={sendOnce} style={styles.onceRow} accessibilityRole="button">
+            <View style={[styles.onceMark, { borderColor: colors.foreground }]}>
+              <Text style={styles.onceNum}>1</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text variant="body">Send as view once</Text>
+              <Text variant="second" tone="muted">
+                They can read it once. Then it shows as Opened.
+              </Text>
+            </View>
+          </PressableScale>
+        </View>
+      </Sheet>
+      <Sheet open={!!preview} onClose={() => setPreview(null)} height="fit">
+        {preview && (
+          <View style={{ paddingHorizontal: space.page, gap: 14, paddingBottom: 8 }}>
+            <FlatList
+              horizontal
+              data={preview}
+              keyExtractor={(p, i) => `${p.uri}-${i}`}
+              contentContainerStyle={{ gap: 8 }}
+              showsHorizontalScrollIndicator={false}
+              renderItem={({ item: p }) => (
+                <View style={styles.previewTile}>
+                  <ExpoImage source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  {p.video && (
+                    <View style={styles.previewPlay}>
+                      <Icon name="Play" size={18} color="#fff" solid />
+                    </View>
+                  )}
+                </View>
+              )}
+            />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              {preview.length === 1 && (
+                <PressableScale
+                  scaleTo={0.92}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: previewOnce }}
+                  accessibilityLabel="View once"
+                  onPress={() => {
+                    setPreviewOnce((v) => !v);
+                    if (!previewOnce) toast.show("View once: they can open it one time");
+                  }}
+                  style={[
+                    styles.onceToggle,
+                    { borderColor: previewOnce ? colors.primary : colors.border, backgroundColor: previewOnce ? colors.primary : "transparent" },
+                  ]}
+                >
+                  <Text style={styles.onceNum} color={previewOnce ? colors.primaryForeground : colors.foreground}>
+                    1
+                  </Text>
+                </PressableScale>
+              )}
+              <Text variant="second" tone="muted" style={{ flex: 1 }}>
+                {preview.length === 1
+                  ? previewOnce
+                    ? "View once is on"
+                    : "Tap the 1 to make it view once"
+                  : `${preview.length} items`}
+              </Text>
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="Send"
+                scaleTo={0.9}
+                onPress={sendPreview}
+                style={[styles.send, { backgroundColor: colors.foreground }]}
+              >
+                <Icon name="Send" size={19} color={colors.background} />
+              </PressableScale>
+            </View>
+          </View>
+        )}
+      </Sheet>
+      <Sheet open={onceText !== null} onClose={() => setOnceText(null)} height="fit">
+        <View style={{ paddingHorizontal: space.page, gap: 10, paddingBottom: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={[styles.onceMark, { borderColor: colors.foreground }]}>
+              <Text style={styles.onceNum}>1</Text>
+            </View>
+            <Text variant="second" tone="muted">
+              View once. It's gone when you close this.
+            </Text>
+          </View>
+          <Text variant="body">{onceText}</Text>
+        </View>
+      </Sheet>
+      <Sheet open={onceVoice !== null} onClose={() => setOnceVoice(null)} height="fit">
+        {onceVoice && (
+          <View style={{ paddingHorizontal: space.page, gap: 10, paddingBottom: 12 }}>
+            <Text variant="second" tone="muted">
+              View once voice message. It's gone when you close this.
+            </Text>
+            <View style={[styles.onceVoice, { backgroundColor: colors.chatSurface }]}>
+              <VoicePlayer uri={onceVoice} content="🎤 Voice message" fg={colors.foreground} />
+            </View>
+          </View>
+        )}
+      </Sheet>
     </KeyboardAvoidingView>
   );
 }
@@ -446,6 +627,24 @@ function Action({
 }
 
 const styles = StyleSheet.create({
+  hidden: { height: 0, paddingTop: 0, paddingBottom: 0, overflow: "hidden", borderTopWidth: 0 },
+  onceRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12 },
+  onceMark: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  onceNum: { fontSize: 12, fontFamily: "Figtree-Bold", lineHeight: 14 },
+  onceToggle: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  onceVoice: { borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8 },
+  previewTile: { width: 110, height: 150, borderRadius: 14, overflow: "hidden", backgroundColor: "#000" },
+  previewPlay: {
+    position: "absolute",
+    left: 39,
+    top: 59,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
   flex: { flex: 1 },
   head: {
     flexDirection: "row",

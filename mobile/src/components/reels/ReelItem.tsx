@@ -141,12 +141,16 @@ export const ReelItem = memo(function ReelItem({
   useEffect(() => {
     if (current === wasCurrent.current) return;
     wasCurrent.current = current;
+    // Leaving or coming back, it's never left paused: a tap-pause belongs to one viewing.
+    setPaused(false);
+    setHeld(false);
+    setTapFlash(null);
     if (!current) {
       player.pause();
-      setPaused(false);
       setExpanded(false);
-      setHeld(false);
       if (near) player.currentTime = 0;
+    } else {
+      player.currentTime = 0;
     }
   }, [current, near, player]);
 
@@ -182,6 +186,15 @@ export const ReelItem = memo(function ReelItem({
     return () => clearTimeout(t);
   }, [tapFlash]);
   const resumeAfterScrub = useRef(false);
+  // Where the buttons and the caption are. A tap there belongs to them: Android hands the same
+  // touch to the pause layer underneath too, which is why a Like also paused the reel.
+  type Rect = { x: number; y: number; width: number; height: number };
+  const sideRect = useRef<Rect | null>(null);
+  const infoRect = useRef<Rect | null>(null);
+  const onUi = (x: number, y: number) => {
+    const inside = (r: Rect | null) => !!r && x >= r.x - 10 && x <= r.x + r.width + 10 && y >= r.y - 10 && y <= r.y + r.height + 10;
+    return inside(sideRect.current) || inside(infoRect.current) || y > height - bottom + 6;
+  };
   const seekBy = (secs: number) => {
     const d = player.duration || 0;
     if (!d) return;
@@ -190,7 +203,8 @@ export const ReelItem = memo(function ReelItem({
   const single = useTapGesture({
     runOnJS: true,
     maxDuration: 250,
-    onActivate: () => {
+    onActivate: (e) => {
+      if (onUi(e.x, e.y)) return;
       setPaused((p) => {
         setTapFlash((f) => ({ playing: p, n: (f?.n ?? 0) + 1 }));
         return !p;
@@ -202,6 +216,7 @@ export const ReelItem = memo(function ReelItem({
     numberOfTaps: 2,
     maxDelay: 250,
     onActivate: (e) => {
+      if (onUi(e.x, e.y)) return;
       const x = e.x / width;
       if (x < 0.35 || x > 0.65) {
         const side = x < 0.35 ? -1 : 1;
@@ -218,6 +233,7 @@ export const ReelItem = memo(function ReelItem({
     runOnJS: true,
     minDuration: 300,
     onActivate: (e) => {
+      if (onUi(e.x, e.y)) return;
       const x = e.x / width;
       haptic.hold();
       if (x < 0.22 || x > 0.78) {
@@ -347,7 +363,11 @@ export const ReelItem = memo(function ReelItem({
         </Animated.View>
       )}
 
-      <View style={[styles.side, { bottom: bottom + 18 }, (held || clear) && styles.away]} pointerEvents={clear ? "none" : "auto"}>
+      <View
+        onLayout={(e) => (sideRect.current = e.nativeEvent.layout)}
+        style={[styles.side, { bottom: bottom + 18 }, (held || clear) && styles.away]}
+        pointerEvents={clear ? "none" : "auto"}
+      >
         <Action
           icon="Heart"
           solid={reel.liked}
@@ -376,7 +396,11 @@ export const ReelItem = memo(function ReelItem({
         <Action icon="MoreHorizontal" label="More" a11y="More options" onPress={() => onMore(reel)} />
       </View>
 
-      <View style={[styles.info, { bottom: bottom + 18 }, (held || clear) && styles.away]} pointerEvents={clear ? "none" : "auto"}>
+      <View
+        onLayout={(e) => (infoRect.current = e.nativeEvent.layout)}
+        style={[styles.info, { bottom: bottom + 18 }, (held || clear) && styles.away]}
+        pointerEvents={clear ? "none" : "auto"}
+      >
         <Pressable
           style={styles.author}
           accessibilityRole="button"

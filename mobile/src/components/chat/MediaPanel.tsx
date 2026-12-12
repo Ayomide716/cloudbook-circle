@@ -27,6 +27,7 @@ export function MediaPanel({
   onGif,
   onGiphySticker,
   kinds,
+  onSearching,
 }: {
   height: number;
   /** Which tabs to offer (all three in chat); one alone hides the tab row. */
@@ -34,6 +35,8 @@ export function MediaPanel({
   onSticker: (id: string) => void;
   onGif: (url: string) => void;
   onGiphySticker: (url: string) => void;
+  /** The search box took or lost the keyboard: the chat keeps the panel open above it. */
+  onSearching?: (on: boolean) => void;
 }) {
   const { colors } = useTheme();
   const [tab, setTab] = useState<Tab>(kinds?.[0] ?? "stickers");
@@ -128,6 +131,8 @@ export function MediaPanel({
             <TextInput
               value={query}
               onChangeText={setQuery}
+              onFocus={() => onSearching?.(true)}
+              onBlur={() => onSearching?.(false)}
               placeholder={tab === "gifs" ? "Search GIFs" : "Search stickers"}
               placeholderTextColor={colors.mutedForeground}
               style={[styles.searchInput, { color: colors.foreground }]}

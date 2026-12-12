@@ -5,7 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import type { Message } from "@/lib/chats";
+import { viewOnceKind, type Message } from "@/lib/chats";
 import { haptic } from "@/lib/haptics";
 import { isGiphyMedia } from "@/lib/gifs";
 import { isGiphySticker, stickerName, stickerOf, stickerSource } from "@/lib/stickers";
@@ -28,6 +28,10 @@ type Props = {
   onLongPress: (m: Message) => void;
   onReply: (m: Message) => void;
   onRetry?: (m: Message) => void;
+  /** A tap on a photo or video: open it full screen. */
+  onOpenMedia?: (v: { uri: string; video: boolean }) => void;
+  /** A tap on a view-once message you received. */
+  onOpenOnce?: (m: Message) => void;
 };
 
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
@@ -37,7 +41,7 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([],
  * with a tail only on the last of a run. Swipe it right to reply (a tick at the threshold);
  * hold it for reactions and actions. A sent bubble grows out of the composer and settles.
  */
-export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry }: Props) {
+export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry, onOpenMedia, onOpenOnce }: Props) {
   const { colors } = useTheme();
   const x = useSharedValue(0);
   const crossed = useSharedValue(0);
@@ -67,7 +71,8 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
 
   const bg = mine ? colors.chatSent : colors.chatSurface;
   const fg = mine ? "hsl(39, 28%, 94%)" : colors.foreground;
-  const isVoice = !!m.image_url && (m.content.startsWith("🎤") || /\.(webm|m4a|ogg|mp3|aac|mp4a)(\?|#|$)/i.test(m.image_url));
+  const once = m.deleted_at ? null : viewOnceKind(m);
+  const isVoice = !once && !!m.image_url && (m.content.startsWith("🎤") || /\.(webm|m4a|ogg|mp3|aac|mp4a)(\?|#|$)/i.test(m.image_url));
   const sticker = !m.deleted_at ? stickerOf(m.content) : null;
   const giphySticker = !m.deleted_at && isGiphySticker(m.content) && isGiphyMedia(m.image_url) ? m.image_url : null;
   const bare = !!(sticker || giphySticker);
@@ -97,7 +102,15 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               haptic.hold();
               onLongPress(m);
             }}
-            onPress={m._failed && onRetry ? () => onRetry(m) : undefined}
+            onPress={
+              m._failed && onRetry
+                ? () => onRetry(m)
+                : once && !mine && !m.view_once_opened_at && onOpenOnce
+                  ? () => onOpenOnce(m)
+                  : photo && onOpenMedia
+                    ? () => onOpenMedia({ uri: photo, video: false })
+                    : undefined
+            }
             style={[
               styles.bubble,
               shape,
@@ -139,8 +152,10 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 cachePolicy="memory-disk"
               />
             )}
-            {video && <ChatVideo uri={media!} />}
-            {m.deleted_at ? (
+            {video && <ChatVideo uri={media!} onOpen={onOpenMedia ? () => onOpenMedia({ uri: media!, video: true }) : undefined} />}
+            {once ? (
+              <OnceRow kind={once} mine={mine} opened={!!m.view_once_opened_at} fg={fg} />
+            ) : m.deleted_at ? (
               <Text variant="body" tone="muted" style={{ fontStyle: "italic", fontSize: 14 }}>
                 {mine ? "You deleted this message" : "This message was deleted"}
               </Text>
@@ -179,6 +194,31 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   );
 });
 
+const ONCE_LABEL = { photo: "Photo", video: "Video", voice: "Voice message", text: "Message" } as const;
+
+/** A view-once message, as on WhatsApp: the round "1", what it is, then "Opened" once it has been. */
+function OnceRow({ kind, mine, opened, fg }: { kind: keyof typeof ONCE_LABEL; mine: boolean; opened: boolean; fg: string }) {
+  return (
+    <View style={styles.once}>
+      <View style={[styles.onceMark, { borderColor: fg, borderStyle: opened ? "dashed" : "solid", opacity: opened ? 0.7 : 1 }]}>
+        <Text style={styles.onceNum} color={fg}>
+          1
+        </Text>
+      </View>
+      <View>
+        <Text variant="body" color={fg} style={opened ? { fontStyle: "italic", opacity: 0.8 } : { fontFamily: "Figtree-SemiBold" }}>
+          {opened ? "Opened" : ONCE_LABEL[kind]}
+        </Text>
+        {!mine && !opened && (
+          <Text style={{ fontSize: 12 }} color={fg}>
+            Tap to view once
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
 const PLACEHOLDERS = ["GIF", "📷 Photo", "🎥 Video", "Sent an image"];
 
 const styles = StyleSheet.create({
@@ -199,5 +239,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
+  once: { flexDirection: "row", alignItems: "center", gap: 10, minWidth: 150, paddingVertical: 2 },
+  onceMark: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  onceNum: { fontSize: 12, fontFamily: "Figtree-Bold", lineHeight: 14 },
   metaText: { fontFamily: "Figtree-Medium", fontSize: 11, lineHeight: 14 },
 });

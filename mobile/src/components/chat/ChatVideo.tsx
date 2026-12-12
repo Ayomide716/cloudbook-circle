@@ -6,8 +6,11 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Icon } from "@/icons/Icon";
 import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
 
-/** A video sent in a chat: its first frame with a play button; a tap plays it with sound, another pauses. */
-export function ChatVideo({ uri }: { uri: string }) {
+/**
+ * A video sent in a chat: its first frame with a play button. A tap opens it full screen (as on
+ * WhatsApp) when the chat gives an onOpen; otherwise it plays in place.
+ */
+export function ChatVideo({ uri, onOpen }: { uri: string; onOpen?: () => void }) {
   const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = false;
   });
@@ -48,6 +51,10 @@ export function ChatVideo({ uri }: { uri: string }) {
         accessibilityRole="button"
         accessibilityLabel={isPlaying ? "Pause video" : "Play video"}
         onPress={() => {
+          if (onOpen) {
+            player.pause();
+            return onOpen();
+          }
           if (player.playing) player.pause();
           else {
             nowPlaying(id, () => player.pause());

@@ -9,6 +9,30 @@ import type { Database } from "@webtypes/supabase";
 import { playSound } from "./sounds";
 import { supabase } from "./supabase";
 
+/** What a view-once message carries. The photo marker is the web app's, so both read it. */
+export type ViewOnceKind = "photo" | "video" | "voice" | "text";
+export const VIEW_ONCE_MARK: Record<ViewOnceKind, string> = {
+  photo: "[view-once]",
+  video: "[view-once:video]",
+  voice: "[view-once:voice]",
+  text: "[view-once:text]",
+};
+export function viewOnceKind(m: { content?: string | null; view_once?: boolean | null }): ViewOnceKind | null {
+  const c = m.content ?? "";
+  if (c === VIEW_ONCE_MARK.video) return "video";
+  if (c === VIEW_ONCE_MARK.voice) return "voice";
+  if (c === VIEW_ONCE_MARK.text) return "text";
+  if (c === VIEW_ONCE_MARK.photo || m.view_once) return "photo";
+  return null;
+}
+
+/** Opens a view-once message you received: its link (or its words), once. Null if it was opened already. */
+export async function openViewOnce(id: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc("open_view_once", { _message: id });
+  if (error) throw error;
+  return data ?? null;
+}
+
 export type Message = Database["public"]["Tables"]["messages"]["Row"] & {
   _local?: string;
   _failed?: boolean;
@@ -188,17 +212,26 @@ export function useThread(me: string, other: string) {
     loadingOlder.current = false;
   }, [me, other, messages, more]);
 
-  /** Shows the message at once, then saves it; a failed one stays with a retry mark. */
+  /**
+   * Shows the message at once, then saves it; a failed one stays with a retry mark.
+   * A view-once message carries no picture or words of its own: those are kept apart (in
+   * view_once_media) and handed over once, to the receiver, by open_view_once.
+   */
   const send = useCallback(
-    async (fields: { content: string; image_url?: string | null; reply_to?: string | null }, upload?: () => Promise<string>) => {
+    async (
+      fields: { content: string; image_url?: string | null; reply_to?: string | null; viewOnce?: ViewOnceKind },
+      upload?: () => Promise<string>
+    ) => {
       const local = `temp-${Date.now()}`;
+      const once = fields.viewOnce;
+      const content = once ? VIEW_ONCE_MARK[once] : fields.content;
       const draft: Message = {
         id: local,
         _local: local,
         sender_id: me,
         receiver_id: other,
-        content: fields.content,
-        image_url: fields.image_url ?? null,
+        content,
+        image_url: once ? null : (fields.image_url ?? null),
         reply_to: fields.reply_to ?? null,
         created_at: new Date().toISOString(),
         read: false,
@@ -212,7 +245,7 @@ export function useThread(me: string, other: string) {
         poll: null,
         event: null,
         quote: null,
-        view_once: false,
+        view_once: !!once,
         view_once_opened_at: null,
       };
       setMessages((prev) => [...prev, draft]);
@@ -220,10 +253,26 @@ export function useThread(me: string, other: string) {
         const image_url = upload ? await upload() : (fields.image_url ?? null);
         const { data, error } = await supabase
           .from("messages")
-          .insert({ sender_id: me, receiver_id: other, content: fields.content, image_url, reply_to: fields.reply_to ?? null })
+          .insert({
+            sender_id: me,
+            receiver_id: other,
+            content,
+            image_url: once ? null : image_url,
+            reply_to: fields.reply_to ?? null,
+            ...(once ? { view_once: true } : {}),
+          })
           .select()
           .single();
         if (error) throw error;
+        if (once) {
+          const kept = once === "text" ? fields.content : image_url;
+          const { error: keepError } = await supabase.from("view_once_media").insert({ message_id: data.id, url: kept ?? "" });
+          if (keepError) {
+            // Without what it carries the message is empty: take it back.
+            await supabase.from("messages").update({ deleted_at: new Date().toISOString() }).eq("id", data.id);
+            throw keepError;
+          }
+        }
         playSound("send");
         setMessages((prev) =>
           prev.some((x) => x.id === data.id) ? prev.filter((x) => x.id !== local) : prev.map((x) => (x.id === local ? { ...data, _key: local } : x))
