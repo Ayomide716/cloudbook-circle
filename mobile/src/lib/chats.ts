@@ -63,7 +63,8 @@ export function preview(m: Message, me: string) {
   if (m.image_url && !m.content.trim()) return `${who}Photo`;
   if (m.file) return `${who}File`;
   const shared = sharedOf(m.content);
-  if (shared) return `${who}${shared.note || (shared.kind === "post" ? "Shared a post" : shared.kind === "reel" ? "Shared a reel" : "Shared a video")}`;
+  if (shared)
+    return `${who}${shared.note || (shared.kind === "post" ? "Shared a post" : shared.kind === "reel" ? "Shared a reel" : "Shared a video")}`;
   return who + (m.content || "Photo");
 }
 
@@ -158,6 +159,47 @@ export async function prefetchThreads(qc: ReturnType<typeof useQueryClient>, me:
       .limit(THREAD_KEEP);
     if (data && !qc.getQueryData(threadKey(me, other))) qc.setQueryData(threadKey(me, other), (data as Message[]).reverse());
   }
+}
+
+/**
+ * One listener for all your chats while Ember is open, as WhatsApp does: a new message (or an
+ * edit, a read tick) goes straight into that chat's copy on the phone, even with the chat
+ * closed, so it's already there when you open it instead of a second later. A chat with no copy
+ * yet gets one (its newest messages) the first time something arrives in it.
+ */
+export function useChatsLive(me: string | null) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!me) return;
+    const put = (m: Message) => {
+      const other = m.sender_id === me ? m.receiver_id : m.receiver_id === me ? m.sender_id : null;
+      if (!other) return;
+      const key = threadKey(me, other);
+      const have = qc.getQueryData<Message[]>(key);
+      if (!have) {
+        prefetchThreads(qc, me, [other]).catch(() => {});
+        return;
+      }
+      const at = have.findIndex((x) => x.id === m.id);
+      const next = at >= 0 ? have.map((x) => (x.id === m.id ? { ...x, ...m } : x)) : [...have, m].slice(-THREAD_KEEP);
+      qc.setQueryData(key, next);
+    };
+    const ch = supabase
+      .channel(`native-chats-live-${me}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `receiver_id=eq.${me}` }, (p) =>
+        put(p.new as Message)
+      )
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: `receiver_id=eq.${me}` }, (p) =>
+        put(p.new as Message)
+      )
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: `sender_id=eq.${me}` }, (p) =>
+        put(p.new as Message)
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [me, qc]);
 }
 
 const queuedAsMessage = (q: QueuedMessage): Message =>
@@ -382,7 +424,9 @@ export function useThread(me: string, other: string) {
         playSound("send");
         jobs.current.delete(local);
         setMessages((prev) =>
-          prev.some((x) => x.id === data.id) ? prev.filter((x) => x.id !== local) : prev.map((x) => (x.id === local ? { ...data, _key: local } : x))
+          prev.some((x) => x.id === data.id)
+            ? prev.filter((x) => x.id !== local)
+            : prev.map((x) => (x.id === local ? { ...data, _key: local } : x))
         );
       } catch (e) {
         if (plain && isNetworkError(e)) return waitForSignal();
@@ -418,48 +462,78 @@ export function useThread(me: string, other: string) {
   return { messages, setMessages, loading, more, loadOlder, send, remove, retry };
 }
 
-/** "typing…": presence in this pair's room (the same room the web uses), and a note to their inbox. */
+export type ChatActivity = "typing" | "recording" | "choosing";
+
+/**
+ * "typing…", "recording audio…", "choosing a photo…", as on WhatsApp. Sent as a quick broadcast
+ * in this pair's room (and kept fresh every few seconds while it lasts, so it never sticks if a
+ * phone goes quiet), plus presence in the same room for the web, and a note to their inbox for
+ * the chat list.
+ */
 export function useTyping(me: string, other: string) {
-  const [theyType, setTheyType] = useState(false);
+  const [theirs, setTheirs] = useState<{ kind: ChatActivity; until: number } | null>(null);
+  const [presenceTyping, setPresenceTyping] = useState(false);
   const room = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const inbox = useRef<ReturnType<typeof supabase.channel> | null>(null);
-  const typing = useRef(false);
+  const mine = useRef<ChatActivity | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const refresh = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   useEffect(() => {
     const ch = supabase.channel(`typing-${[me, other].sort().join("-")}`);
     room.current = ch;
     ch.on("presence", { event: "sync" }, () => {
       const state = ch.presenceState() as Record<string, { userId?: string; isTyping?: boolean; isRecording?: boolean }[]>;
-      setTheyType(Object.values(state).some((list) => list.some((p) => p.userId === other && (p.isTyping || p.isRecording))));
-    }).subscribe((s) => {
-      if (s === "SUBSCRIBED") ch.track({ userId: me, isTyping: false });
-    });
+      setPresenceTyping(Object.values(state).some((list) => list.some((p) => p.userId === other && (p.isTyping || p.isRecording))));
+    })
+      .on("broadcast", { event: "activity" }, ({ payload }) => {
+        const p = payload as { from?: string; kind?: ChatActivity | null; ttl?: number };
+        if (p.from !== other) return;
+        setTheirs(p.kind ? { kind: p.kind, until: Date.now() + Math.min(130_000, p.ttl ?? 6000) } : null);
+      })
+      .subscribe((s) => {
+        if (s === "SUBSCRIBED") ch.track({ userId: me, isTyping: false });
+      });
     inbox.current = supabase.channel(`inbox-${other}`);
     inbox.current.subscribe();
+    // What they're doing ends by itself if no fresh word comes (a phone that lost signal).
+    const sweep = setInterval(() => setTheirs((t) => (t && t.until < Date.now() ? null : t)), 1000);
     return () => {
       clearTimeout(timer.current);
+      clearInterval(refresh.current);
+      clearInterval(sweep);
       supabase.removeChannel(ch);
       if (inbox.current) supabase.removeChannel(inbox.current);
     };
   }, [me, other]);
-  const set = (on: boolean) => {
-    typing.current = on;
-    room.current?.track({ userId: me, isTyping: on });
-    inbox.current?.send({ type: "broadcast", event: "typing", payload: { from: me, typing: on } });
+
+  const send = (kind: ChatActivity | null, ttl: number) => {
+    room.current?.send({ type: "broadcast", event: "activity", payload: { from: me, kind, ttl } });
+  };
+  /** Says what you're doing (or null when you stop), repeated while it lasts. */
+  const setActivity = (kind: ChatActivity | null, ttl = 6000) => {
+    // "Show when you're typing" off: nothing goes out.
+    if (kind && !getPrefs().typingIndicator) return;
+    if (mine.current === kind) return;
+    mine.current = kind;
+    clearInterval(refresh.current);
+    send(kind, ttl);
+    room.current?.track({ userId: me, isTyping: kind === "typing", isRecording: kind === "recording" });
+    inbox.current?.send({ type: "broadcast", event: "typing", payload: { from: me, typing: kind !== null } });
+    if (kind) refresh.current = setInterval(() => send(kind, ttl), Math.min(4000, ttl / 2));
   };
   /** Call on every keystroke: it sends only when typing starts and when it stops. */
   const onType = () => {
-    // "Show when you're typing" off: nothing goes out.
-    if (!getPrefs().typingIndicator) return;
-    if (!typing.current) set(true);
+    if (mine.current && mine.current !== "typing") return;
+    setActivity("typing");
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => set(false), 2500);
+    timer.current = setTimeout(() => setActivity(null), 2500);
   };
   const stop = () => {
     clearTimeout(timer.current);
-    if (typing.current) set(false);
+    if (mine.current === "typing") setActivity(null);
   };
-  return { theyType, onType, stop };
+  const theyDo: ChatActivity | null = theirs?.kind ?? (presenceTyping ? "typing" : null);
+  return { theyType: theyDo !== null, theyDo, onType, stop, setActivity };
 }
 
 /** Who's typing to you, for "typing…" in the chat list. */

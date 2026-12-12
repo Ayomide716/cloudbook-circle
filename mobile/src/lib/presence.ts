@@ -1,6 +1,6 @@
 /**
  * "Online" as the web does it: while Ember is open on screen it says so every 30 seconds, and
- * going to the background or signing out says you've left. Others treat a status older than
+ * a minute in the background or signing out says you've left. Others treat a status older than
  * five minutes as offline, so a phone that died or lost signal doesn't stay "online".
  */
 import { useEffect } from "react";
@@ -8,6 +8,8 @@ import { AppState } from "react-native";
 import { supabase } from "./supabase";
 
 export const ONLINE_FRESH_MS = 5 * 60 * 1000;
+/** How long you can be out of Ember (picking a photo, say) before you show as offline. */
+const GRACE_MS = 60_000;
 
 /** Online only if they said so recently. */
 export const isOnline = (s: { is_online: boolean | null; last_seen: string | null } | null | undefined) =>
@@ -32,10 +34,28 @@ export function usePresence(userId: string | null) {
       beat = null;
       mark(userId, false).catch(() => {});
     };
+    // A quick trip out of Ember (to the phone's gallery for a photo, or the camera) isn't
+    // leaving: you only go offline after a minute away, as on WhatsApp.
+    let away: ReturnType<typeof setTimeout> | null = null;
+    const leaveSoon = () => {
+      if (beat) clearInterval(beat);
+      beat = null;
+      if (away) clearTimeout(away);
+      away = setTimeout(() => {
+        away = null;
+        stop();
+      }, GRACE_MS);
+    };
+    const back = () => {
+      if (away) clearTimeout(away);
+      away = null;
+      start();
+    };
     if (AppState.currentState === "active") start();
-    const sub = AppState.addEventListener("change", (s) => (s === "active" ? start() : s === "background" ? stop() : undefined));
+    const sub = AppState.addEventListener("change", (s) => (s === "active" ? back() : s === "background" ? leaveSoon() : undefined));
     return () => {
       sub.remove();
+      if (away) clearTimeout(away);
       stop();
     };
   }, [userId]);

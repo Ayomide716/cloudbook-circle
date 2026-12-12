@@ -1,12 +1,13 @@
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { ActivityIndicator, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { fallbackPeaks } from "@shared/waveform";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { Icon } from "@/icons/Icon";
 import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
+import { pauseVoice, playVoice, seekVoice, setVoiceRate, useVoiceFor } from "@/lib/voice-playback";
 import { fonts } from "@/theme/tokens";
 
 const BARS = 34;
@@ -19,24 +20,68 @@ const fromLabel = (content: string) => {
 };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+type Owner = { who: string; chat: string };
+
 /**
  * A voice message, as on the web: play, the recording's waveform filling as it plays (drag or
- * tap it to jump), the time, and a 1× / 1.5× / 2× speed button.
+ * tap it to jump), the time, and a 1× / 1.5× / 2× speed button. In a chat (with owner) it plays
+ * through Ember's one voice note player, so it keeps going when you leave the chat.
  */
-export function VoicePlayer({ uri, content, fg }: { uri: string; content: string; fg: string }) {
+export function VoicePlayer(props: { uri: string; content: string; fg: string; owner?: Owner }) {
+  return props.owner ? <SharedVoice {...props} owner={props.owner} /> : <LocalVoice {...props} />;
+}
+
+/** Plays through the app-wide player (lib/voice-playback): one at a time, carries on across screens. */
+function SharedVoice({ uri, content, fg, owner }: { uri: string; content: string; fg: string; owner: Owner }) {
+  const now = useVoiceFor(uri);
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const total = now?.duration || fromLabel(content);
+  const playing = !!now?.playing;
+  const toggle = () => {
+    if (playing) pauseVoice();
+    else playVoice({ uri, who: owner.who, chat: owner.chat, rate: now?.rate ?? speed, duration: total });
+  };
+  const nextSpeed = () => {
+    const next = SPEEDS[(SPEEDS.indexOf((now?.rate ?? speed) as (typeof SPEEDS)[number]) + 1) % SPEEDS.length] ?? 1;
+    setSpeed(next);
+    setVoiceRate(uri, next);
+  };
+  if (now?.failed)
+    return (
+      <PressableScale accessibilityRole="button" onPress={toggle} style={styles.row}>
+        <View style={[styles.btn, { borderColor: fg }]}>
+          <Icon name="RotateCcw" size={15} color={fg} />
+        </View>
+        <Text variant="second" color={fg} style={{ flex: 1 }}>
+          Couldn't play this voice note. Tap to try again.
+        </Text>
+      </PressableScale>
+    );
+  return (
+    <VoiceRow
+      src={uri.split("#")[0]}
+      loading={!!now?.loading}
+      fg={fg}
+      playing={playing}
+      at={now?.at ?? 0}
+      total={total}
+      speed={(now?.rate as (typeof SPEEDS)[number]) ?? speed}
+      onToggle={toggle}
+      onSpeed={nextSpeed}
+      onSeek={(t) => (now ? seekVoice(uri, t) : undefined)}
+    />
+  );
+}
+
+/** Its own player, for a draft or a view-once voice note: it stops when you leave. */
+function LocalVoice({ uri, content, fg }: { uri: string; content: string; fg: string }) {
   const src = uri.split("#")[0];
   const player = useAudioPlayer(src, { updateInterval: 100 });
   const status = useAudioPlayerStatus(player);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
-  const [scrub, setScrub] = useState<number | null>(null);
-  const [w, setW] = useState(0);
-  const width = useRef(0);
-  // The same bars the web draws for this recording before it has read the sound.
-  const peaks = useMemo(() => fallbackPeaks(src, BARS), [src]);
   const total = status.duration || fromLabel(content);
-  const at = scrub ?? (status.currentTime || 0);
+  const at = status.currentTime || 0;
   const playing = status.playing;
-  const share = total ? Math.min(1, at / total) : 0;
 
   // Starting this voice note stops any other one that's playing.
   const id = useId();
@@ -58,6 +103,51 @@ export function VoicePlayer({ uri, content, fg }: { uri: string; content: string
     setSpeed(next);
     player.setPlaybackRate(next);
   };
+  return (
+    <VoiceRow
+      src={src}
+      fg={fg}
+      playing={playing}
+      at={at}
+      total={total}
+      speed={speed}
+      onToggle={toggle}
+      onSpeed={nextSpeed}
+      onSeek={(t) => player.seekTo(t)}
+    />
+  );
+}
+
+function VoiceRow({
+  src,
+  loading = false,
+  fg,
+  playing,
+  at: playedAt,
+  total,
+  speed,
+  onToggle,
+  onSpeed,
+  onSeek,
+}: {
+  src: string;
+  loading?: boolean;
+  fg: string;
+  playing: boolean;
+  at: number;
+  total: number;
+  speed: number;
+  onToggle: () => void;
+  onSpeed: () => void;
+  onSeek: (t: number) => void;
+}) {
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [w, setW] = useState(0);
+  const width = useRef(0);
+  // The same bars the web draws for this recording before it has read the sound.
+  const peaks = useMemo(() => fallbackPeaks(src, BARS), [src]);
+  const at = scrub ?? playedAt;
+  const share = total ? Math.min(1, at / total) : 0;
   const timeAt = (x: number) => (width.current && total ? Math.max(0, Math.min(total, (x / width.current) * total)) : 0);
   const pan = usePanGesture({
     runOnJS: true,
@@ -67,7 +157,7 @@ export function VoicePlayer({ uri, content, fg }: { uri: string; content: string
     onDeactivate: (e) => {
       const t = timeAt(e.x);
       setScrub(null);
-      player.seekTo(t);
+      onSeek(t);
     },
   });
 
@@ -79,11 +169,11 @@ export function VoicePlayer({ uri, content, fg }: { uri: string; content: string
         accessibilityRole="button"
         accessibilityLabel={playing ? "Pause" : "Play voice message"}
         scaleTo={0.88}
-        onPress={toggle}
+        onPress={onToggle}
         hitSlop={8}
         style={[styles.btn, { borderColor: fg }]}
       >
-        <Icon name={playing ? "Pause" : "Play"} size={15} color={fg} solid />
+        {loading ? <ActivityIndicator size="small" color={fg} /> : <Icon name={playing ? "Pause" : "Play"} size={15} color={fg} solid />}
       </PressableScale>
       <View style={{ flex: 1, gap: 2 }}>
         <GestureDetector gesture={pan}>
@@ -112,7 +202,7 @@ export function VoicePlayer({ uri, content, fg }: { uri: string; content: string
         <PressableScale
           accessibilityRole="button"
           accessibilityLabel={`Playback speed ${speed} times`}
-          onPress={nextSpeed}
+          onPress={onSpeed}
           scaleTo={0.9}
           hitSlop={6}
           style={[styles.speed, { borderColor: fg }]}

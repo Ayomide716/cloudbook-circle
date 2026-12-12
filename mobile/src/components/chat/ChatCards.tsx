@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import { Linking, StyleSheet, View } from "react-native";
 import * as FS from "expo-file-system/legacy";
 import * as IntentLauncher from "expo-intent-launcher";
+import { backFromOtherApp, noteLeavingForOtherApp } from "@/lib/resume";
 import { smallPhoto } from "@shared/photo-sizes";
 import { PressableScale } from "@/components/PressableScale";
 import { MapView } from "@/components/MapView";
@@ -149,17 +150,25 @@ async function openFile(f: ChatFile, toast: ReturnType<typeof useToast>) {
     toast.show("Couldn't download this file. Check your connection and try again.", "error");
     return;
   }
+  // If Android closes Ember while the other app is open, Ember comes back to this chat.
+  await noteLeavingForOtherApp();
   try {
     const uri = await FS.getContentUriAsync(local);
     await IntentLauncher.startActivityAsync("android.intent.action.VIEW", { data: uri, flags: 1, type });
+    backFromOtherApp();
   } catch {
     try {
       // No app for this exact kind: let Android offer any app that opens files.
       const uri = await FS.getContentUriAsync(local);
       await IntentLauncher.startActivityAsync("android.intent.action.VIEW", { data: uri, flags: 1, type: "*/*" });
+      backFromOtherApp();
     } catch {
+      backFromOtherApp();
       const kind = kindOf(f.name);
-      toast.show(`No app on your phone opens ${kind === "FILE" ? "this kind of file" : `${kind} files`}. Install one from the Play Store, then try again.`, "error");
+      toast.show(
+        `No app on your phone opens ${kind === "FILE" ? "this kind of file" : `${kind} files`}. Install one from the Play Store, then try again.`,
+        "error"
+      );
     }
   }
 }
@@ -199,7 +208,19 @@ export function FileCard({ file, mine, onHold }: { file: ChatFile; mine: boolean
 }
 
 /** A poll: tap an option to vote (again to take it back); counts and bars update live. */
-export function PollCard({ messageId, poll, me, mine, onHold }: { messageId: string; poll: ChatPoll; me: string; mine: boolean; onHold?: () => void }) {
+export function PollCard({
+  messageId,
+  poll,
+  me,
+  mine,
+  onHold,
+}: {
+  messageId: string;
+  poll: ChatPoll;
+  me: string;
+  mine: boolean;
+  onHold?: () => void;
+}) {
   const { colors } = useTheme();
   const { votes, mine: picked, vote } = useMessageVotes(messageId, me);
   const fg = mine ? "#fff" : colors.foreground;
@@ -297,7 +318,13 @@ export function ContactCard({ name, phone, mine, onHold }: { name: string; phone
   const digits = phone.replace(/[^\d+]/g, "");
   return (
     <View style={[styles.contact, { backgroundColor: mine ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)" }]}>
-      <PressableScale scaleTo={0.98} onLongPress={onHold} delayLongPress={320} style={styles.contactTop} accessibilityLabel={`Contact ${name}`}>
+      <PressableScale
+        scaleTo={0.98}
+        onLongPress={onHold}
+        delayLongPress={320}
+        style={styles.contactTop}
+        accessibilityLabel={`Contact ${name}`}
+      >
         <View style={[styles.fileIcon, { backgroundColor: mine ? "rgba(255,255,255,0.16)" : colors.secondary, borderRadius: 22 }]}>
           <Icon name="User" size={22} color={fg} />
         </View>
@@ -377,7 +404,15 @@ export function SharedCard({ item, mine, onHold }: { item: SharedRef; mine: bool
 }
 
 const styles = StyleSheet.create({
-  quote: { flexDirection: "row", alignSelf: "stretch", minWidth: 190, borderRadius: 12, overflow: "hidden", marginBottom: 6, minHeight: 52 },
+  quote: {
+    flexDirection: "row",
+    alignSelf: "stretch",
+    minWidth: 190,
+    borderRadius: 12,
+    overflow: "hidden",
+    marginBottom: 6,
+    minHeight: 52,
+  },
   bar: { width: 4 },
   quoteText: { flexGrow: 1, flexShrink: 1, paddingHorizontal: 10, paddingVertical: 7, gap: 2, justifyContent: "center" },
   who: { fontFamily: fonts.sansSemiBold, fontSize: 14 },
@@ -397,7 +432,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   label: { fontFamily: fonts.sansMedium, fontSize: 12, marginTop: 4 },
-  file: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderRadius: 14, marginBottom: 6, minWidth: 220, maxWidth: 280 },
+  file: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 10,
+    borderRadius: 14,
+    marginBottom: 6,
+    minWidth: 220,
+    maxWidth: 280,
+  },
   fileIcon: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   poll: { gap: 8, minWidth: 240, maxWidth: 290, paddingVertical: 4, marginBottom: 4 },
   pollRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
@@ -408,11 +452,28 @@ const styles = StyleSheet.create({
   contactTop: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10 },
   contactActions: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth },
   contactAction: { flex: 1, textAlign: "center", paddingVertical: 10, fontFamily: fonts.sansSemiBold, fontSize: 14 },
-  contactBtn: { alignItems: "center", paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255,255,255,0.18)" },
+  contactBtn: {
+    alignItems: "center",
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.18)",
+  },
 });
 
 /** Live location: moves as the person does, until it ends; a tap opens the latest place in Maps. */
-export function LiveLocationCard({ id, lat, lng, mine, onHold }: { id: string; lat: number; lng: number; mine: boolean; onHold?: () => void }) {
+export function LiveLocationCard({
+  id,
+  lat,
+  lng,
+  mine,
+  onHold,
+}: {
+  id: string;
+  lat: number;
+  lng: number;
+  mine: boolean;
+  onHold?: () => void;
+}) {
   const { colors } = useTheme();
   const { row, live } = useLiveRow(id);
   const sharing = useLiveShare();
@@ -424,10 +485,24 @@ export function LiveLocationCard({ id, lat, lng, mine, onHold }: { id: string; l
   const ago = row ? Math.max(0, Math.round((Date.now() - Date.parse(row.updated_at)) / 60_000)) : 0;
   return (
     <View style={[styles.contact, { backgroundColor: mine ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)" }]}>
-      <PressableScale scaleTo={0.98} onPress={open} onLongPress={onHold} delayLongPress={320} style={{ padding: 6, paddingBottom: 0 }} accessibilityLabel="Live location. Open the map">
+      <PressableScale
+        scaleTo={0.98}
+        onPress={open}
+        onLongPress={onHold}
+        delayLongPress={320}
+        style={{ padding: 6, paddingBottom: 0 }}
+        accessibilityLabel="Live location. Open the map"
+      >
         <MapView lat={at.lat} lng={at.lng} width={238} height={120} zoom={15} live={live} radius={10} />
       </PressableScale>
-      <PressableScale scaleTo={0.98} onPress={open} onLongPress={onHold} delayLongPress={320} style={styles.contactTop} accessibilityLabel="Live location details">
+      <PressableScale
+        scaleTo={0.98}
+        onPress={open}
+        onLongPress={onHold}
+        delayLongPress={320}
+        style={styles.contactTop}
+        accessibilityLabel="Live location details"
+      >
         <View style={[styles.fileIcon, { backgroundColor: live ? "#34A853" : mine ? "rgba(255,255,255,0.16)" : colors.secondary }]}>
           <Icon name="MapPin" size={22} color={live ? "#fff" : sub} solid={live} />
         </View>

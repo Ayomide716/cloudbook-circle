@@ -9,8 +9,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { SplashOverlay } from "@/components/SplashOverlay";
 import { ConfirmProvider } from "@/components/Confirm";
-import { ToastProvider } from "@/components/Toast";
+import { ToastProvider, useToast } from "@/components/Toast";
 import { MiniPlayer } from "@/components/video/MiniPlayer";
+import { VoiceNowBar } from "@/components/chat/VoiceNowBar";
+import { PortalHost } from "@/components/Portal";
 import { UploadCorner } from "@/components/UploadCorner";
 import { CallProvider } from "@/lib/calls/CallProvider";
 import { ActiveCallHost, ReturnToCallBar } from "@/lib/calls/ActiveCall";
@@ -18,7 +20,8 @@ import { persistOptions, queryClient } from "@/lib/query";
 import { SessionProvider, useSession } from "@/lib/session";
 import { initSentry, wrapRoot } from "@/lib/sentry";
 import { usePresence } from "@/lib/presence";
-import { setPushPath, signOut, usePush } from "@/lib/push";
+import { useChatsLive } from "@/lib/chats";
+import { getPushPath, setPushPath, signOut, usePush } from "@/lib/push";
 import { useShareIn } from "@/lib/share-in";
 import { usePhoneExtras } from "@/lib/phone-extras";
 import { useBanCheck } from "@/lib/admin";
@@ -32,6 +35,8 @@ import { setViewer } from "@/lib/views";
 import { Alert } from "react-native";
 import { preloadSounds } from "@/lib/sounds";
 import { startBackgroundSweep } from "@/lib/background-sweep";
+import { resumeAfterOtherApp } from "@/lib/resume";
+import { startBackButton } from "@/lib/back-button";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 
 // The plain system launch screen stays up until the fonts are in; then the "ember." splash takes over.
@@ -70,6 +75,8 @@ function RootLayout() {
                     <ActiveCallHost>
                       <Shell />
                       <ReturnToCallBar />
+                      <VoiceNowBar />
+                      <PortalHost />
                       <MiniPlayer />
                     </ActiveCallHost>
                   </CallProvider>
@@ -92,6 +99,7 @@ function Shell() {
   useShareIn(signedIn);
   usePhoneExtras(session?.user.id ?? null);
   usePresence(session?.user.id ?? null);
+  useChatsLive(session?.user.id ?? null);
   useBanCheck(session?.user.id, (info) => {
     const until = info.until
       ? new Date(info.until).toLocaleDateString(undefined, { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })
@@ -107,6 +115,12 @@ function Shell() {
   });
   const path = usePathname();
   useEffect(() => setPushPath(path), [path]);
+  const toast = useToast();
+  useEffect(() => startBackButton(getPushPath, (t) => toast.show(t)), [toast]);
+  // Android closed Ember while a file was open in another app: back to that chat.
+  useEffect(() => {
+    if (signedIn && ready) resumeAfterOtherApp();
+  }, [signedIn, ready]);
   return (
     <>
       {ready && (

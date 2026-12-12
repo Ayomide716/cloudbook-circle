@@ -22,12 +22,20 @@ export const MESSAGE_CATEGORY = "ember_message";
 export const CHANNELS = [
   { id: "ember_messages", name: "Messages", importance: Notifications.AndroidImportance.HIGH, vibrate: [0, 180] },
   { id: "ember_groups", name: "Group chats and groups", importance: Notifications.AndroidImportance.HIGH, vibrate: [0, 180] },
-  { id: "ember_likes", name: "Likes and reactions", importance: Notifications.AndroidImportance.DEFAULT, vibrate: [0, 80] },
-  { id: "ember_comments", name: "Comments, mentions and tags", importance: Notifications.AndroidImportance.HIGH, vibrate: [0, 120] },
-  { id: "ember_friends", name: "Friend requests", importance: Notifications.AndroidImportance.DEFAULT, vibrate: [0, 120] },
+  // Likes, friends and other activity pop up at the top too (since Update 20). Android won't let
+  // an app raise a channel it already made, so these are new "_v2" channels; the old ones go.
+  { id: "ember_likes_v2", name: "Likes and reactions", importance: Notifications.AndroidImportance.HIGH, vibrate: [0, 80] },
+  {
+    id: "ember_comments",
+    name: "Comments, replies, mentions and tags",
+    importance: Notifications.AndroidImportance.HIGH,
+    vibrate: [0, 120],
+  },
+  { id: "ember_friends_v2", name: "Friend requests", importance: Notifications.AndroidImportance.HIGH, vibrate: [0, 120] },
   { id: "ember_reminders", name: "Birthdays and memories", importance: Notifications.AndroidImportance.DEFAULT, vibrate: [0, 80] },
-  { id: "ember_other", name: "Other activity", importance: Notifications.AndroidImportance.DEFAULT, vibrate: [0, 80] },
+  { id: "ember_other_v2", name: "Other activity", importance: Notifications.AndroidImportance.HIGH, vibrate: [0, 80] },
 ] as const;
+const RETIRED = ["ember_likes", "ember_friends", "ember_other"];
 
 /** Sets up the message channels and the Reply / Mark as read buttons. Safe to call often. */
 export async function setUpMessageChannels() {
@@ -42,6 +50,7 @@ export async function setUpMessageChannels() {
       })
     )
   );
+  await Promise.all(RETIRED.map((id) => Notifications.deleteNotificationChannelAsync(id).catch(() => {})));
   await Notifications.setNotificationCategoryAsync(MESSAGE_CATEGORY, [
     {
       identifier: "reply",
@@ -53,21 +62,48 @@ export async function setUpMessageChannels() {
   ]);
 }
 
-/** A direct message that came as data (the new app's way): shown here with Reply and Mark as read. */
+/**
+ * What a message says in its alert, as WhatsApp shows it: the words, or what kind of thing it is.
+ * "🎤 Voice message (0:12)" becomes "🎤 Voice note (0:12)", a photo "📷 Photo", a place or a
+ * contact just its first line (not the map link or the number).
+ */
+export function previewOf(body: string): string {
+  const one = (t: string) => {
+    const s = t.trim();
+    if (/^🎤 Voice message/.test(s)) return s.replace("🎤 Voice message", "🎤 Voice note");
+    if (s === "Sent a photo") return "📷 Photo";
+    if (/^(📍|👤)/.test(s)) return s.split("\n")[0];
+    return s;
+  };
+  // A group's alert is "Name: what they sent".
+  const m = body.match(/^([^:\n]{1,40}): ([\s\S]*)$/);
+  return m ? `${m[1]}: ${one(m[2])}` : one(body);
+}
+
+/**
+ * A message that came as data (the new app's way), shown here: a direct message with Reply and
+ * Mark as read, a group message without them. Each new one pops up at the top of the screen:
+ * the chat's last alert is taken away first, because Android shows an alert that only changes
+ * quietly, and a voice note that came after a text never popped up.
+ */
 export async function showMessage(d: Record<string, string>) {
-  const sender = new URLSearchParams((d.url ?? "").split("?")[1] ?? "").get("user");
-  if (!sender) return;
+  const q = new URLSearchParams((d.url ?? "").split("?")[1] ?? "");
+  const sender = q.get("user");
+  const group = q.get("group");
+  if (!sender && !group) return;
   await setUpMessageChannels().catch(() => {});
+  const identifier = d.tag || (sender ? `dm-${sender}` : `group-${group}`);
+  await Notifications.dismissNotificationAsync(identifier).catch(() => {});
   await Notifications.scheduleNotificationAsync({
-    identifier: d.tag || `dm-${sender}`,
+    identifier,
     content: {
       title: d.title || "Ember",
-      body: d.body || "Sent a message",
-      data: { url: d.url, type: "message", sender },
-      categoryIdentifier: MESSAGE_CATEGORY,
+      body: previewOf(d.body || "Sent a message"),
+      data: sender ? { url: d.url, type: "message", sender } : { url: d.url, type: "message", group },
+      ...(sender ? { categoryIdentifier: MESSAGE_CATEGORY } : {}),
       priority: Notifications.AndroidNotificationPriority.HIGH,
     },
-    trigger: { channelId: "ember_messages" },
+    trigger: { channelId: group ? "ember_groups" : "ember_messages" },
   });
 }
 
@@ -146,7 +182,12 @@ TaskManager.defineTask<Notifications.NotificationTaskPayload>(PUSH_TASK, async (
   if ("actionIdentifier" in data) {
     // Reply or Mark as read on a message notification, with Ember closed.
     const r = data as unknown as Notifications.NotificationResponse;
-    await messageAction(r.actionIdentifier, (r.notification.request.content.data ?? {}) as Record<string, unknown>, r.userText, r.notification.request.identifier).catch(() => {});
+    await messageAction(
+      r.actionIdentifier,
+      (r.notification.request.content.data ?? {}) as Record<string, unknown>,
+      r.userText,
+      r.notification.request.identifier
+    ).catch(() => {});
     return Notifications.BackgroundNotificationTaskResult.NewData;
   }
   const raw = readData(data);

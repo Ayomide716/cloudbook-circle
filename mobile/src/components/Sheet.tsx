@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Keyboard, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Portal } from "./Portal";
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -24,6 +25,11 @@ type Props = {
   keyboard?: "lift" | "inset";
   /** A title row that, with the grabber, can be dragged to move or close the sheet. */
   header?: ReactNode;
+  /**
+   * "modal" (default): its own window, above everything. "app": drawn in Ember's own window,
+   * where the keyboard is reported reliably, for a sheet whose text box must sit on the keyboard.
+   */
+  window?: "modal" | "app";
   children: ReactNode;
 };
 
@@ -38,7 +44,17 @@ const OPEN_MS = 240;
 const CLOSE_MS = 180;
 export const keyboardHeight = () => lastKeyboard;
 
-export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard = true, keyboard = "lift", header, children }: Props) {
+export function Sheet({
+  open,
+  onClose,
+  height = 0.72,
+  expandTo,
+  riseOnKeyboard = true,
+  keyboard = "lift",
+  header,
+  window = "modal",
+  children,
+}: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
@@ -178,9 +194,20 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
     paddingBottom: keyboard === "inset" ? 40 + Math.max(insets.bottom, kb.value) : bottomPad,
   }));
 
+  // In the app's window, Back closes the sheet (a Modal gets that from onRequestClose).
+  useEffect(() => {
+    if (!open || window !== "app") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, window, onClose]);
+
   if (!mounted) return null;
+  const Wrap = window === "app" ? AppWindow : ModalWindow;
   return (
-    <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+    <Wrap onClose={onClose}>
       {/* On Android a Modal is its own window, outside the app's gesture root: without this the
           drag-down never fired and a sheet only closed with a tap outside it. */}
       <GestureHandlerRootView style={styles.flexFill}>
@@ -224,8 +251,20 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
           </Animated.View>
         </Animated.View>
       </GestureHandlerRootView>
+    </Wrap>
+  );
+}
+
+function ModalWindow({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  return (
+    <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+      {children}
     </Modal>
   );
+}
+
+function AppWindow({ children }: { onClose: () => void; children: ReactNode }) {
+  return <Portal>{children}</Portal>;
 }
 
 const styles = StyleSheet.create({

@@ -9,6 +9,13 @@ export function nowPlaying(id: string, stop: () => void) {
   current = { id, stop };
 }
 
+/** A video started: whatever sound was playing (a voice note) stops, so only one thing plays. */
+export function stopAnySound() {
+  const c = current;
+  current = null;
+  c?.stop();
+}
+
 /** Call when it stops on its own or goes away. */
 export function stoppedPlaying(id: string) {
   if (current?.id === id) current = null;

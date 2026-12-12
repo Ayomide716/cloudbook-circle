@@ -37,6 +37,10 @@ const BADGE: Record<string, IconName> = {
   like: "Heart",
   reaction: "Heart",
   comment: "MessageCircle",
+  reply: "MessageCircle",
+  reel_like: "Heart",
+  reel_comment: "MessageCircle",
+  story_reaction: "Heart",
   tag: "Tag",
   mention: "Tag",
   friend_request: "UserPlus",
@@ -106,8 +110,10 @@ export default function Notifications() {
         .eq("id", n.id)
         .then(() => {});
     }
-    if (["like", "reaction", "comment", "tag", "mention"].includes(n.type) && n.related_id)
+    if (["like", "reaction", "comment", "reply", "tag", "mention"].includes(n.type) && n.related_id)
       router.push({ pathname: "/post/[id]", params: { id: n.related_id } });
+    else if ((n.type === "reel_like" || n.type === "reel_comment") && n.related_id)
+      router.push({ pathname: "/(tabs)/reels", params: { reel: n.related_id } });
     else if (n.type === "friend_request") router.push("/friends");
     else if (n.type === "friend_accepted" && n.actor) router.push({ pathname: "/profile/[id]", params: { id: n.actor.id } });
     else if (n.type === "event_reminder") router.push({ pathname: "/events", params: n.related_id ? { event: n.related_id } : {} });

@@ -23,7 +23,18 @@ import { useToast } from "../Toast";
 import { ChatVideo } from "./ChatVideo";
 import { contactOf, liveOf, locationOf, readPoll } from "@/lib/message-votes";
 import { useUserId } from "@/lib/session";
-import { ContactCard, FileCard, LiveLocationCard, LocationCard, MessageQuote, PollCard, openRepliedStory, readFile, SharedCard, StoryQuote } from "./ChatCards";
+import {
+  ContactCard,
+  FileCard,
+  LiveLocationCard,
+  LocationCard,
+  MessageQuote,
+  PollCard,
+  openRepliedStory,
+  readFile,
+  SharedCard,
+  StoryQuote,
+} from "./ChatCards";
 import { Ticks } from "./Ticks";
 import { VoicePlayer } from "./VoicePlayer";
 
@@ -84,7 +95,28 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([],
  * with a tail only on the last of a run. Swipe it right to reply (a tick at the threshold);
  * hold it for reactions and actions. A sent bubble grows out of the composer and settles.
  */
-export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry, onOpenMedia, onOpenOnce, album, tint, otherName = "Them", reactions, onReact, starred, pinned, selecting, selected, onSelect }: Props) {
+export const Bubble = memo(function Bubble({
+  m,
+  mine,
+  last,
+  first,
+  quoted,
+  onLongPress,
+  onReply,
+  onRetry,
+  onOpenMedia,
+  onOpenOnce,
+  album,
+  tint,
+  otherName = "Them",
+  reactions,
+  onReact,
+  starred,
+  pinned,
+  selecting,
+  selected,
+  onSelect,
+}: Props) {
   const { colors } = useTheme();
   const toast = useToast();
   const x = useSharedValue(0);
@@ -140,7 +172,16 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   const video = !grid && !!media && isVideoMsg(m);
   const photo = media && !video && !grid ? media : null;
   // "GIF" and the other stand-ins for a picture aren't shown as words under it.
-  const words = (doc && m.content.startsWith("📄")) || poll || place || live || person ? "" : story ? story.text : shared ? shared.note : media && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
+  const words =
+    (doc && m.content.startsWith("📄")) || poll || place || live || person
+      ? ""
+      : story
+        ? story.text
+        : shared
+          ? shared.note
+          : media && PLACEHOLDERS.includes(m.content.trim())
+            ? ""
+            : m.content;
   // Who wrote the message this one quotes: you, or the other person.
   const quotedMine = quoted ? (quoted.sender_id === m.sender_id) === mine : false;
   const r = 20;
@@ -153,30 +194,32 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   const inner = Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, Math.max(3, v - FRAME)]));
   const bareMedia = !!media && !words.trim();
   const metaColor = mine || (framed && !words.trim() && !!media) ? "rgba(255,255,255,0.8)" : colors.mutedForeground;
-  const meta = last || starred || pinned ? (
-    <>
-      {pinned && <Icon name="Pin" size={11} color={metaColor} />}
-      {starred && <Icon name="Star" size={11} color={metaColor} solid />}
-      {m.edited && !m.deleted_at && (
-        <Text style={styles.metaText} color={mine || (framed && bareMedia) ? "rgba(255,255,255,0.75)" : colors.mutedForeground}>
-          edited
-        </Text>
-      )}
-      {last && (
-        <Text style={styles.metaText} color={mine || (framed && bareMedia) ? "rgba(255,255,255,0.8)" : colors.mutedForeground}>
-          {m._failed ? "Not sent · tap to retry" : m._queued ? "Waiting for connection" : m._local ? "Sending…" : time(m.created_at)}
-        </Text>
-      )}
-      {last && mine && !m._local && !m.deleted_at && <Ticks read={!!m.read} delivered={!!m.delivered_at} light />}
-    </>
-  ) : null;
+  const meta =
+    last || starred || pinned ? (
+      <>
+        {pinned && <Icon name="Pin" size={11} color={metaColor} />}
+        {starred && <Icon name="Star" size={11} color={metaColor} solid />}
+        {m.edited && !m.deleted_at && (
+          <Text style={styles.metaText} color={mine || (framed && bareMedia) ? "rgba(255,255,255,0.75)" : colors.mutedForeground}>
+            edited
+          </Text>
+        )}
+        {last && (
+          <Text style={styles.metaText} color={mine || (framed && bareMedia) ? "rgba(255,255,255,0.8)" : colors.mutedForeground}>
+            {m._failed ? "Not sent · tap to retry" : m._queued ? "Waiting for connection" : m._local ? "Sending…" : time(m.created_at)}
+          </Text>
+        )}
+        {last && mine && !m._local && !m.deleted_at && <Ticks read={!!m.read} delivered={!!m.delivered_at} light />}
+      </>
+    ) : null;
   // A photo with no words carries its time on the photo itself, over a soft dark fade.
-  const metaOnPhoto = framed && bareMedia && meta ? (
-    <>
-      <LinearGradient colors={["transparent", "rgba(0,0,0,0.45)"]} style={styles.fade} pointerEvents="none" />
-      <View style={styles.metaPhoto}>{meta}</View>
-    </>
-  ) : null;
+  const metaOnPhoto =
+    framed && bareMedia && meta ? (
+      <>
+        <LinearGradient colors={["transparent", "rgba(0,0,0,0.45)"]} style={styles.fade} pointerEvents="none" />
+        <View style={styles.metaPhoto}>{meta}</View>
+      </>
+    ) : null;
 
   return (
     <View
@@ -212,12 +255,12 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               selecting
                 ? () => onSelect?.(m)
                 : m._failed && onRetry
-                ? () => onRetry(m)
-                : once && !mine && !m.view_once_opened_at && onOpenOnce
-                  ? () => onOpenOnce(m)
-                  : photo && onOpenMedia
-                    ? () => onOpenMedia({ uri: photo, video: false })
-                    : undefined
+                  ? () => onRetry(m)
+                  : once && !mine && !m.view_once_opened_at && onOpenOnce
+                    ? () => onOpenOnce(m)
+                    : photo && onOpenMedia
+                      ? () => onOpenMedia({ uri: photo, video: false })
+                      : undefined
             }
             style={[
               styles.bubble,
@@ -246,7 +289,11 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
             {quoted && !m.deleted_at && (
               <MessageQuote
                 who={quotedMine ? "You" : otherName}
-                text={quoted.deleted_at ? "Deleted message" : storyReplyOf(quoted)?.text || sharedOf(quoted.content)?.note || quoted.content || "Photo"}
+                text={
+                  quoted.deleted_at
+                    ? "Deleted message"
+                    : storyReplyOf(quoted)?.text || sharedOf(quoted.content)?.note || quoted.content || "Photo"
+                }
                 mine={mine}
               />
             )}
@@ -285,7 +332,15 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 {metaOnPhoto}
               </AlbumGrid>
             )}
-            {video && <ChatVideo uri={media!} mine={mine} progressKey={m._local ? media : null} onHold={hold} onOpen={onOpenMedia ? () => onOpenMedia({ uri: media!, video: true }) : undefined} />}
+            {video && (
+              <ChatVideo
+                uri={media!}
+                mine={mine}
+                progressKey={m._local ? media : null}
+                onHold={hold}
+                onOpen={onOpenMedia ? () => onOpenMedia({ uri: media!, video: true }) : undefined}
+              />
+            )}
             {once ? (
               <OnceRow kind={once} mine={mine} opened={!!m.view_once_opened_at} fg={fg} />
             ) : m.deleted_at ? (
@@ -293,7 +348,12 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 {mine ? "You deleted this message" : "This message was deleted"}
               </Text>
             ) : isVoice ? (
-              <VoicePlayer uri={m.image_url!} content={m.content} fg={fg} />
+              <VoicePlayer
+                uri={m.image_url!}
+                content={m.content}
+                fg={fg}
+                owner={{ who: mine ? "You" : otherName, chat: mine ? m.receiver_id : m.sender_id }}
+              />
             ) : bare ? null : words.trim() ? (
               <Text
                 variant="body"
@@ -305,7 +365,9 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               </Text>
             ) : null}
             {meta && !metaOnPhoto && (
-              <View style={[styles.meta, media && !words.trim() ? styles.metaOver : null, framed && words.trim() ? { paddingRight: 8 } : null]}>
+              <View
+                style={[styles.meta, media && !words.trim() ? styles.metaOver : null, framed && words.trim() ? { paddingRight: 8 } : null]}
+              >
                 {meta}
               </View>
             )}
@@ -316,7 +378,11 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               accessibilityRole="button"
               accessibilityLabel={`Reactions: ${reactions.map((r) => faceEmoji(r.reaction_type)).join(" ")}`}
               onPress={() => onReact?.(m, "")}
-              style={[styles.faces, { backgroundColor: colors.background, borderColor: colors.border }, mine ? { right: 10 } : { left: 10 }]}
+              style={[
+                styles.faces,
+                { backgroundColor: colors.background, borderColor: colors.border },
+                mine ? { right: 10 } : { left: 10 },
+              ]}
             >
               <Text style={styles.facesText}>{[...new Set(reactions.map((r) => faceEmoji(r.reaction_type)))].join("")}</Text>
               {reactions.length > 1 && (
@@ -339,21 +405,27 @@ function ChatPhoto({ uri, radius, mine, children }: { uri: string; radius: Corne
   const [ratio, setRatio] = useState(() => shapes.get(uri) ?? 0.88);
   const hold = useHoldPhoto(uri, mine);
   return (
-    <View style={[{ width: PHOTO_W, height: Math.round(PHOTO_W / ratio), overflow: "hidden", backgroundColor: "rgba(0,0,0,0.25)" }, radius]}>
-      {hold ? <TapToLoad uri={uri} /> : <Image
-        source={{ uri: smallPhoto(uri) }}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        transition={160}
-        cachePolicy="memory-disk"
-        onLoad={(e) => {
-          const { width, height } = e.source;
-          if (!width || !height) return;
-          const r = Math.min(1.6, Math.max(0.8, width / height));
-          shapes.set(uri, r);
-          setRatio(r);
-        }}
-      />}
+    <View
+      style={[{ width: PHOTO_W, height: Math.round(PHOTO_W / ratio), overflow: "hidden", backgroundColor: "rgba(0,0,0,0.25)" }, radius]}
+    >
+      {hold ? (
+        <TapToLoad uri={uri} />
+      ) : (
+        <Image
+          source={{ uri: smallPhoto(uri) }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={160}
+          cachePolicy="memory-disk"
+          onLoad={(e) => {
+            const { width, height } = e.source;
+            if (!width || !height) return;
+            const r = Math.min(1.6, Math.max(0.8, width / height));
+            shapes.set(uri, r);
+            setRatio(r);
+          }}
+        />
+      )}
       {children}
     </View>
   );
@@ -391,7 +463,11 @@ function AlbumGrid({
         delayLongPress={320}
         accessibilityLabel={video ? "Video" : "Photo"}
         onPress={
-          hold ? () => items.forEach((x) => x.image_url && loadPhoto(x.image_url)) : onOpen && m.image_url ? () => onOpen({ uri: m.image_url!, video }) : undefined
+          hold
+            ? () => items.forEach((x) => x.image_url && loadPhoto(x.image_url))
+            : onOpen && m.image_url
+              ? () => onOpen({ uri: m.image_url!, video })
+              : undefined
         }
         onLongPress={() => {
           haptic.hold();
@@ -463,7 +539,13 @@ function AlbumGrid({
 /** On mobile data with "Photos on Wi-Fi only": a tap downloads it. */
 function TapToLoad({ uri }: { uri: string }) {
   return (
-    <PressableScale scaleTo={0.97} accessibilityRole="button" accessibilityLabel="Load photo" onPress={() => loadPhoto(uri)} style={[StyleSheet.absoluteFill, styles.load]}>
+    <PressableScale
+      scaleTo={0.97}
+      accessibilityRole="button"
+      accessibilityLabel="Load photo"
+      onPress={() => loadPhoto(uri)}
+      style={[StyleSheet.absoluteFill, styles.load]}
+    >
       <View style={styles.loadPill}>
         <Icon name="Download" size={16} color="#fff" />
         <Text style={styles.loadText} color="#fff">

@@ -34,6 +34,8 @@ let currentPath = "";
 export const setPushPath = (path: string) => {
   currentPath = path;
 };
+/** The screen you're on (its path, with any id in it). */
+export const getPushPath = () => currentPath;
 
 /** The web addresses send-push uses, as the app's own screens. */
 export function routeFor(url: string | undefined | null): Href | null {
@@ -45,6 +47,7 @@ export function routeFor(url: string | undefined | null): Href | null {
   const post = path.match(/^\/post\/([\w-]+)$/);
   if (post) return { pathname: "/post/[id]", params: { id: post[1] } };
   if (path === "/friends") return "/friends";
+  if (path === "/reels") return q.get("reel") ? { pathname: "/(tabs)/reels", params: { reel: q.get("reel")! } } : "/reels";
   if (path === "/memories") return "/memories";
   if (path === "/wrapped") return q.get("period") ? { pathname: "/wrapped", params: { period: q.get("period")! } } : "/wrapped";
   if (path === "/groups") return "/groups";

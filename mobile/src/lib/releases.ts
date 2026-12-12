@@ -2,11 +2,29 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 19;
+export const CURRENT_UPDATE = 20;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 20,
+    date: "Dec 13, 2026",
+    title: "Voice notes that keep playing, and alerts for everything",
+    highlights: [
+      "Voice notes keep playing when you leave the chat, with a bar at the top saying whose it is. Only one plays at a time",
+      "A voice note that won't load tries again, then says so instead of doing nothing",
+      "Tapping the mic starts recording first time, and letting go of a hold sends straight away",
+      "Each new message pops up at the top of your screen, with what was sent: the words, Photo or Voice note (0:12). Group chats too",
+      "Alerts for replies to your comments, likes and comments on your reels, and reactions to your story. Likes and friend requests pop up too",
+      "Three dots in the chat while they type, and recording audio… or choosing a photo… at the top",
+      "New messages are already in the chat when you open it",
+      "You stay online for a minute when you pop out to pick a photo",
+      "Comments open at a steady height and the box sits right on top of the keyboard",
+      "Back (the button or the swipe) goes back one screen; on Home it asks before leaving Ember",
+      "Opening a file in another app brings you back to the same chat",
+    ],
+  },
   {
     update: 19,
     date: "Dec 12, 2026",

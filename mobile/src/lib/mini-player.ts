@@ -7,6 +7,7 @@
  */
 import type { VideoPlayer } from "expo-video";
 import { useEffect, useSyncExternalStore } from "react";
+import { stopAnySound } from "./now-playing";
 
 export type Mini = { postId: string; uri: string; time: number; ratio: number; muted: boolean };
 
@@ -36,12 +37,16 @@ export function closeMini() {
   emit();
 }
 
-/** Another video started playing: the small player closes, so only one plays at a time. */
+/** Another video started playing with sound: the small player and any voice note stop, so only one plays at a time. */
 export function useClosesMini(player: VideoPlayer | null | undefined) {
   useEffect(() => {
     if (!player) return;
     const sub = player.addListener("playingChange", ({ isPlaying }) => {
-      if (isPlaying) closeMini();
+      // A muted video in the feed playing on its own doesn't count: only one with sound.
+      if (isPlaying && !player.muted) {
+        closeMini();
+        stopAnySound();
+      }
     });
     return () => sub.remove();
   }, [player]);

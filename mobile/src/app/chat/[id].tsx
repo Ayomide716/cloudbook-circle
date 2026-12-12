@@ -15,6 +15,7 @@ import { LIVE_DURATIONS, startLive, stopLive, useLiveShare } from "@/lib/live-lo
 import { setNoScreenshots, useChatPrivacy } from "@/lib/chat-privacy";
 import { canLock, unlock } from "@/lib/biometrics";
 import { AttachSheet, type AttachItem, type AttachResult, type PickedDoc } from "@/components/chat/AttachPicker";
+import { TypingBubble } from "@/components/chat/TypingBubble";
 import { ChatCamera } from "@/components/chat/ChatCamera";
 import { MediaEditor } from "@/components/chat/MediaEditor";
 import { PollComposer } from "@/components/chat/PollComposer";
@@ -69,7 +70,16 @@ import { setUploadStage } from "@/lib/upload-progress";
 import { GIPHY_STICKER, stickerMessage } from "@/lib/stickers";
 import { useUserId } from "@/lib/session";
 import { TimerSheet, ScheduleSheet, ScheduledSheet } from "@/components/chat/ChatTiming";
-import { cancelScheduled, scheduleMessage, sendScheduledNow, setChatTimer, timerLabel, useChatTimer, useScheduled, whenLabel } from "@/lib/chat-timing";
+import {
+  cancelScheduled,
+  scheduleMessage,
+  sendScheduledNow,
+  setChatTimer,
+  timerLabel,
+  useChatTimer,
+  useScheduled,
+  whenLabel,
+} from "@/lib/chat-timing";
 import { clearVoiceDraft, draftsReady, getDraft, setTextDraft, setVoiceDraft, type VoiceDraft } from "@/lib/drafts";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -255,7 +265,13 @@ export default function Chat() {
       // Photos and videos sent together (within two minutes, no words until the last) become one album.
       let j = i;
       if (albumable(ms[i], true))
-        while (j + 1 < ms.length && albumable(ms[j], false) && albumable(ms[j + 1], true) && !ms[j + 1].reply_to && close(ms[j + 1], ms[j], 120_000))
+        while (
+          j + 1 < ms.length &&
+          albumable(ms[j], false) &&
+          albumable(ms[j + 1], true) &&
+          !ms[j + 1].reply_to &&
+          close(ms[j + 1], ms[j], 120_000)
+        )
           j++;
       const m = ms[j];
       const prev = ms[i - 1];
@@ -263,14 +279,21 @@ export default function Chat() {
       const d = at(ms[i]);
       if (!prev || at(prev).toDateString() !== d.toDateString())
         out.push({ kind: "day", label: dayLabel(d), key: `day-${d.toDateString()}` });
-      out.push({ kind: "msg", m, first: !close(prev, ms[i], 5 * 60_000), last: !close(next, m, 5 * 60_000), album: j > i ? ms.slice(i, j + 1) : undefined });
+      out.push({
+        kind: "msg",
+        m,
+        first: !close(prev, ms[i], 5 * 60_000),
+        last: !close(next, m, 5 * 60_000),
+        album: j > i ? ms.slice(i, j + 1) : undefined,
+      });
       i = j;
     }
     // "You changed the theme to Ocean", where it happened among the messages.
     if (chatTheme?.updated_at && chatTheme.theme) {
       const at = new Date(chatTheme.updated_at).getTime();
       const by = chatTheme.updated_by === me ? "You" : shownName.split(" ")[0] || "They";
-      const label = chatTheme.theme === "default" ? `${by} set the theme back to Ember` : `${by} changed the theme to ${themeLabel(chatTheme.theme)}`;
+      const label =
+        chatTheme.theme === "default" ? `${by} set the theme back to Ember` : `${by} changed the theme to ${themeLabel(chatTheme.theme)}`;
       const note: Row = { kind: "note", label, key: `theme-${chatTheme.updated_at}` };
       let idx = out.length;
       for (let k = out.length - 1; k >= 0; k--) {
@@ -374,12 +397,21 @@ export default function Chat() {
     if (!check.ok) return toast.show(check.reason, "error");
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
-    const name = d.name.normalize("NFC").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, 200) || "File";
+    const name =
+      d.name
+        .normalize("NFC")
+        .replace(/[\u0000-\u001f]+/g, " ")
+        .trim()
+        .slice(0, 200) || "File";
     thread
       .send({ content: `📄 ${name}`, reply_to: reply, file: { name, size: d.size, type: check.type, localUri: d.uri } }, () =>
-        uploadMedia("chat-files", d.uri, check.type, (p) => setUploadStage(d.uri, { phase: "sending", pct: p }), check.ext || undefined).finally(() =>
-          setUploadStage(d.uri, null)
-        )
+        uploadMedia(
+          "chat-files",
+          d.uri,
+          check.type,
+          (p) => setUploadStage(d.uri, { phase: "sending", pct: p }),
+          check.ext || undefined
+        ).finally(() => setUploadStage(d.uri, null))
       )
       .catch((e) => toast.show((e as Error).message, "error"));
   };
@@ -425,7 +457,9 @@ export default function Chat() {
       const phone = c.phoneNumbers?.find((n) => n.number)?.number;
       if (!phone) return toast.show("That contact has no phone number.");
       const name = c.name || [c.firstName, c.lastName].filter(Boolean).join(" ") || phone;
-      thread.send({ content: contactMessage(name, phone), reply_to: replyTo?.id ?? null }).catch((e) => toast.show((e as Error).message, "error"));
+      thread
+        .send({ content: contactMessage(name, phone), reply_to: replyTo?.id ?? null })
+        .catch((e) => toast.show((e as Error).message, "error"));
       setReplyTo(null);
     } catch {
       toast.show("Couldn't open your contacts.", "error");
@@ -434,6 +468,13 @@ export default function Chat() {
 
   // The paperclip: the attach sheet, which sends what you pick straight away (see AttachPicker).
   const [attach, setAttach] = useState(false);
+  // They see "recording audio…" or "choosing a photo…" while you do (a minute and a half at most).
+  useEffect(() => {
+    if (rec.active) typing.setActivity("recording", 8000);
+    else if (attach) typing.setActivity("choosing", 90_000);
+    else typing.setActivity(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rec.active, attach]);
   const sendAttach = ({ items, caption, hd, once }: AttachResult) => {
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
@@ -455,7 +496,10 @@ export default function Chat() {
                 const info = await FS.getInfoAsync(file);
                 const mb = info.exists ? info.size / 1048576 : 0;
                 if (mb > VIDEO_MAX_MB) {
-                  toast.show(`Videos up to ${VIDEO_MAX_MB} MB can be sent. This one is ${Math.round(mb)} MB${hd ? ", so try it without HD" : ""}.`, "error");
+                  toast.show(
+                    `Videos up to ${VIDEO_MAX_MB} MB can be sent. This one is ${Math.round(mb)} MB${hd ? ", so try it without HD" : ""}.`,
+                    "error"
+                  );
                   throw new Error("Too big");
                 }
                 setUploadStage(p.uri, { phase: "sending", pct: 0 });
@@ -616,7 +660,8 @@ export default function Chat() {
           toast.show("Copied");
         }),
       });
-    if (!viewOnceKind(m) && !m._local) out.push({ key: "forward", icon: "Forward", label: "Forward", onPress: after(() => setForwarding(group)) });
+    if (!viewOnceKind(m) && !m._local)
+      out.push({ key: "forward", icon: "Forward", label: "Forward", onPress: after(() => setForwarding(group)) });
     if (!m._local) {
       const pinned = pins.includes(m.id);
       out.push({
@@ -655,7 +700,12 @@ export default function Chat() {
         }),
       });
     if (own && !m._local) out.push({ key: "info", icon: "Info", label: "Info", onPress: after(() => setInfo(m)) });
-    out.push({ key: "select", icon: "CheckCircle", label: "Select", onPress: after(() => setSelected(new Map(group.map((x) => [x.id, x])))) });
+    out.push({
+      key: "select",
+      icon: "CheckCircle",
+      label: "Select",
+      onPress: after(() => setSelected(new Map(group.map((x) => [x.id, x])))),
+    });
     if (!own)
       out.push({
         key: "report",
@@ -663,7 +713,12 @@ export default function Chat() {
         label: "Report",
         danger: true,
         onPress: after(async () => {
-          const ok = await confirm({ title: "Report this message?", body: "Ember's team will look at it. They won't know it was you.", confirm: "Report", danger: true });
+          const ok = await confirm({
+            title: "Report this message?",
+            body: "Ember's team will look at it. They won't know it was you.",
+            confirm: "Report",
+            danger: true,
+          });
           if (!ok) return;
           reportMessage(me, m.id, "Reported from a chat")
             .then(() => toast.show("Reported. Thanks for telling us."))
@@ -730,7 +785,17 @@ export default function Chat() {
     []
   );
 
-  const sub = typing.theyType ? "typing…" : isOnline(status) ? "Online" : status?.last_seen ? lastSeen(status.last_seen) : "";
+  const sub = typing.theyDo
+    ? typing.theyDo === "recording"
+      ? "recording audio…"
+      : typing.theyDo === "choosing"
+        ? "choosing a photo…"
+        : "typing…"
+    : isOnline(status)
+      ? "Online"
+      : status?.last_seen
+        ? lastSeen(status.last_seen)
+        : "";
 
   return (
     <KeyboardAvoidingView style={[styles.flex, { backgroundColor: colors.background }]} behavior="padding">
@@ -752,35 +817,39 @@ export default function Chat() {
               }}
             />
           )}
-          <IconButton icon="Forward" label="Forward" variant="plain" onPress={() => setForwarding(chosen.filter((m) => !viewOnceKind(m) && !m.deleted_at))} />
+          <IconButton
+            icon="Forward"
+            label="Forward"
+            variant="plain"
+            onPress={() => setForwarding(chosen.filter((m) => !viewOnceKind(m) && !m.deleted_at))}
+          />
           <IconButton icon="Trash2" label="Delete" variant="plain" onPress={() => setDeleting(chosen)} />
         </View>
       ) : (
         <View style={[styles.head, { paddingTop: insets.top + 6, borderColor: colors.border }]}>
-        <BackButton />
-        <PressableScale scaleTo={0.98} style={styles.who} onPress={() => router.push({ pathname: "/profile/[id]", params: { id } })}>
-          <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={38} online={isOnline(status)} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Text variant="name" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {shownName || " "}
-              </Text>
-              {!!mute.data && <Icon name="BellOff" size={14} color={colors.mutedForeground} />}
-            </View>
-            {!!sub && (
-              <Animated.View key={sub} entering={FadeIn.duration(160)}>
-                <Text variant="second" tone={typing.theyType ? "primary" : "muted"} numberOfLines={1} style={{ fontSize: 12 }}>
-                  {sub}
+          <BackButton />
+          <PressableScale scaleTo={0.98} style={styles.who} onPress={() => router.push({ pathname: "/profile/[id]", params: { id } })}>
+            <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={38} online={isOnline(status)} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <Text variant="name" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {shownName || " "}
                 </Text>
-              </Animated.View>
-            )}
-          </View>
-        </PressableScale>
-        <IconButton icon="Phone" label="Voice call" variant="plain" onPress={() => call(true)} />
-        <IconButton icon="Video" label="Video call" variant="plain" onPress={() => call(false)} />
-        <IconButton icon="MoreHorizontal" label="Chat options" variant="plain" onPress={() => setChatMenu(true)} />
-      </View>
-
+                {!!mute.data && <Icon name="BellOff" size={14} color={colors.mutedForeground} />}
+              </View>
+              {!!sub && (
+                <Animated.View key={sub} entering={FadeIn.duration(160)}>
+                  <Text variant="second" tone={typing.theyType ? "primary" : "muted"} numberOfLines={1} style={{ fontSize: 12 }}>
+                    {sub}
+                  </Text>
+                </Animated.View>
+              )}
+            </View>
+          </PressableScale>
+          <IconButton icon="Phone" label="Voice call" variant="plain" onPress={() => call(true)} />
+          <IconButton icon="Video" label="Video call" variant="plain" onPress={() => call(false)} />
+          <IconButton icon="MoreHorizontal" label="Chat options" variant="plain" onPress={() => setChatMenu(true)} />
+        </View>
       )}
       {shownPin && !selected && (
         <PressableScale
@@ -815,97 +884,103 @@ export default function Chat() {
 
       <View style={styles.flex}>
         <WallpaperView w={wallpaper} />
-      {thread.loading ? (
-        <View style={{ flex: 1, justifyContent: "flex-end", padding: 16, gap: 10 }}>
-          <Skeleton w="55%" h={38} r={18} />
-          <Skeleton w="40%" h={38} r={18} style={{ alignSelf: "flex-end" }} />
-          <Skeleton w="62%" h={38} r={18} />
-        </View>
-      ) : (
-        <FlatList
-          ref={list}
-          inverted
-          data={rows}
-          initialNumToRender={12}
-          maxToRenderPerBatch={8}
-          windowSize={9}
-          onScrollToIndexFailed={(e) => {
-            list.current?.scrollToOffset({ offset: e.averageItemLength * e.index, animated: true });
-            setTimeout(() => list.current?.scrollToIndex({ index: e.index, viewPosition: 0.5, animated: true }), 350);
-          }}
-          keyExtractor={(r) => {
-            if (r.kind !== "msg") return r.key;
-            const head = r.album?.[0] ?? r.m;
-            return head._key ?? head.id;
-          }}
-          onEndReached={thread.loadOlder}
-          onEndReachedThreshold={0.4}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          contentContainerStyle={{ paddingVertical: 10 }}
-          ListFooterComponent={
-            !thread.more && thread.messages.length === 0 ? (
-              <View style={styles.hello}>
-                <PressableScale
-                  scaleTo={0.95}
-                  accessibilityLabel="Open their profile"
-                  onPress={() => router.push({ pathname: "/profile/[id]", params: { id } })}
-                >
-                  <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={72} />
-                </PressableScale>
-                <Text variant="sectionTitle" style={{ marginTop: 10 }}>
-                  {who?.person?.full_name}
-                </Text>
-                <Text variant="second" tone="muted">
-                  Say hello. Your messages show up here.
-                </Text>
-              </View>
-            ) : undefined
-          }
-          renderItem={({ item }) =>
-            item.kind === "note" ? (
-              <View style={styles.dayWrap}>
-                <View style={[styles.day, { backgroundColor: colors.secondary }]}>
-                  <Text variant="second" tone="muted" style={{ fontSize: 12, fontFamily: fonts.sansMedium }}>
-                    {item.label}
+        {thread.loading ? (
+          <View style={{ flex: 1, justifyContent: "flex-end", padding: 16, gap: 10 }}>
+            <Skeleton w="55%" h={38} r={18} />
+            <Skeleton w="40%" h={38} r={18} style={{ alignSelf: "flex-end" }} />
+            <Skeleton w="62%" h={38} r={18} />
+          </View>
+        ) : (
+          <FlatList
+            ref={list}
+            inverted
+            data={rows}
+            initialNumToRender={12}
+            maxToRenderPerBatch={8}
+            windowSize={9}
+            onScrollToIndexFailed={(e) => {
+              list.current?.scrollToOffset({ offset: e.averageItemLength * e.index, animated: true });
+              setTimeout(() => list.current?.scrollToIndex({ index: e.index, viewPosition: 0.5, animated: true }), 350);
+            }}
+            keyExtractor={(r) => {
+              if (r.kind !== "msg") return r.key;
+              const head = r.album?.[0] ?? r.m;
+              return head._key ?? head.id;
+            }}
+            onEndReached={thread.loadOlder}
+            onEndReachedThreshold={0.4}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            contentContainerStyle={{ paddingVertical: 10 }}
+            // The list is upside down: its header is the bottom, where their next message lands.
+            ListHeaderComponent={
+              typing.theyDo === "typing" || typing.theyDo === "recording" ? (
+                <TypingBubble recording={typing.theyDo === "recording"} />
+              ) : undefined
+            }
+            ListFooterComponent={
+              !thread.more && thread.messages.length === 0 ? (
+                <View style={styles.hello}>
+                  <PressableScale
+                    scaleTo={0.95}
+                    accessibilityLabel="Open their profile"
+                    onPress={() => router.push({ pathname: "/profile/[id]", params: { id } })}
+                  >
+                    <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={72} />
+                  </PressableScale>
+                  <Text variant="sectionTitle" style={{ marginTop: 10 }}>
+                    {who?.person?.full_name}
+                  </Text>
+                  <Text variant="second" tone="muted">
+                    Say hello. Your messages show up here.
                   </Text>
                 </View>
-              </View>
-            ) : item.kind === "day" ? (
-              <View style={styles.dayWrap}>
-                <View style={[styles.day, { backgroundColor: colors.secondary }]}>
-                  <Text variant="second" tone="muted" style={{ fontSize: 12, fontFamily: fonts.sansMedium }}>
-                    {item.label}
-                  </Text>
+              ) : undefined
+            }
+            renderItem={({ item }) =>
+              item.kind === "note" ? (
+                <View style={styles.dayWrap}>
+                  <View style={[styles.day, { backgroundColor: colors.secondary }]}>
+                    <Text variant="second" tone="muted" style={{ fontSize: 12, fontFamily: fonts.sansMedium }}>
+                      {item.label}
+                    </Text>
+                  </View>
                 </View>
-              </View>
-            ) : (
-              <Bubble
-                m={item.m}
-                mine={item.m.sender_id === me}
-                first={item.first}
-                last={item.last}
-                quoted={(item.album?.[0] ?? item.m).reply_to ? (byId.get((item.album?.[0] ?? item.m).reply_to!) ?? null) : null}
-                album={item.album}
-                tint={tint}
-                otherName={shownName.split(" ")[0] || "Them"}
-                reactions={reactions.get(item.m.id)}
-                onReact={stable.onFace}
-                starred={starred.has(item.m.id)}
-                pinned={pins.includes(item.m.id)}
-                selecting={!!selected}
-                selected={!!selected?.has(item.m.id)}
-                onSelect={stable.pick}
-                onLongPress={setHeld}
-                onOpenMedia={setViewing}
-                onOpenOnce={stable.openOnce}
-                onReply={stable.reply}
-                onRetry={stable.retry}
-              />
-            )
-          }
-        />
-      )}
+              ) : item.kind === "day" ? (
+                <View style={styles.dayWrap}>
+                  <View style={[styles.day, { backgroundColor: colors.secondary }]}>
+                    <Text variant="second" tone="muted" style={{ fontSize: 12, fontFamily: fonts.sansMedium }}>
+                      {item.label}
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <Bubble
+                  m={item.m}
+                  mine={item.m.sender_id === me}
+                  first={item.first}
+                  last={item.last}
+                  quoted={(item.album?.[0] ?? item.m).reply_to ? (byId.get((item.album?.[0] ?? item.m).reply_to!) ?? null) : null}
+                  album={item.album}
+                  tint={tint}
+                  otherName={shownName.split(" ")[0] || "Them"}
+                  reactions={reactions.get(item.m.id)}
+                  onReact={stable.onFace}
+                  starred={starred.has(item.m.id)}
+                  pinned={pins.includes(item.m.id)}
+                  selecting={!!selected}
+                  selected={!!selected?.has(item.m.id)}
+                  onSelect={stable.pick}
+                  onLongPress={setHeld}
+                  onOpenMedia={setViewing}
+                  onOpenOnce={stable.openOnce}
+                  onReply={stable.reply}
+                  onRetry={stable.retry}
+                />
+              )
+            }
+          />
+        )}
       </View>
 
       {editing && (
@@ -1010,51 +1085,51 @@ export default function Chat() {
           <VoiceHoldStrip rec={rec} />
         ) : (
           <>
-        <View style={[styles.pill, { backgroundColor: colors.secondary }]}>
-          <IconButton
-            icon={panel ? "Keyboard" : "Smile"}
-            label={panel ? "Show keyboard" : "Emoji, GIFs and stickers"}
-            variant="plain"
-            onPress={togglePanel}
-          />
-          <TextInput
-            ref={input}
-            value={text}
-            onChangeText={(t) => {
-              setText(t);
-              typing.onType();
-            }}
-            onFocus={() => setPanel(false)}
-            placeholder="Message"
-            placeholderTextColor={colors.mutedForeground}
-            selectionColor={colors.primary}
-            multiline
-            style={[styles.input, { color: colors.foreground }]}
-          />
-          <IconButton
-            icon="Paperclip"
-            label="Gallery, camera, location, contact, document and poll"
-            variant="plain"
-            onPress={() => {
-              Keyboard.dismiss();
-              setPanel(false);
-              setAttach(true);
-            }}
-          />
-          {/* Like WhatsApp: the camera steps aside while you type, to give the words room. */}
-          {!text.trim() && (
-            <IconButton
-              icon="Camera"
-              label="Camera"
-              variant="plain"
-              onPress={() => {
-                Keyboard.dismiss();
-                setPanel(false);
-                setCamera(true);
-              }}
-            />
-          )}
-        </View>
+            <View style={[styles.pill, { backgroundColor: colors.secondary }]}>
+              <IconButton
+                icon={panel ? "Keyboard" : "Smile"}
+                label={panel ? "Show keyboard" : "Emoji, GIFs and stickers"}
+                variant="plain"
+                onPress={togglePanel}
+              />
+              <TextInput
+                ref={input}
+                value={text}
+                onChangeText={(t) => {
+                  setText(t);
+                  typing.onType();
+                }}
+                onFocus={() => setPanel(false)}
+                placeholder="Message"
+                placeholderTextColor={colors.mutedForeground}
+                selectionColor={colors.primary}
+                multiline
+                style={[styles.input, { color: colors.foreground }]}
+              />
+              <IconButton
+                icon="Paperclip"
+                label="Gallery, camera, location, contact, document and poll"
+                variant="plain"
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setPanel(false);
+                  setAttach(true);
+                }}
+              />
+              {/* Like WhatsApp: the camera steps aside while you type, to give the words room. */}
+              {!text.trim() && (
+                <IconButton
+                  icon="Camera"
+                  label="Camera"
+                  variant="plain"
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setPanel(false);
+                    setCamera(true);
+                  }}
+                />
+              )}
+            </View>
           </>
         )}
         {text.trim() ? (
@@ -1181,7 +1256,9 @@ export default function Chat() {
           {sharingLive?.other === id ? (
             <Action icon="X" label="Stop sharing live location" danger onPress={() => (setLocating(false), stopLive())} />
           ) : (
-            LIVE_DURATIONS.map((d) => <Action key={d.minutes} icon="Radio" label={`Share live location for ${d.label}`} onPress={() => shareLive(d.minutes)} />)
+            LIVE_DURATIONS.map((d) => (
+              <Action key={d.minutes} icon="Radio" label={`Share live location for ${d.label}`} onPress={() => shareLive(d.minutes)} />
+            ))
           )}
         </View>
       </Sheet>
@@ -1338,7 +1415,9 @@ export default function Chat() {
         onSend={(poll) => {
           const reply = replyTo?.id ?? null;
           setReplyTo(null);
-          thread.send({ content: `📊 Poll: ${poll.question}`, reply_to: reply, poll }).catch((e) => toast.show((e as Error).message, "error"));
+          thread
+            .send({ content: `📊 Poll: ${poll.question}`, reply_to: reply, poll })
+            .catch((e) => toast.show((e as Error).message, "error"));
         }}
       />
       <MediaViewer item={viewing} onClose={() => setViewing(null)} />
@@ -1473,17 +1552,7 @@ function InfoRow({ icon, label, at, fallback }: { icon: IconName; label: string;
   );
 }
 
-function Action({
-  icon,
-  label,
-  onPress,
-  danger,
-}: {
-  icon: IconName;
-  label: string;
-  onPress: () => void;
-  danger?: boolean;
-}) {
+function Action({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) {
   const { colors } = useTheme();
   const c = danger ? colors.destructive : colors.foreground;
   return (
@@ -1498,7 +1567,15 @@ function Action({
 
 const styles = StyleSheet.create({
   lockCover: { zIndex: 60, elevation: 60, alignItems: "center", justifyContent: "center", gap: 8 },
-  pinBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 12, paddingRight: 6, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  pinBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingLeft: 12,
+    paddingRight: 6,
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   hidden: { height: 0, paddingTop: 0, paddingBottom: 0, overflow: "hidden", borderTopWidth: 0 },
   onceRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12 },
   onceMark: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center" },

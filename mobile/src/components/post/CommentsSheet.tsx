@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { useMemo, useRef, useState, type ComponentRef } from "react";
-import { StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import { useConfirm } from "@/components/Confirm";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { encodeMentions, MENTION_RE, mentionName, mentionQueryAt, plainMentions, rankPeople, type Mention } from "@shared/mentions";
@@ -24,7 +24,7 @@ import { openProfile } from "@/lib/nav";
 import { Avatar } from "../Avatar";
 import { MediaPanel } from "../chat/MediaPanel";
 import { PressableScale } from "../PressableScale";
-import { Sheet, keyboardHeight } from "../Sheet";
+import { Sheet } from "../Sheet";
 import { Skeleton } from "../Skeleton";
 import { Text } from "../Text";
 import { useToast } from "../Toast";
@@ -309,24 +309,17 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
   };
 
   const canSend = !!text.trim() && !sending;
-  // Just taller than the keyboard (as Instagram's): when you type, the sheet stays where it is
-  // and the box rides up on the keyboard. Before the keyboard has opened once, a typical height.
-  const { height: screenH } = useWindowDimensions();
-  const sheetH = useMemo(() => {
-    const kbShare = (keyboardHeight() || screenH * 0.4) / screenH;
-    return Math.min(0.6, Math.max(0.46, kbShare + 0.14));
-    // Fixed while it's open, so it doesn't jump when the keyboard first shows.
-  }, [targetId, screenH]);
+  // As on Instagram and TikTok: the sheet stays at 60% of the screen, the comments scroll inside
+  // it, and the box sits on top of the keyboard (the list above gets shorter while you type).
   const count = data?.length ?? 0;
 
   return (
-    // Opens just taller than the keyboard; pull it up for more. Typing keeps it in place.
     <Sheet
       open={!!targetId}
       onClose={onClose}
-      height={sheetH}
-      expandTo={0.92}
+      height={0.6}
       keyboard="inset"
+      window="app"
       header={
         <View style={[styles.title, { borderColor: colors.border }]}>
           <Text variant="sectionTitle">{count ? `${count} ${count === 1 ? "comment" : "comments"}` : "Comments"}</Text>

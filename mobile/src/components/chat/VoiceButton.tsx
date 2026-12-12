@@ -23,6 +23,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
+import * as Sentry from "@sentry/react-native";
 import { haptic } from "@/lib/haptics";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -103,18 +104,42 @@ export function useVoiceRecorder(cb: Callbacks) {
         await recorder.stop().catch(() => {});
         return;
       }
-      recorder.record();
+      await recordWhenReady();
       started.current = true;
       haptic.hold();
       setOnce(false);
       setPaused(false);
       setActive(true);
-    } catch {
+    } catch (e) {
       await reset();
       setActive(false);
+      Sentry.captureException(e, { tags: { where: "voice-record-start" } });
       cbRef.current.onFailed?.();
     } finally {
       busy.current = false;
+    }
+  };
+
+  /**
+   * Android's recording service (which keeps recording with the screen off) is connected a moment
+   * after the recorder is prepared. Starting before it's there failed with "Couldn't start
+   * recording", mostly on a quick tap. So it waits for it, and if it never comes, records without
+   * it (recording then stops if you leave Ember, but it starts).
+   */
+  const recordWhenReady = async () => {
+    for (let i = 0; i < 12; i++) {
+      try {
+        recorder.record();
+        return;
+      } catch (e) {
+        if (i === 11) {
+          await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, allowsBackgroundRecording: false });
+          await recorder.prepareToRecordAsync();
+          recorder.record();
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
     }
   };
 
@@ -204,6 +229,8 @@ export function useVoiceRecorder(cb: Callbacks) {
   const release = (cancel: boolean) => {
     const wasReady = started.current;
     holdingRef.current = false;
+    // Hide straight away: a hold that's let go sends (or drops) at once, with no review panel.
+    setActive(false);
     setHolding(false);
     if (cancel) return discard();
     if (wasReady) send();
@@ -293,7 +320,10 @@ export function VoiceButton({ rec }: { rec: VoiceRecorder }) {
   return (
     <View>
       {rec.holding && (
-        <Animated.View style={[styles.lock, { backgroundColor: colors.background, borderColor: colors.border }, lockStyle]} pointerEvents="none">
+        <Animated.View
+          style={[styles.lock, { backgroundColor: colors.background, borderColor: colors.border }, lockStyle]}
+          pointerEvents="none"
+        >
           <Icon name="Lock" size={18} color={colors.foreground} />
           <Animated.View style={chevron}>
             <Icon name="ChevronUp" size={16} color={colors.mutedForeground} />
@@ -301,7 +331,12 @@ export function VoiceButton({ rec }: { rec: VoiceRecorder }) {
         </Animated.View>
       )}
       <GestureDetector gesture={gesture}>
-        <Animated.View style={knob} accessibilityRole="button" accessibilityLabel="Record a voice message" accessibilityHint="Tap to record, or hold and let go to send">
+        <Animated.View
+          style={knob}
+          accessibilityRole="button"
+          accessibilityLabel="Record a voice message"
+          accessibilityHint="Tap to record, or hold and let go to send"
+        >
           {rec.holding && <Animated.View style={[styles.halo, { backgroundColor: colors.destructive }, halo]} />}
           <View style={[styles.btn, { backgroundColor: rec.holding ? colors.destructive : colors.foreground }]}>
             <Icon name="Mic" size={19} color={colors.background} />
@@ -496,7 +531,13 @@ const styles = StyleSheet.create({
   slideHint: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 2 },
   btn: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
   halo: { position: "absolute", width: 42, height: 42, borderRadius: 21 },
-  panel: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingTop: 12, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  panel: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+  },
   top: { flexDirection: "row", alignItems: "center", gap: 12 },
   timeRow: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 58 },
   dot: { width: 8, height: 8, borderRadius: 4 },
