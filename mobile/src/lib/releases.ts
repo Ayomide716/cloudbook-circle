@@ -2,11 +2,17 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 10;
+export const CURRENT_UPDATE = 11;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 11,
+    date: "Dec 12, 2026",
+    title: "Continue with Google works",
+    highlights: ["Continue with Google signs you in", "Google's own colourful G on the sign-in button"],
+  },
   {
     update: 10,
     date: "Dec 12, 2026",
