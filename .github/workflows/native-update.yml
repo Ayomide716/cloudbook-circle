@@ -58,3 +58,16 @@ jobs:
           # The channel the APKs ask for, pointing at the branch of the same name (made once).
           npx --yes eas-cli@latest channel:create production --non-interactive || echo "The production channel is already there."
           npx --yes eas-cli@latest update --branch production --platform android --message "$MESSAGE" --non-interactive
+
+      # Readable crash reports: the update's source maps go to Sentry, so a crash in an update
+      # shows the real file and line. Needs a SENTRY_AUTH_TOKEN repository secret; without one
+      # this step says so and the update still goes out.
+      - name: Upload source maps to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ayomidedev
+          SENTRY_PROJECT: ember-mobile
+          SENTRY_URL: https://de.sentry.io/
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ]; then echo "No SENTRY_AUTH_TOKEN secret, so no source maps were uploaded."; exit 0; fi
+          npx sentry-expo-upload-sourcemaps dist || echo "Source maps didn't upload; the update itself is out."

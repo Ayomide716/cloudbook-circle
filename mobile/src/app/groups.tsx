@@ -54,7 +54,10 @@ export default function Groups() {
   const mine = all.filter((g) => g.member);
   const hub = useGroupsHub(mine.map((g) => g.id));
   const posts = hub.data?.posts ?? [];
-  const newCount = (g: GroupCard) => (hub.data?.newPosts ? (hub.data.newPosts.get(g.id) ?? 0) : 0);
+  const newCount = (g: GroupCard) => {
+    const n = hub.data?.newPosts as Record<string, number> | null | undefined;
+    return n && typeof n === "object" ? Number(n[g.id] ?? 0) || 0 : 0;
+  };
   const lastPost = (g: GroupCard) => posts.find((p) => p.group_id === g.id)?.created_at;
   const ordered = [...mine].sort((a, b) => newCount(b) - newCount(a));
   const shown = showAll ? ordered : ordered.slice(0, FIRST);

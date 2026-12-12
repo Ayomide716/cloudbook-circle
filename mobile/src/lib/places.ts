@@ -155,9 +155,11 @@ export function useGroupsHub(ids: string[]) {
         supabase.rpc("my_group_new_posts"),
       ]);
       if (error) throw error;
-      const counts = new Map<string, number>();
+      // A plain object, not a Map: this is kept on the phone between launches as JSON, and a Map
+      // comes back as {} with no .get (that crash left Groups blank after a second).
+      const counts: Record<string, number> = {};
       if (!fresh.error)
-        for (const r of (fresh.data ?? []) as { group_id: string; new_posts: number }[]) counts.set(r.group_id, Number(r.new_posts));
+        for (const r of (fresh.data ?? []) as { group_id: string; new_posts: number }[]) counts[r.group_id] = Number(r.new_posts);
       return { posts: (await withAuthors(data ?? [])) as HubPost[], newPosts: fresh.error ? null : counts };
     },
   });

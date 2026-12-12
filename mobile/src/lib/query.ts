@@ -27,7 +27,7 @@ export const persistOptions: Omit<PersistQueryClientOptions, "queryClient"> = {
   persister: createAsyncStoragePersister({ storage: AsyncStorage, key: "ember.cache.v1", throttleTime: 2000 }),
   maxAge: 24 * 3600_000,
   // A new app version with a different shape of data starts fresh.
-  buster: "1",
+  buster: "2",
   dehydrateOptions: {
     shouldDehydrateQuery: (q) => q.state.status === "success" && KEEP.has(String(q.queryKey[0])),
     serializeData: (data: unknown) => {
