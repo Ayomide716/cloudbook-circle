@@ -1,4 +1,5 @@
 import { useEvent } from "expo";
+import { setPlayer } from "@/lib/player-safe";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -44,6 +45,8 @@ type Props = {
   onEnded: () => void;
   /** Clear display: only the video shows. */
   clear: boolean;
+  /** Shown as a small floating window: the video alone. */
+  pip?: boolean;
   onExitClear: () => void;
 };
 
@@ -63,6 +66,7 @@ export const ReelItem = memo(function ReelItem({
   autoScroll,
   onEnded,
   clear,
+  pip = false,
   onExitClear,
 }: Props) {
   // Cached on the phone: a reel seen once plays at once the next time.
@@ -104,13 +108,13 @@ export const ReelItem = memo(function ReelItem({
   useWatchLog("reel", reel.id, current, currentTime, player.duration || 0);
 
   useEffect(() => {
-    player.muted = muted;
+    setPlayer(player, "muted", muted);
   }, [player, muted]);
   useEffect(() => {
-    player.playbackRate = speed;
+    setPlayer(player, "playbackRate", speed);
   }, [player, speed]);
   useEffect(() => {
-    player.loop = !autoScroll;
+    setPlayer(player, "loop", !autoScroll);
   }, [player, autoScroll]);
   // With auto scroll on, the next reel comes up when this one ends.
   const ended = useRef(onEnded);
@@ -248,14 +252,14 @@ export const ReelItem = memo(function ReelItem({
       const x = e.x / width;
       haptic.hold();
       if (x < 0.22 || x > 0.78) {
-        player.playbackRate = 2;
+        setPlayer(player, "playbackRate", 2);
         setFast(true);
       } else {
         setHeld(true);
       }
     },
     onFinalize: () => {
-      player.playbackRate = speed;
+      setPlayer(player, "playbackRate", speed);
       setFast(false);
       setHeld(false);
     },
@@ -360,7 +364,7 @@ export const ReelItem = memo(function ReelItem({
           style={[styles.shade, { height: bottom + 200 }]}
         />
       )}
-      {clear && (
+      {clear && !pip && (
         <Animated.View entering={FadeIn.duration(200)} style={[styles.exitClear, { bottom: bottom + 24 }]}>
           <PressableScale
             accessibilityRole="button"

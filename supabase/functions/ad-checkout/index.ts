@@ -1,0 +1,81 @@
+// Starts a card payment for one of your ads through Flutterwave and hands back its payment page.
+// The amount is the ad's own price from the database (worked out by the server when the ad was
+// saved), never a number from the app. The ad is marked paid only by flutterwave-webhook, after
+// it has checked the payment with Flutterwave.
+//
+// Secrets (Supabase → Edge Functions → Secrets):
+//   FLW_SECRET_KEY   Flutterwave → Settings → API keys → Secret key (live, not test)
+// SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are there already.
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Where Flutterwave sends people after paying; the app checks the ad again when they come back.
+const RETURN_URL = "https://ayo-chat-xi.vercel.app/";
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Use POST" }, 405);
+
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const secret = Deno.env.get("FLW_SECRET_KEY");
+  if (!secret) return json({ error: "Card payments aren't set up yet." }, 503);
+
+  // Who's asking.
+  const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return json({ error: "Please sign in." }, 401);
+  const userRes = await fetch(`${url}/auth/v1/user`, {
+    headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: `Bearer ${token}` },
+  });
+  if (!userRes.ok) return json({ error: "Please sign in." }, 401);
+  const user = (await userRes.json()) as { id: string; email?: string };
+
+  let adId = "";
+  try {
+    adId = String(((await req.json()) as { ad_id?: unknown }).ad_id ?? "");
+  } catch {
+    return json({ error: "Bad request" }, 400);
+  }
+  if (!UUID_RE.test(adId)) return json({ error: "Bad request" }, 400);
+
+  // The ad, read with the server's own key: it must be yours, unpaid, with a price.
+  const db = (path: string, init: RequestInit = {}) =>
+    fetch(`${url}/rest/v1/${path}`, {
+      ...init,
+      headers: { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json", ...(init.headers ?? {}) },
+    });
+  const adRes = await db(`ads?id=eq.${adId}&select=id,owner_id,headline,price,status,paid_at,admin_free`);
+  const [ad] = (await adRes.json()) as { id: string; owner_id: string; headline: string; price: number; status: string; paid_at: string | null; admin_free: boolean }[];
+  if (!ad || ad.owner_id !== user.id) return json({ error: "Ad not found" }, 404);
+  if (ad.admin_free || ad.paid_at || ad.status !== "pending_payment") return json({ error: "This ad doesn't need paying for." }, 409);
+  if (!Number.isInteger(ad.price) || ad.price < 100) return json({ error: "This ad has no price yet." }, 409);
+
+  const txRef = `ember-ad-${ad.id}-${Date.now()}`;
+  const fw = await fetch("https://api.flutterwave.com/v3/payments", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      tx_ref: txRef,
+      amount: ad.price,
+      currency: "NGN",
+      redirect_url: RETURN_URL,
+      customer: { email: user.email ?? `${user.id}@users.ember.app` },
+      customizations: { title: "Ember ad", description: ad.headline.slice(0, 80) },
+      meta: { ad_id: ad.id },
+    }),
+  });
+  const out = (await fw.json().catch(() => null)) as { status?: string; data?: { link?: string } } | null;
+  const link = out?.data?.link;
+  if (!fw.ok || out?.status !== "success" || !link) return json({ error: "Couldn't start the card payment." }, 502);
+
+  // Remember which payment belongs to this ad, so the webhook can match it.
+  await db(`ads?id=eq.${ad.id}`, { method: "PATCH", body: JSON.stringify({ payment_ref: txRef }), headers: { Prefer: "return=minimal" } });
+  return json({ link });
+});

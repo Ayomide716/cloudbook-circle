@@ -22,6 +22,7 @@ import { useShareIn } from "@/lib/share-in";
 import { usePhoneExtras } from "@/lib/phone-extras";
 import { useBanCheck } from "@/lib/admin";
 import "@/lib/accounts";
+import "@/lib/outbox";
 import { WhatsNew } from "@/components/WhatsNew";
 import { NewAppVersion } from "@/components/NewAppVersion";
 import { ReportSheet } from "@/components/ReportSheet";
@@ -163,6 +164,10 @@ function Shell() {
             <Stack.Screen name="admin-person/[id]" />
             <Stack.Screen name="add-account" options={{ animation: "slide_from_bottom" }} />
             <Stack.Screen name="friends-of/[id]" />
+            <Stack.Screen name="close-friends" />
+            <Stack.Screen name="ads/index" />
+            <Stack.Screen name="ads/new" options={{ animation: "slide_from_bottom" }} />
+            <Stack.Screen name="ads/[id]" />
             <Stack.Screen name="archive" />
             <Stack.Screen name="hashtag/[tag]" />
             <Stack.Screen name="create/[kind]" />

@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
@@ -68,6 +68,9 @@ import { setUploadStage } from "@/lib/upload-progress";
 
 import { GIPHY_STICKER, stickerMessage } from "@/lib/stickers";
 import { useUserId } from "@/lib/session";
+import { TimerSheet, ScheduleSheet, ScheduledSheet } from "@/components/chat/ChatTiming";
+import { cancelScheduled, scheduleMessage, sendScheduledNow, setChatTimer, timerLabel, useChatTimer, useScheduled, whenLabel } from "@/lib/chat-timing";
+import { clearVoiceDraft, draftsReady, getDraft, setTextDraft, setVoiceDraft, type VoiceDraft } from "@/lib/drafts";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -161,12 +164,31 @@ export default function Chat() {
   const { starred, toggle: toggleStar } = useStarred(me);
   const { hidden, hide } = useHiddenMessages(me);
   const typing = useTyping(me, id);
-  const [text, setText] = useState(typeof preset === "string" ? preset : "");
+  // Words left unsent last time wait in the box (a link shared in takes their place).
+  const [text, setText] = useState(() => (typeof preset === "string" ? preset : (getDraft(me, id)?.text ?? "")));
+  const [voiceDraft, setVoiceDraftState] = useState<VoiceDraft | undefined>(() => getDraft(me, id)?.voice);
+  useEffect(() => {
+    // The drafts may still be loading as the chat opens.
+    let alive = true;
+    draftsReady().then(() => {
+      if (!alive) return;
+      const d = getDraft(me, id);
+      if (typeof preset !== "string" && d?.text) setText((t) => t || d.text!);
+      if (d?.voice) setVoiceDraftState((v) => v ?? d.voice);
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, id]);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [held, setHeld] = useState<Message | null>(null);
   // Choosing several messages (Select), editing one, its info, forwarding, deleting.
   const [selected, setSelected] = useState<Map<string, Message> | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
+  useEffect(() => {
+    if (!editing) setTextDraft(me, id, text);
+  }, [me, id, text, editing]);
   const [info, setInfo] = useState<Message | null>(null);
   const [forwarding, setForwarding] = useState<Message[] | null>(null);
   const [deleting, setDeleting] = useState<Message[] | null>(null);
@@ -220,7 +242,9 @@ export default function Chat() {
   // Newest first, for a list that starts at the bottom.
   const rows = useMemo(() => {
     const out: Row[] = [];
-    const ms = thread.messages.filter((x) => !hidden.has(x.id));
+    // Messages whose disappearing time has passed are gone at once, before the server clears them.
+    const now = Date.now();
+    const ms = thread.messages.filter((x) => !hidden.has(x.id) && !(x.expires_at && Date.parse(x.expires_at) <= now));
     const at = (x: Message) => new Date(x.created_at ?? Date.now());
     const close = (a: Message | undefined, b: Message, within: number) =>
       !!a &&
@@ -295,6 +319,39 @@ export default function Chat() {
     onDenied: () => toast.show("Ember needs the microphone for voice messages. You can allow it in your phone's settings."),
     onFailed: () => toast.show("Couldn't start recording. Please try again.", "error"),
   });
+  // Leaving the chat while recording keeps the recording as a draft, as WhatsApp does.
+  const [stashing, setStashing] = useState(false);
+  const leaving = useRef<null | (() => void)>(null);
+  usePreventRemove(rec.active || stashing, ({ repeat }) => {
+    if (stashing) return;
+    setStashing(true);
+    leaving.current = repeat;
+    rec
+      .stash()
+      .then(async (got) => {
+        if (got) await setVoiceDraft(me, id, got.uri, got.seconds, got.once);
+      })
+      .catch(() => {})
+      .finally(() => setStashing(false));
+  });
+  // Once the recording is saved and nothing holds the screen any more, leave as asked.
+  useEffect(() => {
+    if (stashing || rec.active || !leaving.current) return;
+    const go = leaving.current;
+    leaving.current = null;
+    go();
+  }, [stashing, rec.active]);
+  const sendVoiceDraft = () => {
+    if (!voiceDraft) return;
+    sendVoice(voiceDraft.uri, voiceDraft.seconds, voiceDraft.once);
+    clearVoiceDraft(me, id, true);
+    setVoiceDraftState(undefined);
+  };
+  const dropVoiceDraft = () => {
+    clearVoiceDraft(me, id);
+    setVoiceDraftState(undefined);
+  };
+
   const sendVoice = (uri: string, seconds: number, once?: boolean) => {
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
@@ -463,6 +520,38 @@ export default function Chat() {
       if (kind === "text") setOnceText(got);
       else if (kind === "voice") setOnceVoice(got);
       else setViewing({ uri: got, video: kind === "video", once: true });
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    }
+  };
+
+  // Disappearing messages and scheduled messages.
+  const timer = useChatTimer(id);
+  const [timerOpen, setTimerOpen] = useState(false);
+  const pickTimer = async (minutes: number | null) => {
+    setTimerOpen(false);
+    const before = timer.data ?? null;
+    qc.setQueryData(["chat-timer", id], minutes);
+    try {
+      await setChatTimer(id, minutes);
+      toast.show(minutes ? `New messages disappear after ${timerLabel(minutes)}` : "Disappearing messages are off");
+    } catch (e) {
+      qc.setQueryData(["chat-timer", id], before);
+      toast.show(friendlyError(e), "error");
+    }
+  };
+  const scheduled = useScheduled(me, id);
+  const [scheduling, setScheduling] = useState(false);
+  const [scheduledOpen, setScheduledOpen] = useState(false);
+  const schedule = async (at: Date) => {
+    setScheduling(false);
+    const body = text.trim();
+    if (!body) return;
+    try {
+      await scheduleMessage(me, id, body, at);
+      setText("");
+      qc.invalidateQueries({ queryKey: ["scheduled", me, id] });
+      toast.show(`Scheduled for ${whenLabel(at)}`);
     } catch (e) {
       toast.show(friendlyError(e), "error");
     }
@@ -865,6 +954,50 @@ export default function Chat() {
         </Animated.View>
       )}
 
+      {(!!timer.data || (scheduled.data?.length ?? 0) > 0) && (
+        <View style={[styles.timingRow, { borderColor: colors.border }]}>
+          {!!timer.data && (
+            <PressableScale hitSlop={6} onPress={() => setTimerOpen(true)} style={styles.timingPill} accessibilityRole="button">
+              <Icon name="Timer" size={14} color={colors.mutedForeground} />
+              <Text variant="second" tone="muted">
+                Disappearing after {timerLabel(timer.data)}
+              </Text>
+            </PressableScale>
+          )}
+          {(scheduled.data?.length ?? 0) > 0 && (
+            <PressableScale hitSlop={6} onPress={() => setScheduledOpen(true)} style={styles.timingPill} accessibilityRole="button">
+              <Icon name="Clock" size={14} color={colors.primary} />
+              <Text variant="second" tone="primary">
+                {scheduled.data!.length} scheduled
+              </Text>
+            </PressableScale>
+          )}
+        </View>
+      )}
+      {voiceDraft && !rec.active && (
+        <Animated.View
+          entering={FadeInDown.duration(200)}
+          exiting={FadeOut.duration(120)}
+          style={[styles.replyBar, { borderColor: colors.border, backgroundColor: colors.background }]}
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="chip" tone="primary">
+              Voice message draft{voiceDraft.once ? " · view once" : ""}
+            </Text>
+            <VoicePlayer uri={voiceDraft.uri} content={voiceLabel(voiceDraft.seconds)} fg={colors.foreground} />
+          </View>
+          <IconButton icon="Trash2" label="Delete voice draft" variant="plain" size={34} onPress={dropVoiceDraft} />
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="Send voice message"
+            scaleTo={0.88}
+            onPress={sendVoiceDraft}
+            style={[styles.send, { backgroundColor: tint ?? colors.foreground }]}
+          >
+            <Icon name="Send" size={19} color={tint ? "#fff" : colors.background} />
+          </PressableScale>
+        </Animated.View>
+      )}
       {rec.active && !rec.holding && <VoicePanel rec={rec} bottom={Math.max(insets.bottom, 8)} />}
       <View
         style={[
@@ -1075,6 +1208,14 @@ export default function Chat() {
           <Action icon="Palette" label={`Theme · ${themeLabel(chatTheme?.theme)}`} onPress={() => openExtra("theme")} />
           <Action icon="Image" label="Wallpaper" onPress={() => openExtra("wallpaper")} />
           <Action
+            icon="Timer"
+            label={`Disappearing messages · ${timerLabel(timer.data)}`}
+            onPress={() => {
+              setChatMenu(false);
+              setTimerOpen(true);
+            }}
+          />
+          <Action
             icon={mute.data ? "Bell" : "BellOff"}
             label={mute.data ? "Notifications muted" : "Mute notifications"}
             onPress={() => openExtra("mute")}
@@ -1201,6 +1342,37 @@ export default function Chat() {
         }}
       />
       <MediaViewer item={viewing} onClose={() => setViewing(null)} />
+      <TimerSheet
+        open={timerOpen}
+        value={timer.data ?? null}
+        name={who?.person?.full_name?.split(" ")[0] ?? "them"}
+        onPick={pickTimer}
+        onClose={() => setTimerOpen(false)}
+      />
+      <ScheduleSheet open={scheduling} preview={text.trim()} onPick={schedule} onClose={() => setScheduling(false)} />
+      <ScheduledSheet
+        open={scheduledOpen}
+        items={scheduled.data ?? []}
+        onSendNow={async (s) => {
+          setScheduledOpen(false);
+          try {
+            await sendScheduledNow(s.id);
+          } catch (e) {
+            toast.show(friendlyError(e), "error");
+          }
+          qc.invalidateQueries({ queryKey: ["scheduled", me, id] });
+        }}
+        onDelete={async (s) => {
+          try {
+            await cancelScheduled(s.id);
+            toast.show("Scheduled message deleted");
+          } catch (e) {
+            toast.show(friendlyError(e), "error");
+          }
+          qc.invalidateQueries({ queryKey: ["scheduled", me, id] });
+        }}
+        onClose={() => setScheduledOpen(false)}
+      />
       <Sheet open={sendMenu} onClose={() => setSendMenu(false)} height="fit">
         <View style={{ paddingHorizontal: space.page, gap: 4 }}>
           <PressableScale scaleTo={0.98} onPress={sendOnce} style={styles.onceRow} accessibilityRole="button">
@@ -1211,6 +1383,25 @@ export default function Chat() {
               <Text variant="body">Send as view once</Text>
               <Text variant="second" tone="muted">
                 They can read it once. Then it shows as Opened.
+              </Text>
+            </View>
+          </PressableScale>
+          <PressableScale
+            scaleTo={0.98}
+            onPress={() => {
+              setSendMenu(false);
+              setScheduling(true);
+            }}
+            style={styles.onceRow}
+            accessibilityRole="button"
+          >
+            <View style={[styles.onceMark, { borderColor: colors.foreground }]}>
+              <Icon name="Clock" size={14} color={colors.foreground} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text variant="body">Schedule message</Text>
+              <Text variant="second" tone="muted">
+                Pick when it goes. Only you see it until then.
               </Text>
             </View>
           </PressableScale>
@@ -1350,6 +1541,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   replyLine: { width: 3, alignSelf: "stretch", borderRadius: 2 },
+  timingRow: { flexDirection: "row", gap: 14, paddingHorizontal: 16, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth },
+  timingPill: { flexDirection: "row", alignItems: "center", gap: 5 },
   composer: {
     flexDirection: "row",
     alignItems: "flex-end",

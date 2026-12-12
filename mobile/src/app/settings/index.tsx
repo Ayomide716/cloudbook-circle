@@ -267,6 +267,7 @@ export default function Settings() {
             }}
           />
         )}
+        <Row icon="Star" label="Close friends" second="Who sees the stories you share to Close friends" onPress={() => router.push("/close-friends")} />
         {friendsVis.data != null && (
           <Row
             icon="Users"

@@ -9,6 +9,7 @@ import type { Database } from "@webtypes/supabase";
 import { getPrefs } from "./prefs";
 import { playSound } from "./sounds";
 import { sharedOf } from "./shared-links";
+import { isNetworkError, isOnline, queueMessage, queuedFor, type QueuedMessage } from "./outbox";
 import { supabase } from "./supabase";
 
 /** What a view-once message carries. The photo marker is the web app's, so both read it. */
@@ -41,6 +42,8 @@ let localSeq = 0;
 export type Message = Database["public"]["Tables"]["messages"]["Row"] & {
   _local?: string;
   _failed?: boolean;
+  /** Made with no signal: waiting in the outbox to go once Ember is back online. */
+  _queued?: boolean;
   /** The placeholder's id, kept once the saved message replaces it, so its bubble isn't redrawn. */
   _key?: string;
 };
@@ -157,9 +160,38 @@ export async function prefetchThreads(qc: ReturnType<typeof useQueryClient>, me:
   }
 }
 
+const queuedAsMessage = (q: QueuedMessage): Message =>
+  ({
+    id: q.id,
+    _local: q.id,
+    _queued: true,
+    sender_id: q.me,
+    receiver_id: q.other,
+    content: q.content,
+    image_url: null,
+    reply_to: q.reply_to,
+    created_at: q.created_at,
+    read: false,
+    read_at: null,
+    delivered_at: null,
+    deleted_at: null,
+    edited: false,
+    expires_at: null,
+    forwarded: false,
+    file: null,
+    poll: null,
+    event: null,
+    quote: null,
+    view_once: false,
+    view_once_opened_at: null,
+  }) as Message;
+
 export function useThread(me: string, other: string) {
   const qc = useQueryClient();
-  const [messages, setMessages] = useState<Message[]>(() => qc.getQueryData<Message[]>(threadKey(me, other)) ?? []);
+  const [messages, setMessages] = useState<Message[]>(() => [
+    ...(qc.getQueryData<Message[]>(threadKey(me, other)) ?? []),
+    ...queuedFor(me, other).map(queuedAsMessage),
+  ]);
   const [loading, setLoading] = useState(() => !qc.getQueryData(threadKey(me, other)));
   const [more, setMore] = useState(true);
   const loadingOlder = useRef(false);
@@ -192,7 +224,13 @@ export function useThread(me: string, other: string) {
         fetched.current = true;
         const fresh = (data ?? []).reverse() as Message[];
         // Anything you started sending while this loaded stays at the bottom.
-        setMessages((prev) => [...fresh, ...prev.filter((m) => m._local)]);
+        setMessages((prev) => {
+          const local = prev.filter((m) => m._local);
+          const waiting = queuedFor(me, other)
+            .filter((q) => !local.some((m) => m.id === q.id))
+            .map(queuedAsMessage);
+          return [...fresh, ...local, ...waiting];
+        });
         setMore((data ?? []).length >= PAGE);
         setLoading(false);
         markRead();
@@ -304,6 +342,14 @@ export function useThread(me: string, other: string) {
         view_once_opened_at: null,
       };
       setMessages((prev) => [...prev, draft]);
+      // Words alone can wait for a connection; photos, files and view-once need one now.
+      const plain = !upload && !once && !fields.file && !fields.poll && !fields.image_url;
+      const waitForSignal = async () => {
+        await queueMessage({ id: local, me, other, content, reply_to: fields.reply_to ?? null, created_at: draft.created_at! });
+        jobs.current.delete(local);
+        setMessages((prev) => prev.map((x) => (x.id === local ? { ...x, _queued: true } : x)));
+      };
+      if (plain && !(await isOnline())) return waitForSignal();
       try {
         const image_url = upload ? await upload() : (fields.image_url ?? null);
         if (after) await after.catch(() => {});
@@ -338,7 +384,8 @@ export function useThread(me: string, other: string) {
         setMessages((prev) =>
           prev.some((x) => x.id === data.id) ? prev.filter((x) => x.id !== local) : prev.map((x) => (x.id === local ? { ...data, _key: local } : x))
         );
-      } catch {
+      } catch (e) {
+        if (plain && isNetworkError(e)) return waitForSignal();
         setMessages((prev) => prev.map((x) => (x.id === local ? { ...x, _failed: true } : x)));
         throw new Error("Couldn't send. Check your connection and try again.");
       }

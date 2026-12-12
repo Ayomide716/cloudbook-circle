@@ -26,6 +26,7 @@ import { pickPhotos } from "@/lib/pick";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { supabase } from "@/lib/supabase";
+import { isNetworkError, isOnline, queuePost } from "@/lib/outbox";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -184,22 +185,29 @@ export default function Compose() {
       router.back();
       return;
     }
+    const words = text.trim() || (pollReady ? `📊 ${poll!.question.trim()}` : "");
+    const row = {
+      content: words,
+      user_id: userId,
+      image_url: urls[0] ?? null,
+      image_urls: urls,
+      video_url: null,
+      ...(onColour ? { background: bg } : {}),
+      location: place.trim() || null,
+      expires_at: e.ms ? new Date(Date.now() + e.ms).toISOString() : null,
+      ...(friendsOnly ? { audience: "friends" } : {}),
+    };
+    // No signal: the post waits on this phone and goes up once you're back online (photos already
+    // uploaded go with it; a poll needs a connection).
+    const waitForSignal = async () => {
+      await queuePost({ me: userId, row, tagged: tagged.map((t) => t.id) });
+      sent.current = true;
+      router.back();
+      toast.show("You're offline. Your post will go up as soon as you're back online.");
+    };
+    if (!pollReady && !(await isOnline())) return waitForSignal();
     try {
-      const words = text.trim() || (pollReady ? `📊 ${poll!.question.trim()}` : "");
-      const { data: rows, error } = await supabase
-        .from("posts")
-        .insert({
-          content: words,
-          user_id: userId,
-          image_url: urls[0] ?? null,
-          image_urls: urls,
-          video_url: null,
-          ...(onColour ? { background: bg } : {}),
-          location: place.trim() || null,
-          expires_at: e.ms ? new Date(Date.now() + e.ms).toISOString() : null,
-          ...(friendsOnly ? { audience: "friends" } : {}),
-        })
-        .select("id");
+      const { data: rows, error } = await supabase.from("posts").insert(row).select("id");
       if (error) throw error;
       const data = rows?.[0];
       if (!data) {
@@ -232,6 +240,7 @@ export default function Compose() {
         id ? { action: { label: "View", onPress: () => router.push({ pathname: "/post/[id]", params: { id } }) } } : undefined
       );
     } catch (err) {
+      if (!pollReady && isNetworkError(err)) return waitForSignal();
       toast.show(friendlyError(err), "error");
       setPosting(false);
     }

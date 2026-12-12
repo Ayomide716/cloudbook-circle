@@ -21,6 +21,7 @@ import { Ticks } from "@/components/chat/Ticks";
 import { prefetchThreads, preview, useConversations, useFriends, useInboxTyping, type Conversation } from "@/lib/chats";
 import { usePrefs } from "@/lib/prefs";
 import { useUserId } from "@/lib/session";
+import { useDrafts } from "@/lib/drafts";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, fonts, radius, space, stagger } from "@/theme/tokens";
@@ -29,6 +30,7 @@ import { ease, fonts, radius, space, stagger } from "@/theme/tokens";
 export default function Chats() {
   const { colors } = useTheme();
   const me = useUserId();
+  const drafts = useDrafts(me);
   const chats = useConversations(me);
   const qc = useQueryClient();
   // Your top chats are fetched ahead, so opening one shows its messages straight away.
@@ -92,7 +94,14 @@ export default function Chats() {
           action={query ? undefined : { label: "Start a chat", onPress: () => setPicking(true) }}
         />
       ) : (
-        list.map((c, i) => <Row key={c.person.id} c={c} me={me!} index={i} typing={!!typing[c.person.id]} />)
+        list.map((c, i) => <Row
+            key={c.person.id}
+            c={c}
+            me={me!}
+            index={i}
+            typing={!!typing[c.person.id]}
+            draft={drafts[c.person.id]?.text?.trim() || (drafts[c.person.id]?.voice ? "🎤 Voice message" : undefined)}
+          />)
       )}
       <NewChat open={picking} onClose={() => setPicking(false)} />
       <ChatSettings open={settings} onClose={() => setSettings(false)} />
@@ -100,7 +109,7 @@ export default function Chats() {
   );
 }
 
-function Row({ c, me, index, typing }: { c: Conversation; me: string; index: number; typing: boolean }) {
+function Row({ c, me, index, typing, draft }: { c: Conversation; me: string; index: number; typing: boolean; draft?: string }) {
   const { colors } = useTheme();
   const unread = c.unread > 0;
   const mine = c.last.sender_id === me;
@@ -132,6 +141,15 @@ function Row({ c, me, index, typing }: { c: Conversation; me: string; index: num
             {name}
           </Text>
           <View style={styles.lastRow}>
+            {!typing && draft ? (
+              <Text variant="second" numberOfLines={1} style={{ flexShrink: 1 }} tone="muted">
+                <Text variant="second" style={{ fontFamily: fonts.sansSemiBold }} color={colors.primary}>
+                  Draft:{" "}
+                </Text>
+                {draft.replace(/\s+/g, " ")}
+              </Text>
+            ) : (
+              <>
             {mine && !c.last.deleted_at && <Ticks read={!!c.last.read} delivered={!!c.last.delivered_at} />}
             <Text
               variant="second"
@@ -145,6 +163,8 @@ function Row({ c, me, index, typing }: { c: Conversation; me: string; index: num
             >
               {typing ? "typing…" : preview(c.last, me)}
             </Text>
+              </>
+            )}
           </View>
         </View>
         <View style={styles.right}>

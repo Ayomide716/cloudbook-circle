@@ -1,6 +1,6 @@
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { BlurView } from "expo-blur";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, usePathname } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, useWindowDimensions, View, type ListViewToken } from "react-native";
 import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
 import { PressableScale } from "@/components/PressableScale";
 import { ReelItem } from "@/components/reels/ReelItem";
+import { ReelAd } from "@/components/ads/AdCard";
+import { useAdsForMe, type ShownAd } from "@/lib/ads";
 import { ReelMenu } from "@/components/reels/ReelMenu";
 import { adminRemove } from "@/lib/admin";
 import { hidePost, useHiddenPosts } from "@/lib/hidden";
@@ -21,11 +23,15 @@ import { deleteReel, fetchReel, onReelPosted, setReelLike, takeJustPosted, useRe
 import { useUserId } from "@/lib/session";
 import { Text } from "@/components/Text";
 import { useScreenActive } from "@/lib/screen-active";
+import { usePipMode } from "@/lib/pip";
+import { nativeCalls } from "../../../modules/ember-calls";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon } from "@/icons/Icon";
 import { fonts, spring } from "@/theme/tokens";
 
 type Feed = "foryou" | "friends";
+type ReelOrAd = Reel | (ShownAd & { __ad: string });
+const isAd = (i: ReelOrAd): i is ShownAd & { __ad: string } => "__ad" in i;
 
 /**
  * Reels: full-screen videos you swipe through one at a time, drawn under the hidden status bar
@@ -41,7 +47,7 @@ export default function Reels() {
   const removeReel = useRemoveReel();
   const qc = useQueryClient();
   const confirm = useConfirm();
-  const list = useRef<FlatList<Reel>>(null);
+  const list = useRef<FlatList<ReelOrAd>>(null);
   const { reel: reelParam } = useLocalSearchParams<{ reel?: string }>();
   const [feed, setFeed] = useState<Feed>("foryou");
   const [index, setIndex] = useState(0);
@@ -56,10 +62,30 @@ export default function Reels() {
   useSystemBars({ icons: "light", hideStatusBar: true });
   // Plays only while Reels is the screen you're on: another tab, a screen on top or Ember in
   // the background pauses it. (It keeps playing under the comments, as the big apps do.)
-  const focused = useScreenActive("/reels");
+  const onScreen = useScreenActive("/reels");
+  // Leaving Ember while a reel plays shrinks it into a small floating window, which keeps playing.
+  const pip = usePipMode();
+  const onReels = usePathname() === "/reels";
+  const focused = onScreen || (pip && onReels);
   const q = useReels(me, feed);
   // "Not interested" hides a reel on this phone, as Hide post does for posts.
   const reels = useMemo(() => (q.data?.pages.flat() ?? []).filter((r) => !hidden.has(r.id)), [q.data, hidden]);
+  // An ad after every fifth reel (never the first thing you see).
+  const ads = useAdsForMe(me, "reels").data;
+  const items = useMemo<ReelOrAd[]>(() => {
+    if (!ads?.length || reels.length < 5) return reels;
+    const out: ReelOrAd[] = [];
+    let n = 0;
+    reels.forEach((r, i) => {
+      out.push(r);
+      if ((i + 1) % 5 === 0) {
+        const ad = ads[n % ads.length];
+        out.push({ ...ad, __ad: `ad-${ad.id}-${n}` });
+        n++;
+      }
+    });
+    return out;
+  }, [reels, ads]);
   // The reel to go to: one named in the address, or the one you just posted once it's up.
   const [openReel, setOpenReel] = useState<string | undefined>(reelParam);
   useEffect(() => {
@@ -76,7 +102,11 @@ export default function Reels() {
   }, [focused]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: withSpring(feed === "foryou" ? 0 : 84, spring.snappy) }] }), [feed]);
 
+  // While the window changes size (into or out of the floating window) the list is put back on
+  // the same reel, and the reel it briefly passes over doesn't count as scrolled to.
+  const resizing = useRef(false);
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    if (resizing.current) return;
     const first = viewableItems.find((v) => v.isViewable);
     if (first?.index != null) setIndex(first.index);
   }).current;
@@ -101,7 +131,7 @@ export default function Reels() {
   useEffect(() => {
     if (!openReel) return;
     if (feed !== "foryou") return setFeed("foryou");
-    const i = reels.findIndex((r) => r.id === openReel);
+    const i = items.findIndex((r) => !isAd(r) && r.id === openReel);
     if (i < 0) {
       // A ranked feed may not hold it (your own reel, or one from a link): put it first.
       if (!q.data || q.isFetching) return;
@@ -118,7 +148,7 @@ export default function Reels() {
     requestAnimationFrame(() => list.current?.scrollToIndex({ index: i, animated: false }));
     setOpenReel(undefined);
     if (reelParam) router.setParams({ reel: undefined });
-  }, [openReel, reels, feed, reelParam, q.data, q.isFetching, me, qc]);
+  }, [openReel, items, feed, reelParam, q.data, q.isFetching, me, qc]);
 
   const remove = useCallback(
     async (reel: Reel) => {
@@ -158,12 +188,30 @@ export default function Reels() {
     [confirm, me, removeReel, toast, q, qc]
   );
 
+  const lastHeight = useRef(height);
+  useEffect(() => {
+    if (lastHeight.current === height) return;
+    lastHeight.current = height;
+    resizing.current = true;
+    const i = at.current.index;
+    requestAnimationFrame(() => list.current?.scrollToOffset({ offset: i * height, animated: false }));
+    const t = setTimeout(() => (resizing.current = false), 450);
+    return () => clearTimeout(t);
+  }, [height]);
+  // The floating window is offered only while a reel is up and nothing is open over it.
+  const canPip = onReels && reels.length > 0 && !commentsFor && !menuFor;
+  useEffect(() => {
+    if (!canPip) return;
+    nativeCalls.autoPip(true, 9, 16);
+    return () => nativeCalls.autoPip(false);
+  }, [canPip]);
+
   const toggleMute = useCallback(() => {
     setMuted((m) => !m);
   }, []);
   // Stable, so scrolling to a new reel doesn't redraw every other reel.
-  const at = useRef({ index, count: reels.length });
-  at.current = { index, count: reels.length };
+  const at = useRef({ index, count: items.length });
+  at.current = { index, count: items.length };
   const next = useCallback(() => {
     const i = at.current.index + 1;
     if (i < at.current.count) list.current?.scrollToIndex({ index: i, animated: true });
@@ -209,8 +257,8 @@ export default function Reels() {
         <FlatList
           ref={list}
           key={feed}
-          data={reels}
-          keyExtractor={(r) => r.id}
+          data={items}
+          keyExtractor={(r) => (isAd(r) ? r.__ad : r.id)}
           pagingEnabled
           snapToInterval={height}
           decelerationRate="fast"
@@ -223,12 +271,16 @@ export default function Reels() {
           viewabilityConfig={{ itemVisiblePercentThreshold: 90 }}
           onMomentumScrollEnd={(e) => {
             // The reel it settled on, exactly: a fast fling can skip the viewability report.
+            if (resizing.current) return;
             const i = Math.round(e.nativeEvent.contentOffset.y / height);
-            if (i >= 0 && i < reels.length) setIndex(i);
+            if (i >= 0 && i < items.length) setIndex(i);
           }}
           onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && q.fetchNextPage()}
           onEndReachedThreshold={2}
-          renderItem={({ item, index: i }) => (
+          renderItem={({ item, index: i }) =>
+            isAd(item) ? (
+              <ReelAd ad={item} height={height} active={focused && i === index} bottom={bottom} muted={muted} />
+            ) : (
             <ReelItem
               reel={item}
               height={height}
@@ -243,13 +295,15 @@ export default function Reels() {
               speed={speed}
               autoScroll={autoScroll}
               onEnded={next}
-              clear={clear}
+              clear={clear || pip}
+              pip={pip}
               onExitClear={exitClear}
             />
-          )}
+            )
+          }
         />
       )}
-      {!clear && (
+      {!clear && !pip && (
         <View style={[styles.switchWrap, { top: insets.top + 10 }]} pointerEvents="box-none">
           <View style={styles.switch}>
             <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />

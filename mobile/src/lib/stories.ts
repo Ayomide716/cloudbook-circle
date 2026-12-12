@@ -152,7 +152,7 @@ export async function addStory(
   me: string,
   url: string,
   type: "image" | "video",
-  extra: { caption?: string | null; overlay?: StoryOverlay | null } = {}
+  extra: { caption?: string | null; overlay?: StoryOverlay | null; closeFriends?: boolean } = {}
 ) {
   const { error } = await supabase.from("stories").insert({
     user_id: me,
@@ -160,6 +160,7 @@ export async function addStory(
     media_type: type,
     caption: extra.caption?.trim() || null,
     ...(extra.overlay ? { overlay: extra.overlay } : {}),
+    ...(extra.closeFriends ? { audience: "close_friends" } : {}),
   });
   if (error) throw error;
 }
@@ -246,3 +247,25 @@ export async function storyViewers(storyId: string, me: string): Promise<StoryVi
     return p ? [{ id: p.id, name: p.full_name || "Someone", avatar: p.avatar_url, at: v.viewed_at }] : [];
   });
 }
+
+/** Your close friends: the friends who see the stories you share to Close friends. Only you see this list. */
+export function useCloseFriends(me: string | null) {
+  return useQuery({
+    queryKey: ["close-friends", me],
+    enabled: !!me,
+    queryFn: async (): Promise<Set<string>> => {
+      const { data } = await supabase.from("close_friends" as never).select("friend_id").eq("user_id", me!);
+      return new Set(((data ?? []) as { friend_id: string }[]).map((r) => r.friend_id));
+    },
+  });
+}
+
+export async function setCloseFriend(me: string, friend: string, on: boolean) {
+  const { error } = on
+    ? await supabase.from("close_friends" as never).insert({ user_id: me, friend_id: friend } as never)
+    : await supabase.from("close_friends" as never).delete().eq("user_id", me).eq("friend_id", friend);
+  if (error && !(on && error.code === "23505")) throw error;
+}
+
+/** Close friends' own colour (green, as other apps use for it). */
+export const CLOSE_GREEN = "hsl(145, 55%, 38%)";

@@ -4,6 +4,7 @@
  * only the first moments of each video, one at a time.
  */
 import { createVideoPlayer } from "expo-video";
+import { setPlayer } from "./player-safe";
 import { uploadMedia } from "./media";
 import { queryClient } from "./query";
 import { supabase } from "./supabase";
@@ -35,7 +36,7 @@ export async function fillWatchCovers(
   for (const v of mine) {
     tried.add(v.id);
     const player = createVideoPlayer(v.video_url);
-    player.muted = true;
+    setPlayer(player, "muted", true);
     try {
       if (!(await ready(player))) continue;
       const cover = (await coverOf(player, 0.5, 15000)) ?? (await coverOf(player, 0, 8000));
@@ -64,7 +65,7 @@ let chain: Promise<unknown> = Promise.resolve();
 export function localCover(url: string): Promise<string> {
   const run = chain.then(async () => {
     const player = createVideoPlayer(url);
-    player.muted = true;
+    setPlayer(player, "muted", true);
     try {
       if (!(await ready(player))) throw new Error("video didn't load");
       const cover = (await coverOf(player, 0.5, 15000)) ?? (await coverOf(player, 0, 8000));

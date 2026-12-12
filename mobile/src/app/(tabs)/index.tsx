@@ -1,6 +1,8 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { AdCard } from "@/components/ads/AdCard";
+import { useAdsForMe, type ShownAd } from "@/lib/ads";
 import { router } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import Animated, {
   interpolate,
@@ -44,7 +46,10 @@ import { useTheme } from "@/theme/ThemeProvider";
 import { ease, space } from "@/theme/tokens";
 
 const TOP_BAR = 52;
-const AnimatedFlashList = Animated.createAnimatedComponent(FlashList<Post>);
+/** A post, or an ad placed among them. */
+type FeedItem = Post | (ShownAd & { __ad: string });
+const isAd = (i: FeedItem): i is ShownAd & { __ad: string } => "__ad" in i;
+const AnimatedFlashList = Animated.createAnimatedComponent(FlashList<FeedItem>);
 
 /**
  * Home: the top bar (hides as you scroll down, returns as you scroll up), your story bubble,
@@ -80,12 +85,31 @@ export default function Home() {
   const [commentsFor, setCommentsFor] = useState<Post | null>(null);
   const shift = useSharedValue(0);
   const y = useSharedValue(0);
-  const list = useRef<FlashListRef<Post>>(null);
+  const list = useRef<FlashListRef<FeedItem>>(null);
+  // Ads go in after the third post and then after every sixth, never two together.
+  const ads = useAdsForMe(userId, "feed").data;
+  const items = useMemo<FeedItem[]>(() => {
+    const posts = feed.data ?? [];
+    if (!ads?.length || posts.length < 3) return posts;
+    const out: FeedItem[] = [];
+    let n = 0;
+    posts.forEach((p, i) => {
+      out.push(p);
+      if (i === 2 || (i > 2 && (i - 2) % 6 === 0)) {
+        const ad = ads[n % ads.length];
+        out.push({ ...ad, __ad: `ad-${ad.id}-${n}` });
+        n++;
+      }
+    });
+    return out;
+  }, [feed.data, ads]);
   // The video post most in view plays by itself (muted) while Home is on screen.
   const onScreen = useScreenActive("/");
   const [inView, setInView] = useState<string | null>(null);
-  const onViewable = useRef(({ viewableItems }: { viewableItems: { item: Post; isViewable: boolean }[] }) => {
-    const v = viewableItems.find((t) => t.isViewable && t.item?.video_url);
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { item: FeedItem; isViewable: boolean }[] }) => {
+    const v = viewableItems.find((t) =>
+      t.isViewable && t.item && (isAd(t.item) ? t.item.media.some((m) => m.type === "video") : !!t.item.video_url)
+    );
     setInView(v ? v.item.id : null);
   }).current;
 
@@ -180,9 +204,12 @@ export default function Home() {
             ref={list}
             onViewableItemsChanged={onViewable}
             viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-            data={feed.data ?? []}
-            keyExtractor={(p) => p.id}
-            renderItem={({ item }) => <PostCard post={item} userId={userId!} onComments={setCommentsFor} />}
+            data={items}
+            keyExtractor={(p) => (isAd(p) ? p.__ad : p.id)}
+            getItemType={(p) => (isAd(p) ? "ad" : "post")}
+            renderItem={({ item }) =>
+              isAd(item) ? <AdCard ad={item} /> : <PostCard post={item} userId={userId!} onComments={setCommentsFor} />
+            }
             ListHeaderComponent={header}
             ListEmptyComponent={
               <EmptyState

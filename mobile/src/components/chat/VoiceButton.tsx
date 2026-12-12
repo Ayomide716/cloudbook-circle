@@ -152,6 +152,24 @@ export function useVoiceRecorder(cb: Callbacks) {
     cbRef.current.onSend(recorder.uri, Math.max(1, seconds), sendOnce);
   };
 
+  /** Leaving the chat mid-recording: stop and hand back the recording, to keep as a draft. */
+  const stash = async (): Promise<{ uri: string; seconds: number; once: boolean } | null> => {
+    holdingRef.current = false;
+    setHolding(false);
+    if (!started.current) return null;
+    let ms = 0;
+    try {
+      ms = recorder.getStatus().durationMillis ?? 0;
+    } catch {
+      ms = (recorder.currentTime ?? 0) * 1000;
+    }
+    const keepOnce = once;
+    await close();
+    const seconds = Math.round(ms / 1000);
+    if (seconds < 1 || !recorder.uri) return null;
+    return { uri: recorder.uri, seconds, once: keepOnce };
+  };
+
   const togglePause = () => {
     if (!started.current) return;
     if (paused) {
@@ -204,6 +222,7 @@ export function useVoiceRecorder(cb: Callbacks) {
     release,
     discard,
     send,
+    stash,
     togglePause,
     hint: () => cbRef.current.onHint(),
   };

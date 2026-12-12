@@ -1,4 +1,5 @@
 import { useEvent } from "expo";
+import { setPlayer } from "@/lib/player-safe";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { playable } from "@/lib/offline";
@@ -54,7 +55,7 @@ export function FeedVideo({
   }, [player]);
 
   useEffect(() => {
-    player.muted = muted;
+    setPlayer(player, "muted", muted);
   }, [player, muted]);
 
   // Plays while it's the one in view (or you started it), unless you paused it.

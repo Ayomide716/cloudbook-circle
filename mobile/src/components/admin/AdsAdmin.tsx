@@ -1,0 +1,237 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { AdStats, AdThumb, StatusPill } from "@/components/ads/AdBits";
+import { AdCard } from "@/components/ads/AdCard";
+import { Button } from "@/components/Button";
+import { Chips } from "@/components/Chips";
+import { EmptyState } from "@/components/EmptyState";
+import { Field } from "@/components/Field";
+import { PressableScale } from "@/components/PressableScale";
+import { Sheet } from "@/components/Sheet";
+import { Switch } from "@/components/Switch";
+import { Text } from "@/components/Text";
+import { useToast } from "@/components/Toast";
+import { adminAdAction, naira, saveAdSettings, useAdminAds, useAdSettings, type AdminAd } from "@/lib/ads";
+import { friendlyError } from "@/lib/errors";
+import { useTheme } from "@/theme/ThemeProvider";
+import { fonts, radius, space } from "@/theme/tokens";
+
+/** Admin: ads waiting to be paid or checked, the ones running, and every ad. */
+export function AdsReview() {
+  const { colors } = useTheme();
+  const [filter, setFilter] = useState<"waiting" | "running" | "all">("waiting");
+  const ads = useAdminAds(filter);
+  const [open, setOpen] = useState<AdminAd | null>(null);
+  const list = ads.data ?? [];
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ marginHorizontal: -space.page }}>
+        <Chips
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "waiting", label: "Waiting" },
+            { value: "running", label: "Running" },
+            { value: "all", label: "All ads" },
+          ]}
+        />
+      </View>
+      {list.length === 0 ? (
+        <EmptyState icon="Megaphone" title={filter === "waiting" ? "No ads waiting" : "No ads here"} body="New ads show here to be marked paid and approved." />
+      ) : (
+        list.map((a) => (
+          <PressableScale key={a.id} scaleTo={0.985} onPress={() => setOpen(a)} style={[styles.row, { borderColor: colors.border }]}>
+            <AdThumb ad={a} size={52} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text variant="name" numberOfLines={1}>
+                {a.headline}
+              </Text>
+              <Text variant="second" tone="muted" numberOfLines={1}>
+                {a.owner_name ?? "Someone"} · {a.admin_free ? "Free" : naira(a.price)}
+                {a.reports ? ` · ${a.reports} report${a.reports === 1 ? "" : "s"}` : ""}
+              </Text>
+              <StatusPill status={a.status} />
+            </View>
+          </PressableScale>
+        ))
+      )}
+      <AdReviewSheet ad={open} onClose={() => setOpen(null)} />
+    </View>
+  );
+}
+
+function AdReviewSheet({ ad, onClose }: { ad: AdminAd | null; onClose: () => void }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { colors } = useTheme();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  useEffect(() => {
+    setRejecting(false);
+    setReason("");
+  }, [ad?.id]);
+  if (!ad) return <Sheet open={false} onClose={onClose}>{null}</Sheet>;
+  const act = async (action: "mark_paid" | "approve" | "reject" | "pause" | "resume", done: string, why?: string) => {
+    setBusy(action);
+    try {
+      await adminAdAction(ad.id, action, why);
+      qc.invalidateQueries({ queryKey: ["admin-ads"] });
+      toast.show(done);
+      onClose();
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const aud = ad.audience ?? {};
+  return (
+    <Sheet open={!!ad} onClose={onClose} height={0.9}>
+      <View style={{ paddingHorizontal: space.page, gap: 10, paddingBottom: 24 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <StatusPill status={ad.status} />
+          <Text variant="second" tone="muted">
+            {ad.admin_free ? "Free (admin)" : `${naira(ad.price)}${ad.paid_at ? ` · paid by ${ad.payment_method === "card" ? "card" : "transfer"}` : " · not paid yet"}`}
+          </Text>
+        </View>
+        <Text variant="second" tone="muted">
+          Reference EMBER-AD-{ad.id.slice(0, 8).toUpperCase()} · by {ad.owner_name ?? "someone"}
+        </Text>
+        <View style={{ marginHorizontal: -space.page }}>
+          <AdCard
+            preview
+            ad={{
+              id: ad.id,
+              owner_id: ad.owner_id,
+              owner_name: ad.owner_name,
+              owner_avatar: ad.owner_avatar,
+              owner_verified: false,
+              headline: ad.headline,
+              body: ad.body,
+              cta: ad.cta,
+              link_url: ad.link_url,
+              media: ad.media ?? [],
+            }}
+          />
+        </View>
+        <Text variant="second" tone="muted">
+          Shows in {ad.placements.join(" and ")} · {aud.locations?.length ? aud.locations.join(", ") : "everywhere"} · ages{" "}
+          {aud.age_min ?? "any"} to {aud.age_max ?? "any"}
+          {aud.interests?.length ? ` · into ${aud.interests.join(", ")}` : ""}
+        </Text>
+        {!!ad.link_url && (
+          <Text variant="second" tone="muted" selectable>
+            Link: {ad.link_url}
+          </Text>
+        )}
+        <AdStats ad={ad} />
+        {ad.reports > 0 && (
+          <Text variant="body" color={colors.destructive}>
+            Reported {ad.reports} time{ad.reports === 1 ? "" : "s"}.
+          </Text>
+        )}
+
+        {rejecting ? (
+          <View style={{ gap: 8 }}>
+            <Field label="Why it's not approved" placeholder="It's sent to them" value={reason} onChangeText={setReason} multiline />
+            <Button label="Don't approve" variant="destructive" full loading={busy === "reject"} onPress={() => act("reject", "Ad not approved", reason)} />
+            <Button label="Cancel" variant="soft" full onPress={() => setRejecting(false)} />
+          </View>
+        ) : (
+          <View style={{ gap: 8 }}>
+            {!ad.paid_at && !ad.admin_free && (
+              <Button label={`Mark paid (${naira(ad.price)})`} full loading={busy === "mark_paid"} onPress={() => act("mark_paid", "Marked paid")} />
+            )}
+            {(ad.status === "in_review" || ad.status === "rejected" || (ad.status === "pending_payment" && ad.paid_at)) && (
+              <Button label="Approve and run" icon="Check" full loading={busy === "approve"} onPress={() => act("approve", "Ad approved and running")} />
+            )}
+            {ad.status === "active" && <Button label="Pause" variant="soft" full loading={busy === "pause"} onPress={() => act("pause", "Ad paused")} />}
+            {ad.status === "paused" && <Button label="Run again" variant="soft" full loading={busy === "resume"} onPress={() => act("resume", "Ad running again")} />}
+            {ad.status !== "rejected" && ad.status !== "ended" && (
+              <Button label="Don't approve" variant="soft" full onPress={() => setRejecting(true)} />
+            )}
+          </View>
+        )}
+      </View>
+    </Sheet>
+  );
+}
+
+/** Admin: the bank details advertisers pay into, the daily price, and card payments on or off. */
+export function AdSettingsSection() {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { colors } = useTheme();
+  const s = useAdSettings().data;
+  const [bank, setBank] = useState("");
+  const [name, setName] = useState("");
+  const [number, setNumber] = useState("");
+  const [price, setPrice] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!s) return;
+    setBank(s.bank_name ?? "");
+    setName(s.account_name ?? "");
+    setNumber(s.account_number ?? "");
+    setPrice(String(s.price_per_day));
+    setNote(s.transfer_note ?? "");
+  }, [s]);
+  if (!s) {
+    return (
+      <Text variant="second" tone="muted">
+        Run update 13's SQL file to set up ads.
+      </Text>
+    );
+  }
+  const save = async (extra?: { card_payments?: boolean }) => {
+    const perDay = Number(price.replace(/[^0-9]/g, ""));
+    if (!extra && (!perDay || perDay < 100)) return toast.show("Set a daily price of at least ₦100", "error");
+    setBusy(true);
+    try {
+      await saveAdSettings(
+        extra ?? {
+          bank_name: bank.trim() || null,
+          account_name: name.trim() || null,
+          account_number: number.replace(/\s/g, "") || null,
+          price_per_day: perDay,
+          transfer_note: note.trim() || null,
+        }
+      );
+      qc.invalidateQueries({ queryKey: ["ad-settings"] });
+      toast.show("Ad settings saved");
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={[styles.box, { borderColor: colors.border }]}>
+      <Field label="Price per day (₦)" keyboardType="number-pad" value={price} onChangeText={setPrice} />
+      <Field label="Bank" placeholder="Your bank's name" value={bank} onChangeText={setBank} />
+      <Field label="Account name" value={name} onChangeText={setName} />
+      <Field label="Account number" keyboardType="number-pad" value={number} onChangeText={setNumber} />
+      <Field label="Note for advertisers (optional)" placeholder="e.g. Send proof of payment to ..." value={note} onChangeText={setNote} multiline />
+      <Button label="Save" full loading={busy} onPress={() => save()} />
+      <View style={styles.switchRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 15 }}>Card payments (Flutterwave)</Text>
+          <Text variant="second" tone="muted">
+            Turn on once the Flutterwave key and webhook are set up in Supabase.
+          </Text>
+        </View>
+        <Switch label="Card payments" value={s.card_payments} onChange={(on) => save({ card_payments: on })} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  box: { borderWidth: 1, borderRadius: radius.card, padding: 14, gap: 12 },
+  switchRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+});
+

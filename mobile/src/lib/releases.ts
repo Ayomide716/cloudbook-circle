@@ -2,11 +2,23 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 12;
+export const CURRENT_UPDATE = 13;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 13,
+    date: "Dec 12, 2026",
+    title: "Ads, scheduled messages, and Reels in a floating window",
+    highlights: [
+      "Ads Manager in Menu: make an ad with photos or a video, pick who sees it, and pay by transfer or card",
+      "Schedule a message (hold Send), or turn on disappearing messages in a chat's menu",
+      "Leave a chat mid-message or mid-voice note and it's kept as a draft",
+      "With no signal, messages and posts wait and go out once you're back online",
+      "Share a story to Close friends only, and leave Ember while a reel plays to keep watching it small",
+    ],
+  },
   {
     update: 12,
     date: "Dec 12, 2026",

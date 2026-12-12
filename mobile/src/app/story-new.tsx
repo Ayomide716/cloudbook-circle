@@ -31,7 +31,7 @@ import { preparePhoto, rememberLocal, uploadMedia, uploadPhoto } from "@/lib/med
 import { useFriends } from "@/lib/people";
 import { useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
-import { addStory, storiesKey, type StoryOverlay } from "@/lib/stories";
+import { addStory, CLOSE_GREEN, storiesKey, useCloseFriends, type StoryOverlay } from "@/lib/stories";
 import { useSystemBars } from "@/lib/system-bars";
 import { coverOf, postUpload, startUpload } from "@/lib/uploads";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -144,8 +144,14 @@ export default function NewStory() {
     setMode("gallery");
   };
 
-  const share = async () => {
+  const closeFriends = useCloseFriends(me);
+  const share = async (toClose = false) => {
     if (posting) return;
+    if (toClose && !closeFriends.data?.size) {
+      toast.show("Pick your close friends first");
+      router.push("/close-friends");
+      return;
+    }
     const hasSomething = media || items.length > 0 || poll;
     if (!hasSomething) return toast.show("Add some words, a photo or a video first.");
     setPosting(true);
@@ -174,7 +180,7 @@ export default function NewStory() {
         const localVideo = tooLong ? null : media.uri;
         postUpload(job, async (url) => {
           if (localVideo) rememberLocal(url, localVideo);
-          await addStory(me, url, "video", { caption: words, overlay: over });
+          await addStory(me, url, "video", { caption: words, overlay: over, closeFriends: toClose });
           qc.invalidateQueries({ queryKey: storiesKey(me) });
           return `/story/${me}`;
         });
@@ -189,11 +195,11 @@ export default function NewStory() {
         const p = await preparePhoto(shot, 1080, 1920, 1920);
         const url = await uploadPhoto("post-images", p);
         rememberLocal(url, p.uri);
-        await addStory(me, url, "image", { caption, overlay: hasOverlay ? overlay : null });
+        await addStory(me, url, "image", { caption, overlay: hasOverlay ? overlay : null, closeFriends: toClose });
       }
       playSound("posted");
       qc.invalidateQueries({ queryKey: storiesKey(me) });
-      toast.show("Your story is up for 24 hours");
+      toast.show(toClose ? "Shared with your close friends for 24 hours" : "Your story is up for 24 hours");
       router.back();
     } catch (e) {
       setCapturing(false);
@@ -348,7 +354,21 @@ export default function NewStory() {
           )}
           <View style={styles.bottomRow}>
             <View style={{ flex: 1 }} />
-            <PressableScale accessibilityRole="button" scaleTo={0.94} onPress={share} disabled={posting} style={styles.shareBtn}>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="Share to close friends. Hold to edit your list"
+              scaleTo={0.94}
+              onPress={() => share(true)}
+              onLongPress={() => router.push("/close-friends")}
+              disabled={posting}
+              style={[styles.shareBtn, { backgroundColor: CLOSE_GREEN, marginRight: 8 }]}
+            >
+              <Icon name="Star" size={16} color="#fff" solid />
+              <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 15 }} color="#fff">
+                Close friends
+              </Text>
+            </PressableScale>
+            <PressableScale accessibilityRole="button" scaleTo={0.94} onPress={() => share()} disabled={posting} style={styles.shareBtn}>
               <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 15 }} color="#171512">
                 {posting ? "Sharing…" : "Your story"}
               </Text>

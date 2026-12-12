@@ -1,3 +1,4 @@
+import { AdSettingsSection, AdsReview } from "@/components/admin/AdsAdmin";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -66,7 +67,7 @@ export default function Admin() {
   const toast = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"open" | "all" | "held" | "people" | "log">("open");
+  const [tab, setTab] = useState<"open" | "all" | "held" | "people" | "ads" | "log">("open");
   const { admin } = useStaff();
   const heldCount = useQuery({ queryKey: ["admin-held"], queryFn: fetchHeld, retry: false }).data?.length ?? 0;
 
@@ -243,6 +244,7 @@ export default function Admin() {
             { value: "all", label: "All reports" },
             { value: "held", label: heldCount ? `Held · ${heldCount}` : "Held" },
             { value: "people", label: "People" },
+            ...(admin ? [{ value: "ads" as const, label: "Ads" }] : []),
             { value: "log", label: "Admin log" },
           ]}
         />
@@ -251,6 +253,7 @@ export default function Admin() {
       {tab === "held" && <HeldList />}
       {tab === "log" && <AdminLogList />}
       {tab === "people" && <PeopleSearch />}
+      {tab === "ads" && <AdsReview />}
 
       {(tab === "open" || tab === "all") &&
         (shown.length === 0 ? (
@@ -360,6 +363,12 @@ export default function Admin() {
           />
         ))}
 
+      {admin && (
+        <>
+          <Text style={[styles.section, { marginTop: 26 }]}>Ads: payment and price</Text>
+          <AdSettingsSection />
+        </>
+      )}
       {admin && (
         <>
           <Text style={[styles.section, { marginTop: 26 }]}>Announcements</Text>

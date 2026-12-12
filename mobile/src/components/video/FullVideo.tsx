@@ -1,4 +1,5 @@
 import { useEvent } from "expo";
+import { setPlayer } from "@/lib/player-safe";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { nativeCalls } from "../../../modules/ember-calls";
 import { playable } from "@/lib/offline";
@@ -86,7 +87,7 @@ export const FullVideo = memo(function FullVideo({
   const resumeAfterScrub = useRef(false);
 
   useEffect(() => {
-    player.muted = muted;
+    setPlayer(player, "muted", muted);
   }, [player, muted]);
   useEffect(() => {
     if (active && !paused) player.play();
@@ -137,12 +138,12 @@ export const FullVideo = memo(function FullVideo({
     onActivate: (e) => {
       const x = e.x / width;
       if (x < 0.25 || x > 0.75) {
-        player.playbackRate = 2;
+        setPlayer(player, "playbackRate", 2);
         setFast(true);
       }
     },
     onFinalize: () => {
-      player.playbackRate = 1;
+      setPlayer(player, "playbackRate", 1);
       setFast(false);
     },
   });

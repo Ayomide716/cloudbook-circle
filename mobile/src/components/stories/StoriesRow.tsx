@@ -13,14 +13,20 @@ import { useStories, type StoryGroup } from "@/lib/stories";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { space, stagger } from "@/theme/tokens";
+import { CLOSE_GREEN } from "@/lib/stories";
 
 const SIZE = 64;
 
-/** The ring round a story bubble: clay while there's something you haven't watched, a hairline after. */
-function Ring({ unseen, children }: { unseen: boolean; children: React.ReactNode }) {
+/**
+ * The ring round a story bubble: clay while there's something you haven't watched (green when
+ * it's for close friends), a hairline after.
+ */
+function Ring({ unseen, close = false, children }: { unseen: boolean; close?: boolean; children: React.ReactNode }) {
   const { colors } = useTheme();
   return (
-    <View style={[styles.ring, { borderColor: unseen ? colors.primary : colors.border, borderWidth: unseen ? 2 : 1 }]}>{children}</View>
+    <View style={[styles.ring, { borderColor: unseen ? (close ? CLOSE_GREEN : colors.primary) : colors.border, borderWidth: unseen ? 2 : 1 }]}>
+      {children}
+    </View>
   );
 }
 
@@ -97,7 +103,7 @@ export function StoriesRow() {
         <Animated.View key={g.userId} entering={FadeIn.delay(stagger(i)).duration(260)} style={styles.bubble}>
           <PressableScale scaleTo={0.95} accessibilityRole="button" accessibilityLabel={`${g.name}'s story`} onPress={() => open(g)}>
             <View ref={(n) => void rings.current.set(g.userId, n)} collapsable={false}>
-              <Ring unseen={g.unseen}>
+              <Ring unseen={g.unseen} close={g.stories.some((s) => !s.seen && s.audience === "close_friends")}>
                 <Avatar uri={g.avatar} name={g.name} size={SIZE} />
               </Ring>
             </View>

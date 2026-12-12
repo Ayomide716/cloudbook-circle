@@ -164,7 +164,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
       )}
       {last && (
         <Text style={styles.metaText} color={mine || (framed && bareMedia) ? "rgba(255,255,255,0.8)" : colors.mutedForeground}>
-          {m._failed ? "Not sent · tap to retry" : m._local ? "Sending…" : time(m.created_at)}
+          {m._failed ? "Not sent · tap to retry" : m._queued ? "Waiting for connection" : m._local ? "Sending…" : time(m.created_at)}
         </Text>
       )}
       {last && mine && !m._local && !m.deleted_at && <Ticks read={!!m.read} delivered={!!m.delivered_at} light />}
