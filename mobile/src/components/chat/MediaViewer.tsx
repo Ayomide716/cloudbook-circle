@@ -7,7 +7,8 @@
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useState } from "react";
-import { Modal, Share, StyleSheet, View, useWindowDimensions } from "react-native";
+import { BackHandler, Modal, Share, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useNoScreenshots } from "@/lib/no-screenshots";
 import {
   GestureDetector,
   GestureHandlerRootView,
@@ -51,7 +52,31 @@ export type ViewingPost = {
 /** One photo or video; or, with `gallery`, a post's photos to swipe through, starting at `index`. */
 export type Viewing = { uri: string; video: boolean; once?: boolean; gallery?: string[]; index?: number; post?: ViewingPost } | null;
 
+/**
+ * A view-once item opens on the chat screen itself, not in a separate window, so blocking
+ * screenshots there covers it (Android can't block them in a pop-up window).
+ */
+export function OnceLayer({ onClose, children, style }: { onClose: () => void; children: React.ReactNode; style?: object }) {
+  useNoScreenshots(true);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onClose]);
+  return <View style={[styles.layer, style]}>{children}</View>;
+}
+
 export function MediaViewer({ item, onClose }: { item: Viewing; onClose: () => void }) {
+  if (item?.once)
+    return (
+      <OnceLayer onClose={onClose} style={{ backgroundColor: "#000" }}>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <Viewer item={item} onClose={onClose} />
+        </GestureHandlerRootView>
+      </OnceLayer>
+    );
   return (
     <Modal visible={!!item} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <GestureHandlerRootView style={{ flex: 1 }}>{item && <Viewer item={item} onClose={onClose} />}</GestureHandlerRootView>
@@ -357,6 +382,7 @@ function ViewerVideo({ uri }: { uri: string }) {
 const LIKED = "hsl(16, 55%, 62%)";
 
 const styles = StyleSheet.create({
+  layer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, elevation: 1000 },
   bottom: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 18, paddingTop: 40, gap: 12 },
   name: { fontFamily: "Figtree-SemiBold", fontSize: 16 },
   pills: { flexDirection: "row", gap: 10 },

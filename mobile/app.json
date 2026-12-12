@@ -24,6 +24,10 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ],
+      "permissions": [
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
       ]
     },
     "web": {
@@ -129,6 +133,6 @@
     "experiments": {
       "typedRoutes": true
     },
-    "runtimeVersion": "1"
+    "runtimeVersion": "2"
   }
 }

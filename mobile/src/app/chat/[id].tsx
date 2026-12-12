@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, StyleSheet, TextInput, View } from "react-native";
+import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { lastSeen } from "@shared/time";
@@ -30,7 +30,7 @@ import { themeColor, themeLabel, useChatMute, useChatTheme, useWallpaper } from 
 import { usePrefs } from "@/lib/prefs";
 import { useQueryClient } from "@tanstack/react-query";
 import * as ImageManipulator from "expo-image-manipulator";
-import { MediaViewer, type Viewing } from "@/components/chat/MediaViewer";
+import { MediaViewer, OnceLayer, type Viewing } from "@/components/chat/MediaViewer";
 import { VoicePlayer } from "@/components/chat/VoicePlayer";
 import { Image as ExpoImage } from "expo-image";
 import { haptic } from "@/lib/haptics";
@@ -1003,31 +1003,40 @@ export default function Chat() {
           </PressableScale>
         </View>
       </Sheet>
-      <Sheet open={onceText !== null} onClose={() => setOnceText(null)} height="fit">
-        <View style={{ paddingHorizontal: space.page, gap: 10, paddingBottom: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View style={[styles.onceMark, { borderColor: colors.foreground }]}>
-              <Text style={styles.onceNum}>1</Text>
+      {(onceText !== null || onceVoice !== null) && (
+        <OnceLayer
+          onClose={() => {
+            setOnceText(null);
+            setOnceVoice(null);
+          }}
+          style={styles.onceLayer}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            accessibilityLabel="Close"
+            onPress={() => {
+              setOnceText(null);
+              setOnceVoice(null);
+            }}
+          />
+          <View style={[styles.onceCard, { backgroundColor: colors.background }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={[styles.onceMark, { borderColor: colors.foreground }]}>
+                <Text style={styles.onceNum}>1</Text>
+              </View>
+              <Text variant="second" tone="muted" style={{ flex: 1 }}>
+                {onceVoice !== null ? "View once voice message. " : "View once. "}It's gone when you close this.
+              </Text>
             </View>
-            <Text variant="second" tone="muted">
-              View once. It's gone when you close this.
-            </Text>
+            {onceText !== null && <Text variant="body">{onceText}</Text>}
+            {onceVoice && (
+              <View style={[styles.onceVoice, { backgroundColor: colors.chatSurface }]}>
+                <VoicePlayer uri={onceVoice} content="🎤 Voice message" fg={colors.foreground} />
+              </View>
+            )}
           </View>
-          <Text variant="body">{onceText}</Text>
-        </View>
-      </Sheet>
-      <Sheet open={onceVoice !== null} onClose={() => setOnceVoice(null)} height="fit">
-        {onceVoice && (
-          <View style={{ paddingHorizontal: space.page, gap: 10, paddingBottom: 12 }}>
-            <Text variant="second" tone="muted">
-              View once voice message. It's gone when you close this.
-            </Text>
-            <View style={[styles.onceVoice, { backgroundColor: colors.chatSurface }]}>
-              <VoicePlayer uri={onceVoice} content="🎤 Voice message" fg={colors.foreground} />
-            </View>
-          </View>
-        )}
-      </Sheet>
+        </OnceLayer>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -1080,6 +1089,8 @@ const styles = StyleSheet.create({
   onceNum: { fontSize: 12, fontFamily: "Figtree-Bold", lineHeight: 14 },
   onceToggle: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   onceVoice: { borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8 },
+  onceLayer: { backgroundColor: "rgba(10,9,8,0.6)", justifyContent: "center", padding: 20 },
+  onceCard: { borderRadius: 22, padding: 20, gap: 12 },
   previewTile: { width: 110, height: 150, borderRadius: 14, overflow: "hidden", backgroundColor: "#000" },
   previewPlay: {
     position: "absolute",
