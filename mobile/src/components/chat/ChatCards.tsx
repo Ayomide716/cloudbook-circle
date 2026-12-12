@@ -13,6 +13,7 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { VideoFrame } from "@/components/video/VideoFrame";
 import { openShared, useSharedPreview, type SharedRef } from "@/lib/shared-links";
+import { useMessageVotes, type ChatPoll } from "@/lib/message-votes";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -169,6 +170,128 @@ export function FileCard({ file, mine, onHold }: { file: ChatFile; mine: boolean
   );
 }
 
+/** A poll: tap an option to vote (again to take it back); counts and bars update live. */
+export function PollCard({ messageId, poll, me, mine, onHold }: { messageId: string; poll: ChatPoll; me: string; mine: boolean; onHold?: () => void }) {
+  const { colors } = useTheme();
+  const { votes, mine: picked, vote } = useMessageVotes(messageId, me);
+  const fg = mine ? "#fff" : colors.foreground;
+  const sub = mine ? "rgba(255,255,255,0.72)" : colors.mutedForeground;
+  const people = new Set(votes.map((v) => v.user_id)).size;
+  const max = Math.max(1, ...poll.options.map((_, i) => votes.filter((v) => v.option === i).length));
+  return (
+    <View style={styles.poll}>
+      <Text style={styles.who} color={fg}>
+        {poll.question}
+      </Text>
+      <Text variant="second" color={sub} style={{ fontSize: 12 }}>
+        {poll.multiple ? "Choose one or more" : "Choose one"}
+      </Text>
+      {poll.options.map((o, i) => {
+        const n = votes.filter((v) => v.option === i).length;
+        const on = picked.includes(i);
+        return (
+          <PressableScale
+            key={i}
+            scaleTo={0.98}
+            accessibilityRole={poll.multiple ? "checkbox" : "radio"}
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={`${o}, ${n} ${n === 1 ? "vote" : "votes"}`}
+            onPress={() => vote(i, !poll.multiple)}
+            onLongPress={onHold}
+            delayLongPress={320}
+            style={styles.pollRow}
+          >
+            <View style={[styles.pollMark, { borderColor: fg }, on && { backgroundColor: fg }, poll.multiple && { borderRadius: 5 }]}>
+              {on && <Icon name="Check" size={12} color={mine ? colors.chatSent : colors.background} />}
+            </View>
+            <View style={{ flex: 1, gap: 5 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+                <Text variant="body" color={fg} style={{ flexShrink: 1 }}>
+                  {o}
+                </Text>
+                <Text variant="second" color={sub}>
+                  {n}
+                </Text>
+              </View>
+              <View style={[styles.pollTrack, { backgroundColor: mine ? "rgba(255,255,255,0.2)" : colors.secondary }]}>
+                <View style={[styles.pollFill, { width: `${(n / max) * 100}%`, backgroundColor: mine ? "#fff" : colors.primary }]} />
+              </View>
+            </View>
+          </PressableScale>
+        );
+      })}
+      <Text variant="second" color={sub} style={{ fontSize: 12, textAlign: "center" }}>
+        {people === 0 ? "No votes yet" : `${people} ${people === 1 ? "person" : "people"} voted`}
+      </Text>
+    </View>
+  );
+}
+
+/** A shared location: tap to open it in Maps. */
+export function LocationCard({ lat, lng, mine, onHold }: { lat: number; lng: number; mine: boolean; onHold?: () => void }) {
+  const { colors } = useTheme();
+  const fg = mine ? "#fff" : colors.foreground;
+  const sub = mine ? "rgba(255,255,255,0.72)" : colors.mutedForeground;
+  const open = () =>
+    Linking.openURL(`geo:${lat},${lng}?q=${lat},${lng}`).catch(() => Linking.openURL(`https://maps.google.com/?q=${lat},${lng}`));
+  return (
+    <PressableScale
+      scaleTo={0.98}
+      accessibilityRole="button"
+      accessibilityLabel="Location. Open in Maps"
+      onPress={open}
+      onLongPress={onHold}
+      delayLongPress={320}
+      style={[styles.file, { backgroundColor: mine ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)" }]}
+    >
+      <View style={[styles.fileIcon, { backgroundColor: "#34A853" }]}>
+        <Icon name="MapPin" size={22} color="#fff" solid />
+      </View>
+      <View style={{ flexShrink: 1, gap: 2 }}>
+        <Text style={styles.who} color={fg}>
+          Location
+        </Text>
+        <Text variant="second" color={sub} style={{ fontSize: 12 }}>
+          Tap to open in Maps
+        </Text>
+      </View>
+    </PressableScale>
+  );
+}
+
+/** A phone contact someone shared: call them, or message them by text. */
+export function ContactCard({ name, phone, mine, onHold }: { name: string; phone: string; mine: boolean; onHold?: () => void }) {
+  const { colors } = useTheme();
+  const fg = mine ? "#fff" : colors.foreground;
+  const sub = mine ? "rgba(255,255,255,0.72)" : colors.mutedForeground;
+  const digits = phone.replace(/[^\d+]/g, "");
+  return (
+    <View style={[styles.contact, { backgroundColor: mine ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)" }]}>
+      <PressableScale scaleTo={0.98} onLongPress={onHold} delayLongPress={320} style={styles.contactTop} accessibilityLabel={`Contact ${name}`}>
+        <View style={[styles.fileIcon, { backgroundColor: mine ? "rgba(255,255,255,0.16)" : colors.secondary, borderRadius: 22 }]}>
+          <Icon name="User" size={22} color={fg} />
+        </View>
+        <View style={{ flexShrink: 1, gap: 2 }}>
+          <Text style={styles.who} color={fg} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text variant="second" color={sub} style={{ fontSize: 12 }}>
+            {phone}
+          </Text>
+        </View>
+      </PressableScale>
+      <View style={[styles.contactActions, { borderColor: mine ? "rgba(255,255,255,0.2)" : colors.border }]}>
+        <Text style={styles.contactAction} color={fg} onPress={() => Linking.openURL(`tel:${digits}`)} accessibilityRole="button">
+          Call
+        </Text>
+        <Text style={styles.contactAction} color={fg} onPress={() => Linking.openURL(`sms:${digits}`)} accessibilityRole="button">
+          Message
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 const LABEL = { post: "Post", reel: "Reel", watch: "Watch video" } as const;
 
 export function SharedCard({ item, mine, onHold }: { item: SharedRef; mine: boolean; onHold?: () => void }) {
@@ -246,4 +369,13 @@ const styles = StyleSheet.create({
   label: { fontFamily: fonts.sansMedium, fontSize: 12, marginTop: 4 },
   file: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderRadius: 14, marginBottom: 6, minWidth: 220, maxWidth: 280 },
   fileIcon: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  poll: { gap: 8, minWidth: 240, maxWidth: 290, paddingVertical: 4, marginBottom: 4 },
+  pollRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
+  pollMark: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  pollTrack: { height: 5, borderRadius: 3, overflow: "hidden" },
+  pollFill: { height: "100%", borderRadius: 3 },
+  contact: { borderRadius: 14, marginBottom: 6, minWidth: 230, overflow: "hidden" },
+  contactTop: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10 },
+  contactActions: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth },
+  contactAction: { flex: 1, textAlign: "center", paddingVertical: 10, fontFamily: fonts.sansSemiBold, fontSize: 14 },
 });

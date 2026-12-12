@@ -12,7 +12,7 @@ import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
  * A video sent in a chat: its first frame with a play button. A tap opens it full screen (as on
  * WhatsApp) when the chat gives an onOpen; otherwise it plays in place.
  */
-export function ChatVideo({ uri, onOpen, progressKey }: { uri: string; onOpen?: () => void; progressKey?: string | null }) {
+export function ChatVideo({ uri, onOpen, onHold, progressKey }: { uri: string; onOpen?: () => void; onHold?: () => void; progressKey?: string | null }) {
   const stage = useUploadStage(progressKey);
   const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = false;
@@ -55,6 +55,9 @@ export function ChatVideo({ uri, onOpen, progressKey }: { uri: string; onOpen?: 
         style={StyleSheet.absoluteFill}
         accessibilityRole="button"
         accessibilityLabel={isPlaying ? "Pause video" : "Play video"}
+        // Holding a video opens the message's menu, as holding any message does.
+        onLongPress={onHold}
+        delayLongPress={320}
         onPress={() => {
           if (onOpen) {
             player.pause();

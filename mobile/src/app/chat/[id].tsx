@@ -9,7 +9,13 @@ import { isOnline } from "@/lib/presence";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { albumable, Bubble } from "@/components/chat/Bubble";
-import { AttachSheet, type AttachResult, type PickedDoc } from "@/components/chat/AttachPicker";
+import { AttachSheet, type AttachItem, type AttachResult, type PickedDoc } from "@/components/chat/AttachPicker";
+import { ChatCamera } from "@/components/chat/ChatCamera";
+import { MediaEditor } from "@/components/chat/MediaEditor";
+import { PollComposer } from "@/components/chat/PollComposer";
+import { contactMessage, locationMessage } from "@/lib/message-votes";
+import * as Contacts from "expo-contacts";
+import * as Location from "expo-location";
 import { MediaSheet, MuteSheet, NicknameSheet, SearchSheet, ThemeSheet } from "@/components/chat/ChatExtras";
 import { HoldMenu, type HoldAction } from "@/components/chat/HoldMenu";
 import { EmberShareSheet } from "@/components/reshare/EmberShareSheet";
@@ -278,6 +284,42 @@ export default function Chat() {
         uploadMedia("chat-files", d.uri, d.type, undefined, ext)
       )
       .catch((e) => toast.show((e as Error).message, "error"));
+  };
+
+  // Ember's camera, then the preview (trim, HD, caption) before sending.
+  const [camera, setCamera] = useState(false);
+  const [editing2, setEditing2] = useState<AttachItem | null>(null);
+  const [polling, setPolling] = useState(false);
+  // Your location, as the web sends it (a Maps link), after a quick yes.
+  const sendLocation = async () => {
+    const perm = await Location.requestForegroundPermissionsAsync();
+    if (!perm.granted) return toast.show("Allow Ember to use your location in your phone's settings, then try again.", "error");
+    const ok = await confirm({ title: "Send your location?", body: `${shownName || "They"} will see where you are now.`, confirm: "Send" });
+    if (!ok) return;
+    try {
+      toast.show("Finding where you are…");
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      thread
+        .send({ content: locationMessage(pos.coords.latitude, pos.coords.longitude), reply_to: replyTo?.id ?? null })
+        .catch((e) => toast.show((e as Error).message, "error"));
+      setReplyTo(null);
+    } catch {
+      toast.show("Couldn't find your location. Check that location is on, then try again.", "error");
+    }
+  };
+  // A phone contact you pick: their name and number.
+  const sendContact = async () => {
+    try {
+      const c = await Contacts.presentContactPickerAsync();
+      if (!c) return;
+      const phone = c.phoneNumbers?.find((n) => n.number)?.number;
+      if (!phone) return toast.show("That contact has no phone number.");
+      const name = c.name || [c.firstName, c.lastName].filter(Boolean).join(" ") || phone;
+      thread.send({ content: contactMessage(name, phone), reply_to: replyTo?.id ?? null }).catch((e) => toast.show((e as Error).message, "error"));
+      setReplyTo(null);
+    } catch {
+      toast.show("Couldn't open your contacts.", "error");
+    }
   };
 
   // The paperclip: the attach sheet, which sends what you pick straight away (see AttachPicker).
@@ -765,36 +807,51 @@ export default function Chat() {
           <VoiceHoldStrip rec={rec} />
         ) : (
           <>
-        <IconButton
-          icon="Paperclip"
-          label="Photos, videos, camera and stickers"
-          variant="plain"
-          onPress={() => {
-            Keyboard.dismiss();
-            setPanel(false);
-            setAttach(true);
-          }}
-        />
-        <IconButton
-          icon={panel ? "Keyboard" : "Smile"}
-          label={panel ? "Show keyboard" : "Stickers and GIFs"}
-          variant="plain"
-          onPress={togglePanel}
-        />
-        <TextInput
-          ref={input}
-          value={text}
-          onChangeText={(t) => {
-            setText(t);
-            typing.onType();
-          }}
-          onFocus={() => setPanel(false)}
-          placeholder="Message"
-          placeholderTextColor={colors.mutedForeground}
-          selectionColor={colors.primary}
-          multiline
-          style={[styles.input, { backgroundColor: colors.secondary, color: colors.foreground }]}
-        />
+        <View style={[styles.pill, { backgroundColor: colors.secondary }]}>
+          <IconButton
+            icon={panel ? "Keyboard" : "Smile"}
+            label={panel ? "Show keyboard" : "Emoji, GIFs and stickers"}
+            variant="plain"
+            onPress={togglePanel}
+          />
+          <TextInput
+            ref={input}
+            value={text}
+            onChangeText={(t) => {
+              setText(t);
+              typing.onType();
+            }}
+            onFocus={() => setPanel(false)}
+            placeholder="Message"
+            placeholderTextColor={colors.mutedForeground}
+            selectionColor={colors.primary}
+            multiline
+            style={[styles.input, { color: colors.foreground }]}
+          />
+          <IconButton
+            icon="Paperclip"
+            label="Gallery, camera, location, contact, document and poll"
+            variant="plain"
+            onPress={() => {
+              Keyboard.dismiss();
+              setPanel(false);
+              setAttach(true);
+            }}
+          />
+          {/* Like WhatsApp: the camera steps aside while you type, to give the words room. */}
+          {!text.trim() && (
+            <IconButton
+              icon="Camera"
+              label="Camera"
+              variant="plain"
+              onPress={() => {
+                Keyboard.dismiss();
+                setPanel(false);
+                setCamera(true);
+              }}
+            />
+          )}
+        </View>
           </>
         )}
         {text.trim() ? (
@@ -827,6 +884,7 @@ export default function Chat() {
             onSticker={(sid) => sendPicked(stickerMessage(sid))}
             onGif={(url) => sendPicked("GIF", url)}
             onGiphySticker={(url) => sendPicked(GIPHY_STICKER, url)}
+            onEmoji={(e) => setText((t) => t + e)}
           />
         </View>
       )}
@@ -1006,9 +1064,39 @@ export default function Chat() {
       <AttachSheet
         open={attach}
         onClose={() => setAttach(false)}
-        onSend={(items) => sendAttach({ items, caption: "", hd: prefs.chatHd, once: false })}
+        onSend={(items, caption, hd) => sendAttach({ items, caption, hd, once: false })}
         onDocument={sendDocument}
-        onStickers={() => setTimeout(() => setPanel(true), 200)}
+        onCamera={() => setCamera(true)}
+        onLocation={sendLocation}
+        onContact={sendContact}
+        onPoll={() => setPolling(true)}
+        to={shownName || "them"}
+      />
+      <ChatCamera
+        open={camera}
+        onClose={() => setCamera(false)}
+        onTaken={(item) => {
+          setCamera(false);
+          setTimeout(() => setEditing2(item), 250);
+        }}
+      />
+      <MediaEditor
+        item={editing2}
+        to={shownName || "them"}
+        onClose={() => setEditing2(null)}
+        onSend={(item, caption, hd) => {
+          setEditing2(null);
+          sendAttach({ items: [item], caption, hd, once: false });
+        }}
+      />
+      <PollComposer
+        open={polling}
+        onClose={() => setPolling(false)}
+        onSend={(poll) => {
+          const reply = replyTo?.id ?? null;
+          setReplyTo(null);
+          thread.send({ content: `📊 Poll: ${poll.question}`, reply_to: reply, poll }).catch((e) => toast.show((e as Error).message, "error"));
+        }}
       />
       <MediaViewer item={viewing} onClose={() => setViewing(null)} />
       <Sheet open={sendMenu} onClose={() => setSendMenu(false)} height="fit">
@@ -1156,17 +1244,25 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  pill: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    borderRadius: 24,
+    minHeight: 48,
+    paddingHorizontal: 4,
+    paddingVertical: 3,
+  },
   input: {
     flex: 1,
     minHeight: 42,
     maxHeight: 140,
-    borderRadius: radius.round,
-    paddingHorizontal: 16,
+    paddingHorizontal: 4,
     paddingTop: 11,
     paddingBottom: 11,
     fontFamily: fonts.sans,
     fontSize: 16,
   },
-  send: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", marginBottom: 0 },
+  send: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", marginBottom: 0 },
   action: { flexDirection: "row", alignItems: "center", gap: 14, height: 52, paddingHorizontal: 6 },
 });

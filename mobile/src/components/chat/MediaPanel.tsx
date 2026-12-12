@@ -6,16 +6,20 @@ import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { findMedia, type GifResult } from "@/lib/gifs";
 import { STICKER_PACKS, stickerName, stickerSource } from "@/lib/stickers";
-import { Icon } from "@/icons/Icon";
+import { Icon, type IconName } from "@/icons/Icon";
+import { EMOJI_GROUPS } from "@/lib/emoji";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius } from "@/theme/tokens";
 
-type Tab = "stickers" | "gifs" | "giphy";
-const TABS: { key: Tab; label: string }[] = [
-  { key: "stickers", label: "Stickers" },
-  { key: "gifs", label: "GIFs" },
-  { key: "giphy", label: "Animated" },
+type Tab = "emoji" | "gifs" | "stickers" | "giphy";
+/** As on WhatsApp: emoji, GIFs, then stickers (Ember's own, and animated ones). */
+const TABS: { key: Tab; label: string; icon?: IconName }[] = [
+  { key: "emoji", label: "Emoji", icon: "Smile" },
+  { key: "gifs", label: "GIF" },
+  { key: "stickers", label: "Stickers", icon: "StickyNote" },
+  { key: "giphy", label: "Animated", icon: "Sparkles" },
 ];
+let recentEmoji: string[] = [];
 
 /**
  * Where the keyboard was: Ember's stickers, GIFs and animated stickers (GIPHY, then Tenor), each
@@ -28,8 +32,11 @@ export function MediaPanel({
   onGiphySticker,
   kinds,
   onSearching,
+  onEmoji,
 }: {
   height: number;
+  /** An emoji goes into the message box (only offered where there's one). */
+  onEmoji?: (e: string) => void;
   /** Which tabs to offer (all three in chat); one alone hides the tab row. */
   kinds?: Tab[];
   onSticker: (id: string) => void;
@@ -39,13 +46,14 @@ export function MediaPanel({
   onSearching?: (on: boolean) => void;
 }) {
   const { colors } = useTheme();
-  const [tab, setTab] = useState<Tab>(kinds?.[0] ?? "stickers");
+  const [tab, setTab] = useState<Tab>(kinds?.[0] ?? (onEmoji ? "emoji" : "stickers"));
+  const [group, setGroup] = useState(recentEmoji.length ? "recent" : EMOJI_GROUPS[0].key);
   const [pack, setPack] = useState(STICKER_PACKS[0]?.id ?? "faces");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GifResult[] | null>(null);
 
   useEffect(() => {
-    if (tab === "stickers") return;
+    if (tab === "stickers" || tab === "emoji") return;
     let live = true;
     setResults(null);
     const t = setTimeout(
@@ -69,28 +77,75 @@ export function MediaPanel({
       style={[styles.panel, { height, borderColor: colors.border, backgroundColor: colors.background }]}
     >
       <View style={[styles.tabs, kinds?.length === 1 && { display: "none" }]}>
-        {TABS.filter((t) => !kinds || kinds.includes(t.key)).map((t) => {
-          const on = t.key === tab;
-          return (
-            <PressableScale
-              key={t.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              scaleTo={0.95}
-              onPress={() => {
-                setTab(t.key);
-              }}
-              style={[styles.tab, { backgroundColor: on ? colors.foreground : colors.secondary }]}
-            >
-              <Text variant="chip" color={on ? colors.background : colors.foreground}>
-                {t.label}
-              </Text>
-            </PressableScale>
-          );
-        })}
+        <View style={[styles.segment, { borderColor: colors.border }]}>
+          {TABS.filter((t) => (!kinds || kinds.includes(t.key)) && (t.key !== "emoji" || onEmoji)).map((t, i) => {
+            const on = t.key === tab;
+            return (
+              <PressableScale
+                key={t.key}
+                accessibilityRole="tab"
+                accessibilityLabel={t.label}
+                accessibilityState={{ selected: on }}
+                scaleTo={0.95}
+                onPress={() => setTab(t.key)}
+                style={[styles.tab, i > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.border }, on && { backgroundColor: colors.secondary }]}
+              >
+                {t.icon ? (
+                  <Icon name={t.icon} size={20} color={on ? colors.foreground : colors.mutedForeground} />
+                ) : (
+                  <Text style={styles.gifLabel} color={on ? colors.foreground : colors.mutedForeground}>
+                    {t.label}
+                  </Text>
+                )}
+              </PressableScale>
+            );
+          })}
+        </View>
       </View>
 
-      {tab === "stickers" ? (
+      {tab === "emoji" && onEmoji ? (
+        <>
+          <FlatList
+            key={`emoji-${group}`}
+            data={group === "recent" ? recentEmoji : (EMOJI_GROUPS.find((x) => x.key === group)?.list ?? [])}
+            keyExtractor={(e, i) => `${e}-${i}`}
+            numColumns={8}
+            contentContainerStyle={{ paddingHorizontal: 6, paddingBottom: 8 }}
+            initialNumToRender={64}
+            renderItem={({ item }) => (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel={item}
+                scaleTo={0.8}
+                onPress={() => {
+                  recentEmoji = [item, ...recentEmoji.filter((x) => x !== item)].slice(0, 32);
+                  onEmoji(item);
+                }}
+                style={styles.emojiCell}
+              >
+                <Text style={styles.emoji}>{item}</Text>
+              </PressableScale>
+            )}
+          />
+          <View style={[styles.groups, { borderColor: colors.border }]}>
+            {[{ key: "recent", icon: "🕘" }, ...EMOJI_GROUPS].map((x) => (
+              <PressableScale
+                key={x.key}
+                scaleTo={0.9}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: group === x.key }}
+                accessibilityLabel={x.key}
+                onPress={() => setGroup(x.key)}
+                style={[styles.groupBtn, group === x.key && { backgroundColor: colors.secondary }]}
+              >
+                <Text style={{ fontSize: 18, opacity: group === x.key ? 1 : 0.55 }}>{x.icon}</Text>
+              </PressableScale>
+            ))}
+          </View>
+        </>
+      ) : null}
+
+      {tab === "emoji" ? null : tab === "stickers" ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.packs}>
             {STICKER_PACKS.map((p) => (
@@ -190,8 +245,14 @@ export function MediaPanel({
 
 const styles = StyleSheet.create({
   panel: { borderTopWidth: StyleSheet.hairlineWidth },
-  tabs: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6 },
-  tab: { height: 32, paddingHorizontal: 14, borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
+  tabs: { alignItems: "center", paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6 },
+  segment: { flexDirection: "row", borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.round, overflow: "hidden" },
+  tab: { height: 36, width: 64, alignItems: "center", justifyContent: "center" },
+  gifLabel: { fontFamily: fonts.sansBold, fontSize: 13, letterSpacing: 1 },
+  emojiCell: { flex: 1 / 8, aspectRatio: 1, alignItems: "center", justifyContent: "center" },
+  emoji: { fontSize: 28, lineHeight: 36 },
+  groups: { flexDirection: "row", justifyContent: "space-around", borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 4 },
+  groupBtn: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   packs: { gap: 4, paddingHorizontal: 8 },
   packBtn: { height: 30, paddingHorizontal: 10, justifyContent: "center" },
   stickerCell: { flex: 1 / 4, aspectRatio: 1, alignItems: "center", justifyContent: "center" },

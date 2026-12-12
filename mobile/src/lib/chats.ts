@@ -266,6 +266,8 @@ export function useThread(me: string, other: string) {
         viewOnce?: ViewOnceKind;
         /** A document, as the web sends it: its address goes in messages.file, not image_url. */
         file?: { name: string; size: number; type: string; localUri: string };
+        /** A poll (messages.poll, as the web sends it). */
+        poll?: { question: string; options: string[]; multiple: boolean };
       },
       upload?: () => Promise<string>,
       /** Wait for this before saving, so photos sent together keep their order. */
@@ -291,7 +293,7 @@ export function useThread(me: string, other: string) {
         expires_at: null,
         forwarded: false,
         file: fields.file ? { name: fields.file.name, size: fields.file.size, type: fields.file.type, url: fields.file.localUri } : null,
-        poll: null,
+        poll: fields.poll ?? null,
         event: null,
         quote: null,
         view_once: !!once,
@@ -310,6 +312,7 @@ export function useThread(me: string, other: string) {
             image_url: once || fields.file ? null : image_url,
             reply_to: fields.reply_to ?? null,
             ...(once ? { view_once: true } : {}),
+            ...(fields.poll ? { poll: fields.poll } : {}),
             ...(fields.file && image_url
               ? { file: { name: fields.file.name, size: fields.file.size, type: fields.file.type, url: image_url } }
               : {}),

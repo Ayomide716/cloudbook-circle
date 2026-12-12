@@ -10,7 +10,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library/legacy";
 import { useEffect, useMemo, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AppState, FlatList, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AppState, FlatList, Platform, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from "react-native-reanimated";
 import { Button } from "@/components/Button";
 import { PressableScale } from "@/components/PressableScale";
@@ -18,6 +18,7 @@ import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { haptic } from "@/lib/haptics";
+import { usePrefs } from "@/lib/prefs";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts } from "@/theme/tokens";
@@ -134,11 +135,16 @@ async function phonePicker(types: ImagePicker.MediaType[] = ["images", "videos"]
 type SheetProps = {
   open: boolean;
   onClose: () => void;
-  /** Send these now. */
-  onSend: (items: AttachItem[]) => void;
+  /** Send these now, with a caption and in HD or not. */
+  onSend: (items: AttachItem[], caption: string, hd: boolean) => void;
   /** A document picked from the phone's files. */
   onDocument: (doc: PickedDoc) => void;
-  onStickers: () => void;
+  onCamera: () => void;
+  onLocation: () => void;
+  onContact: () => void;
+  onPoll: () => void;
+  /** Who it's going to, shown by Send. */
+  to: string;
 };
 
 export type PickedDoc = { uri: string; name: string; size: number; type: string };
@@ -157,29 +163,29 @@ const DOC_TYPES = [
   "text/csv",
 ];
 
-export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: SheetProps) {
+export function AttachSheet({ open, onClose, onSend, onDocument, onCamera, onLocation, onContact, onPoll, to }: SheetProps) {
   const { colors } = useTheme();
   const toast = useToast();
+  const prefs = usePrefs();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const lib = useLibrary(open, null);
   const cell = (width - 3 * 3) / 4;
   const [picked, setPicked] = useState<MediaLibrary.Asset[]>([]);
+  const [caption, setCaption] = useState("");
+  const [hd, setHd] = useState(prefs.chatHd);
   const order = useMemo(() => new Map(picked.map((a, i) => [a.id, i + 1])), [picked]);
   useEffect(() => {
-    if (!open) setPicked([]);
-  }, [open]);
+    if (!open) {
+      setPicked([]);
+      setCaption("");
+      setHd(prefs.chatHd);
+    }
+  }, [open, prefs.chatHd]);
 
-  const send = (items: AttachItem[]) => {
+  const close = (then: () => void) => {
     onClose();
-    onSend(items);
-  };
-  const camera = async (video: boolean) => {
-    const p = await ImagePicker.requestCameraPermissionsAsync();
-    if (!p.granted) return toast.show("Ember needs the camera for this. You can allow it in your phone's settings.");
-    const res = await ImagePicker.launchCameraAsync({ mediaTypes: video ? ["videos"] : ["images"], quality: 1, videoMaxDuration: 180 });
-    if (res.canceled || !res.assets[0]) return;
-    send([fromPicker(res.assets[0], 0)]);
+    setTimeout(then, 220);
   };
   const toggle = (a: MediaLibrary.Asset) => {
     haptic.tick();
@@ -194,7 +200,9 @@ export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: S
   };
   const sendPicked = async () => {
     const items = await Promise.all(picked.map(toItem));
-    send(items);
+    const words = caption.trim();
+    onClose();
+    onSend(items, words, hd);
   };
 
   const tiles: { label: string; icon: IconName; tint: string; onPress: () => void }[] = [
@@ -204,10 +212,14 @@ export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: S
       tint: "#3B82F6",
       onPress: () =>
         phonePicker().then((items) => {
-          if (items?.length) send(items);
+          if (!items?.length) return;
+          onClose();
+          onSend(items, "", hd);
         }),
     },
-    { label: "Camera", icon: "Camera", tint: "#EC4899", onPress: () => camera(false) },
+    { label: "Camera", icon: "Camera", tint: "#EC4899", onPress: () => close(onCamera) },
+    { label: "Location", icon: "MapPin", tint: "#22A06B", onPress: () => close(onLocation) },
+    { label: "Contact", icon: "User", tint: "#0EA5E9", onPress: () => close(onContact) },
     {
       label: "Document",
       icon: "FileText",
@@ -220,29 +232,11 @@ export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: S
         onDocument({ uri: a.uri, name: a.name, size: a.size ?? 0, type: a.mimeType ?? "application/octet-stream" });
       },
     },
-    {
-      label: "Video",
-      icon: "Video",
-      tint: "#8B5CF6",
-      // Your videos, from the phone's own picker (Camera takes a photo).
-      onPress: () =>
-        phonePicker(["videos"]).then((items) => {
-          if (items?.length) send(items);
-        }),
-    },
-    {
-      label: "Stickers",
-      icon: "Smile",
-      tint: "#F59E0B",
-      onPress: () => {
-        onClose();
-        onStickers();
-      },
-    },
+    { label: "Poll", icon: "BarChart3", tint: "#F59E0B", onPress: () => close(onPoll) },
   ];
 
   return (
-    <Sheet open={open} onClose={onClose} height={0.56}>
+    <Sheet open={open} onClose={onClose} height={0.62} expandTo={0.92} riseOnKeyboard={false}>
       <View style={styles.tiles}>
         {tiles.map((t) => (
           <PressableScale key={t.label} scaleTo={0.94} accessibilityRole="button" accessibilityLabel={t.label} onPress={t.onPress} style={styles.tileWrap}>
@@ -269,7 +263,7 @@ export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: S
           numColumns={4}
           style={{ flex: 1 }}
           columnWrapperStyle={{ gap: 3 }}
-          contentContainerStyle={{ gap: 3, paddingBottom: (picked.length ? 96 : 24) + insets.bottom }}
+          contentContainerStyle={{ gap: 3, paddingBottom: (picked.length ? 130 : 24) + insets.bottom }}
           onEndReached={lib.loadMore}
           onEndReachedThreshold={0.6}
           ListHeaderComponent={
@@ -300,9 +294,12 @@ export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: S
                   )}
                 </View>
                 {video && (
-                  <Text style={styles.duration} color="#fff">
-                    {fmt(item.duration)}
-                  </Text>
+                  <View style={styles.videoTag}>
+                    <Icon name="Play" size={11} color="#fff" solid />
+                    <Text style={styles.duration} color="#fff">
+                      {fmt(item.duration)}
+                    </Text>
+                  </View>
                 )}
               </PressableScale>
             );
@@ -310,19 +307,53 @@ export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: S
         />
       )}
       {picked.length > 0 && (
-        <Animated.View entering={SlideInDown.duration(180)} exiting={SlideOutDown.duration(160)} style={[styles.sendBar, { backgroundColor: colors.card, paddingBottom: 14 + insets.bottom }]}>
-          <Animated.Text entering={FadeIn} exiting={FadeOut} style={[styles.sendCount, { color: colors.foreground }]}>
-            {picked.length} selected
-          </Animated.Text>
-          <PressableScale
-            scaleTo={0.92}
-            accessibilityRole="button"
-            accessibilityLabel={`Send ${picked.length}`}
-            onPress={sendPicked}
-            style={[styles.sendBtn, { backgroundColor: colors.primary }]}
-          >
-            <Icon name="Send" size={22} color="#fff" solid />
-          </PressableScale>
+        <Animated.View
+          entering={SlideInDown.duration(180)}
+          exiting={SlideOutDown.duration(160)}
+          style={[styles.sendBar, { backgroundColor: colors.card, paddingBottom: 12 + insets.bottom, borderColor: colors.border }]}
+        >
+          <View style={[styles.captionRow, { backgroundColor: colors.secondary }]}>
+            <TextInput
+              value={caption}
+              onChangeText={setCaption}
+              placeholder="Add a caption…"
+              placeholderTextColor={colors.mutedForeground}
+              selectionColor={colors.primary}
+              style={[styles.caption, { color: colors.foreground }]}
+              multiline
+            />
+            <PressableScale
+              scaleTo={0.9}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: hd }}
+              accessibilityLabel="Send in HD"
+              onPress={() => setHd((v) => !v)}
+              style={[styles.hd, { borderColor: colors.foreground }, hd && { backgroundColor: colors.foreground }]}
+            >
+              <Text style={styles.hdText} color={hd ? colors.background : colors.foreground}>
+                HD
+              </Text>
+            </PressableScale>
+          </View>
+          <View style={styles.sendRow}>
+            <Animated.Text entering={FadeIn} exiting={FadeOut} style={[styles.sendCount, { color: colors.mutedForeground }]} numberOfLines={1}>
+              {picked.length} selected · to {to}
+            </Animated.Text>
+            <PressableScale
+              scaleTo={0.92}
+              accessibilityRole="button"
+              accessibilityLabel={`Send ${picked.length} to ${to}`}
+              onPress={sendPicked}
+              style={[styles.sendBtn, { backgroundColor: colors.primary }]}
+            >
+              <Icon name="Send" size={22} color="#fff" solid />
+              <View style={[styles.sendBadge, { backgroundColor: colors.foreground }]}>
+                <Text style={styles.markText} color={colors.background}>
+                  {picked.length}
+                </Text>
+              </View>
+            </PressableScale>
+          </View>
         </Animated.View>
       )}
     </Sheet>
@@ -330,19 +361,23 @@ export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: S
 }
 
 const styles = StyleSheet.create({
-  tiles: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 12, paddingBottom: 16 },
-  tileWrap: { alignItems: "center", gap: 7, width: 68 },
-  tile: { width: 62, height: 48, borderRadius: 24, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  tiles: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", paddingHorizontal: 14, rowGap: 14, paddingBottom: 16 },
+  tileWrap: { alignItems: "center", gap: 7, width: "25%" },
+  tile: { width: 64, height: 50, borderRadius: 25, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   ask: { padding: 28, gap: 16, alignItems: "center" },
   more: { paddingHorizontal: 14, paddingVertical: 10 },
-  duration: {
+  duration: { fontFamily: fonts.sansSemiBold, fontSize: 11 },
+  videoTag: {
     position: "absolute",
     left: 5,
     bottom: 4,
-    fontFamily: fonts.sansSemiBold,
-    fontSize: 11,
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowRadius: 3,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    borderRadius: 8,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
   },
   mark: {
     position: "absolute",
@@ -363,12 +398,27 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    gap: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  sendCount: { fontFamily: fonts.sansSemiBold, fontSize: 15 },
+  captionRow: { flexDirection: "row", alignItems: "center", borderRadius: 24, paddingLeft: 16, paddingRight: 8, minHeight: 46, gap: 8 },
+  caption: { flex: 1, fontFamily: fonts.sans, fontSize: 16, maxHeight: 100, paddingVertical: 8 },
+  hd: { borderWidth: 1.5, borderRadius: 7, paddingHorizontal: 6, height: 24, justifyContent: "center" },
+  hdText: { fontFamily: fonts.sansBold, fontSize: 11 },
+  sendRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  sendCount: { fontFamily: fonts.sansMedium, fontSize: 14, flexShrink: 1 },
   sendBtn: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center" },
+  sendBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
 });
