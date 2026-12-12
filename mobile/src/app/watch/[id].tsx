@@ -18,7 +18,9 @@ import { friendlyError } from "@/lib/errors";
 import { WEB_URL } from "@/lib/links";
 import { playable } from "@/lib/offline";
 import { useFriendActions, useRelation } from "@/lib/people";
-import { countViews, minutes, useWatch } from "@/lib/places";
+import { countViews, minutes, useUpNext, useWatch, useWatchVideo } from "@/lib/places";
+import { notInterested, useWatchLog } from "@/lib/views";
+import { useEvent } from "expo";
 import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
@@ -44,8 +46,29 @@ export default function WatchVideo() {
   const qc = useQueryClient();
   useSystemBars({ icons: "light" });
   const all = useWatch().data ?? [];
-  const v = all.find((x) => x.id === id);
-  const player = useVideoPlayer(playable(v?.video_url) ?? null, (p) => p.play());
+  const listed = all.find((x) => x.id === id);
+  const single = useWatchVideo(id, !!listed);
+  const v = listed ?? single.data ?? undefined;
+  const upNext = useUpNext(id);
+  const player = useVideoPlayer(playable(v?.video_url) ?? null, (p) => {
+    p.timeUpdateEventInterval = 1;
+    p.play();
+  });
+  const { currentTime } = useEvent(player, "timeUpdate", { currentTime: 0, currentLiveTimestamp: null, currentOffsetFromLive: null, bufferedPosition: 0 });
+  // For You: how much of this video you watched, saved when you leave it.
+  useWatchLog("watch", v?.id, true, currentTime, player.duration || 0);
+  const [nope, setNope] = useState(false);
+  const dismiss = async (creator: boolean) => {
+    setNope(false);
+    if (!v) return;
+    try {
+      await notInterested("watch", v.id, creator ? { creator: v.user_id } : undefined);
+      qc.invalidateQueries({ queryKey: ["watch"] });
+      toast.show(creator ? `You'll see fewer videos from ${v.profiles?.full_name ?? "them"}` : "Got it. You'll see fewer like this.");
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    }
+  };
   const offline = useSaveOffline(v ? { url: v.video_url, title: v.title, thumb: v.thumbnail_url, kind: "watch", id: v.id } : null);
   const relation = useRelation(me, v?.user_id);
   const friend = useFriendActions(me);
@@ -92,7 +115,7 @@ export default function WatchVideo() {
   });
 
   const rel = relation.data?.relation;
-  const next = all.filter((x) => x.id !== id).slice(0, 12);
+  const next = upNext.data?.length ? upNext.data : all.filter((x) => x.id !== id).slice(0, 12);
   const first = comments.data?.[0];
 
   return (
@@ -163,6 +186,7 @@ export default function WatchVideo() {
               onPress={offline.toggle}
             />
             <Action icon="MessageCircle" label="Comment" onPress={() => setCommentsOpen(true)} />
+            {v.user_id !== me && <Action icon="EyeOff" label="Not interested" onPress={() => setNope(true)} />}
           </ScrollView>
 
           <Pressable
@@ -219,6 +243,22 @@ export default function WatchVideo() {
         </ScrollView>
       )}
       <WatchComments id={id} me={me} open={commentsOpen} onClose={() => setCommentsOpen(false)} list={comments.data ?? []} />
+      <Sheet open={nope} onClose={() => setNope(false)} height="fit">
+        <View style={{ paddingHorizontal: space.page, gap: 4, paddingBottom: 8 }}>
+          <Pressable onPress={() => dismiss(false)} style={{ paddingVertical: 14 }} accessibilityRole="button">
+            <Text variant="body">Not interested in this video</Text>
+            <Text variant="second" tone="muted">
+              You'll see fewer videos like it
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => dismiss(true)} style={{ paddingVertical: 14 }} accessibilityRole="button">
+            <Text variant="body">Don't recommend {v?.profiles?.full_name?.split(" ")[0] ?? "this creator"}</Text>
+            <Text variant="second" tone="muted">
+              Their videos won't be suggested to you
+            </Text>
+          </Pressable>
+        </View>
+      </Sheet>
     </View>
   );
 }

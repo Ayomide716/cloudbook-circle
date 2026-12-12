@@ -10,8 +10,11 @@ export const RELEASES: Release[] = [
   {
     update: 7,
     date: "Dec 12, 2026",
-    title: "Chats you can make your own",
+    title: "For You, and chats you can make your own",
     highlights: [
+      "For You on Reels and Watch: suggestions based on the hashtags and creators you watch, like, comment on and save, with new videos mixed in",
+      "Not interested and Don't recommend, on Reels and Watch, so suggestions learn what you skip",
+      "Up next on a Watch video shows videos with the same hashtags or creator",
       "A new way to send photos: tap the paperclip for Gallery, Camera and your recent photos, pick several, add a caption, send in HD",
       "Photos sent together show as one album, with a thin frame and the time on the photo",
       "Each chat has its own theme colour, wallpaper, mute, search, shared photos and links, and a nickname only you see",

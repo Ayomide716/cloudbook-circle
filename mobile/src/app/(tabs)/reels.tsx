@@ -11,6 +11,7 @@ import { ReelItem } from "@/components/reels/ReelItem";
 import { ReelMenu } from "@/components/reels/ReelMenu";
 import { adminRemove } from "@/lib/admin";
 import { hidePost, useHiddenPosts } from "@/lib/hidden";
+import { notInterested as markNotInterested } from "@/lib/views";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { useBottomSpace } from "@/components/TabBarContext";
 import { useToast } from "@/components/Toast";
@@ -168,7 +169,18 @@ export default function Reels() {
   const notInterested = useCallback(
     (reel: Reel) => {
       hidePost(reel.id);
-      toast.show("Got it. You won't see this reel again.");
+      // For You learns from it: fewer reels with its hashtags and from its creator.
+      markNotInterested("reel", reel.id).catch(() => {});
+      toast.show("Got it. You'll see fewer like this.");
+    },
+    [toast]
+  );
+  const notCreator = useCallback(
+    (reel: Reel) => {
+      hidePost(reel.id);
+      markNotInterested("reel", reel.id, { creator: reel.author.id })
+        .then(() => toast.show(`You won't be shown reels from ${reel.author.name}`))
+        .catch((e) => toast.show(friendlyError(e), "error"));
     },
     [toast]
   );
@@ -279,6 +291,7 @@ export default function Reels() {
         onClear={() => setClear(true)}
         onToggleMute={toggleMute}
         onNotInterested={notInterested}
+        onNotCreator={notCreator}
         onDelete={remove}
       />
       {me && (

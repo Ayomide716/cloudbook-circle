@@ -380,19 +380,53 @@ export type WatchVideo = {
 
 export const minutes = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");
 
+const WATCH_SELECT =
+  "id, title, description, video_url, thumbnail_url, views_count, duration, category, created_at, user_id, profiles:user_id (full_name, avatar_url)";
+
+/** Watch videos by id, in the order given. */
+async function watchByIds(ids: string[]): Promise<WatchVideo[]> {
+  if (!ids.length) return [];
+  const { data, error } = await supabase.from("watch_videos").select(WATCH_SELECT).in("id", ids);
+  if (error) throw error;
+  const byId = new Map(((data ?? []) as unknown as WatchVideo[]).map((v) => [v.id, v]));
+  return ids.map((id) => byId.get(id)).filter((v): v is WatchVideo => !!v);
+}
+
+/**
+ * The Watch list, For You: ranked in the database (for_you_watch) by what you watch and like.
+ * Until that SQL is run, newest first.
+ */
 export function useWatch() {
   return useQuery({
     queryKey: ["watch"],
     queryFn: async (): Promise<WatchVideo[]> => {
-      const { data, error } = await supabase
-        .from("watch_videos")
-        .select(
-          "id, title, description, video_url, thumbnail_url, views_count, duration, category, created_at, user_id, profiles:user_id (full_name, avatar_url)"
-        )
-        .order("created_at", { ascending: false })
-        .limit(40);
+      const ranked = await supabase.rpc("for_you_watch", { _limit: 30, _exclude: [] });
+      if (!ranked.error && ranked.data?.length) return watchByIds(ranked.data.map((r) => r.id));
+      const { data, error } = await supabase.from("watch_videos").select(WATCH_SELECT).order("created_at", { ascending: false }).limit(40);
       if (error) throw error;
       return (data ?? []) as unknown as WatchVideo[];
+    },
+  });
+}
+
+/** One Watch video, when it isn't in the list (opened from a link, a hashtag or Up next). */
+export function useWatchVideo(id: string, have: boolean) {
+  return useQuery({
+    queryKey: ["watch-video", id],
+    enabled: !have && !!id,
+    queryFn: async () => (await watchByIds([id]))[0] ?? null,
+  });
+}
+
+/** Up next: videos that share this one's hashtags or creator (related_watch), else the list. */
+export function useUpNext(id: string) {
+  return useQuery({
+    queryKey: ["watch-next", id],
+    enabled: !!id,
+    queryFn: async (): Promise<WatchVideo[] | null> => {
+      const { data, error } = await supabase.rpc("related_watch", { _video: id, _limit: 12 });
+      if (error) return null;
+      return watchByIds((data ?? []).map((r) => r.id));
     },
   });
 }

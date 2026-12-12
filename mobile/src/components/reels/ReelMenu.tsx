@@ -26,6 +26,8 @@ type Props = {
   onClear: () => void;
   onToggleMute: () => void;
   onNotInterested: (reel: Reel) => void;
+  /** Don't recommend this creator's reels. */
+  onNotCreator: (reel: Reel) => void;
   onDelete?: (reel: Reel) => void;
 };
 
@@ -64,6 +66,7 @@ function Menu({
   onClear,
   onToggleMute,
   onNotInterested,
+  onNotCreator,
   onDelete,
   onReport,
 }: Props & { reel: Reel; onReport: () => void }) {
@@ -88,6 +91,14 @@ function Menu({
             onPress={() => {
               onClose();
               onNotInterested(reel);
+            }}
+          />
+          <Row
+            icon="UserMinus"
+            label={`Don't recommend ${reel.author.name.split(" ")[0]}`}
+            onPress={() => {
+              onClose();
+              onNotCreator(reel);
             }}
           />
           <Row icon="Flag" label="Report" onPress={onReport} />
