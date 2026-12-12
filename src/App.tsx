@@ -58,6 +58,7 @@ const PostDetail = lazy(() => import("./pages/PostDetail"));
 const Menu = lazy(() => import("./pages/Menu"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const AuthConfirm = lazy(() => import("./pages/AuthConfirm"));
 
 // Lazy-loaded skeletons
 const FeedSkeleton = lazy(() => import("./components/skeletons/FeedSkeleton"));
@@ -133,7 +134,7 @@ const PageFallback = () => {
 };
 
 // Pages that never show the app's bars: sign-in screens and full-screen Reels.
-const withoutBars = (path: string) => path === "/auth" || path === "/forgot-password" || path === "/reset-password" || path.startsWith("/reels");
+const withoutBars = (path: string) => path === "/auth" || path === "/auth/confirm" || path === "/forgot-password" || path === "/reset-password" || path.startsWith("/reels");
 // Pages with no app frame at all: the sign-in screens. (Reels keeps the bottom bar, dark, as in the
 // redesign, so you can always leave it; it has its own top bar.)
 const withoutShell = (path: string) => path === "/auth" || path === "/forgot-password" || path === "/reset-password";
@@ -189,6 +190,7 @@ const AppRoutes = () => {
         {/* The marketing landing page was removed; keep old links working. */}
         <Route path="/landing" element={<Navigate to="/auth" replace />} />
         <Route path="/auth" element={<AnimatedPage><Auth /></AnimatedPage>} />
+        <Route path="/auth/confirm" element={<AnimatedPage><AuthConfirm /></AnimatedPage>} />
         <Route path="/forgot-password" element={<AnimatedPage><ForgotPassword /></AnimatedPage>} />
         <Route path="/reset-password" element={<AnimatedPage><ResetPassword /></AnimatedPage>} />
         <Route path="/profile/:userId" element={<Protected><Profile /></Protected>} />
