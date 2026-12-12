@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -23,22 +23,12 @@ import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
-import { unreadKey } from "@/lib/notifications";
+import { fetchNotes, notesKey, unreadKey, type Note } from "@/lib/notifications";
 import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, spring, stagger } from "@/theme/tokens";
-
-type Note = {
-  id: string;
-  type: string;
-  content: string;
-  read: boolean;
-  created_at: string;
-  related_id: string | null;
-  actor: { id: string; full_name: string | null; avatar_url: string | null } | null;
-};
 
 const BADGE: Record<string, IconName> = {
   like: "Heart",
@@ -53,7 +43,7 @@ const BADGE: Record<string, IconName> = {
   event_reminder: "CalendarDays",
 };
 
-const key = (me: string | null) => ["notifications", me];
+const key = notesKey;
 
 function section(date: string) {
   const d = new Date(date);
@@ -70,28 +60,7 @@ export default function Notifications() {
   const q = useQuery({
     queryKey: key(me),
     enabled: !!me,
-    queryFn: async (): Promise<Note[]> => {
-      const { data, error } = await supabase
-        .from("notifications")
-        .select("id, type, content, read, created_at, related_id, actor_id")
-        .eq("user_id", me!)
-        .order("created_at", { ascending: false })
-        .limit(80);
-      if (error) throw error;
-      const ids = [...new Set((data ?? []).map((n) => n.actor_id).filter(Boolean) as string[])];
-      const { data: people } = ids.length
-        ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids)
-        : { data: [] };
-      return (data ?? []).map((n) => ({
-        id: n.id,
-        type: n.type,
-        content: n.content,
-        read: !!n.read,
-        created_at: n.created_at ?? new Date().toISOString(),
-        related_id: n.related_id,
-        actor: (people ?? []).find((p) => p.id === n.actor_id) ?? null,
-      }));
-    },
+    queryFn: () => fetchNotes(me!),
   });
 
   // New ones arrive as they happen.
@@ -152,8 +121,19 @@ export default function Notifications() {
       .then(() => {});
   };
 
-  const list = q.data ?? [];
-  const unread = list.some((n) => !n.read);
+  // The first screenful draws with the page; the rest once the slide-in has finished, so the
+  // page opens straight away however many notifications you have.
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    // The slide-in takes about 220 ms.
+    const t = setTimeout(() => setAll(true), 260);
+    return () => clearTimeout(t);
+  }, []);
+  // Rows already on the phone appear in place; only a fresh load fades in.
+  const [animateIn] = useState(() => !qc.getQueryData(key(me)));
+  const full = q.data ?? [];
+  const list = all ? full : full.slice(0, 12);
+  const unread = full.some((n) => !n.read);
   let lastSection = "";
 
   return (
@@ -187,7 +167,7 @@ export default function Notifications() {
           return (
             <Animated.View
               key={n.id}
-              entering={FadeInDown.delay(stagger(i)).duration(320).easing(ease.out)}
+              entering={animateIn && i < 10 ? FadeInDown.delay(stagger(i)).duration(320).easing(ease.out) : undefined}
               exiting={FadeOut.duration(160)}
               layout={LinearTransition.duration(240)}
             >

@@ -269,6 +269,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     if (editing && !raw) {
       const was = editing;
       qc.setQueryData<Comment[]>(key, (l) => (l ?? []).map((x) => (x.id === was.id ? { ...x, content } : x)));
+      input.current?.blur();
       clearBox();
       const { error } = await supabase.from(table).update({ content }).eq("id", was.id);
       setSending(false);
@@ -288,6 +289,8 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
       profiles: { full_name: me?.full_name ?? "You", avatar_url: me?.avatar_url ?? null },
     };
     qc.setQueryData<Comment[]>(key, (c) => [...(c ?? []), temp]);
+    // Once a comment is sent the keyboard goes down, so you can see it land.
+    input.current?.blur();
     if (!raw) clearBox();
     else setReplyTo(null);
     const { error } = reelId
