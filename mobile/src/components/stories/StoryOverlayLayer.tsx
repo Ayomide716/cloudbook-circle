@@ -1,13 +1,17 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
+import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
 import type { StoryOverlay } from "@/lib/stories";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
-import { fonts } from "@/theme/tokens";
+import { openProfile } from "@/lib/nav";
+import { useTheme } from "@/theme/ThemeProvider";
+import { fonts, space } from "@/theme/tokens";
 
 /**
  * The 9:16 frame a story is drawn in, centred on the screen: filling it (`cover`, cropped a
@@ -108,6 +112,7 @@ function StoryPollCard({
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [results, setResults] = useState<number[] | null>(null);
+  const [voters, setVoters] = useState(false);
 
   const loadResults = async () => {
     const { data } = await supabase.rpc("story_poll_results", { _story: storyId });
@@ -173,11 +178,119 @@ function StoryPollCard({
         );
       })}
       {mine && results && (
-        <Text variant="second" color="rgba(23,21,18,0.6)" style={{ textAlign: "center", fontSize: 12 }}>
-          {total} {total === 1 ? "vote" : "votes"}
-        </Text>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel="See who voted"
+          disabled={!total}
+          hitSlop={8}
+          onPress={() => {
+            onPause(true);
+            setVoters(true);
+          }}
+        >
+          <Text variant="second" color="rgba(23,21,18,0.6)" style={{ textAlign: "center", fontSize: 12 }}>
+            {total} {total === 1 ? "vote" : "votes"}
+            {total ? " · See who voted" : ""}
+          </Text>
+        </PressableScale>
+      )}
+      {mine && (
+        <PollVoters
+          open={voters}
+          storyId={storyId}
+          options={poll.options}
+          onClose={() => {
+            setVoters(false);
+            onPause(false);
+          }}
+        />
       )}
     </Animated.View>
+  );
+}
+
+type Voter = { user_id: string; option: number; name: string; avatar: string | null };
+
+/**
+ * Who voted on your story poll, under each answer, as on Instagram. Only the story's owner can
+ * read other people's votes (the database's rule), so only they see this.
+ */
+function PollVoters({ open, storyId, options, onClose }: { open: boolean; storyId: string; options: string[]; onClose: () => void }) {
+  const { colors } = useTheme();
+  const [list, setList] = useState<Voter[] | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    (async () => {
+      const { data: votes } = await supabase.from("story_poll_votes").select("user_id, option").eq("story_id", storyId);
+      const ids = [...new Set((votes ?? []).map((v) => v.user_id))];
+      const { data: people } = ids.length
+        ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids)
+        : { data: [] as { id: string; full_name: string | null; avatar_url: string | null }[] };
+      const who = new Map((people ?? []).map((p) => [p.id, p]));
+      if (live)
+        setList(
+          (votes ?? []).map((v) => ({
+            user_id: v.user_id,
+            option: v.option,
+            name: who.get(v.user_id)?.full_name ?? "Someone",
+            avatar: who.get(v.user_id)?.avatar_url ?? null,
+          }))
+        );
+    })();
+    return () => {
+      live = false;
+    };
+  }, [open, storyId]);
+  return (
+    <Sheet open={open} onClose={onClose} height={0.6}>
+      <Text variant="sectionTitle" style={{ textAlign: "center", marginBottom: 8 }}>
+        Who voted
+      </Text>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: 16, gap: 18 }}>
+        {list === null ? (
+          <Text variant="second" tone="muted" style={{ textAlign: "center" }}>
+            Loading…
+          </Text>
+        ) : (
+          options.map((o, i) => {
+            const here = list.filter((v) => v.option === i);
+            return (
+              <View key={i} style={{ gap: 8 }}>
+                <Text variant="name">
+                  {o}{" "}
+                  <Text variant="second" tone="muted">
+                    · {here.length}
+                  </Text>
+                </Text>
+                {here.length === 0 ? (
+                  <Text variant="second" tone="muted">
+                    No votes yet
+                  </Text>
+                ) : (
+                  here.map((v) => (
+                    <PressableScale
+                      key={v.user_id}
+                      scaleTo={0.98}
+                      onPress={() => {
+                        onClose();
+                        setTimeout(() => openProfile(v.user_id), 260);
+                      }}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+                    >
+                      <Avatar uri={v.avatar} name={v.name} size={34} />
+                      <Text variant="body" color={colors.foreground}>
+                        {v.name}
+                      </Text>
+                    </PressableScale>
+                  ))
+                )}
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+    </Sheet>
   );
 }
 
