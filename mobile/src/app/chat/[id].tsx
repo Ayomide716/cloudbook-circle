@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -553,6 +553,25 @@ export default function Chat() {
 
   // Full screen photos and videos, and opening a view-once message you were sent.
   const [viewing, setViewing] = useState<Viewing>(null);
+  // A photo opens with every photo of this chat beside it: swipe left and right, as on WhatsApp.
+  const messagesNow = useRef(thread.messages);
+  messagesNow.current = thread.messages;
+  const openMedia = useCallback((v: { uri: string; video: boolean }) => {
+    if (v.video) return setViewing(v);
+    const photos = messagesNow.current
+      .filter(
+        (m) =>
+          !!m.image_url &&
+          !m.view_once &&
+          !m.deleted_at &&
+          !m.content.startsWith("🎤") &&
+          m.content.trim() !== "🎥 Video" &&
+          !/\.(mp4|mov|m4v|webm|m4a|ogg|mp3|aac)(\?|#|$)/i.test(m.image_url)
+      )
+      .map((m) => m.image_url!);
+    const at = photos.indexOf(v.uri);
+    setViewing(at >= 0 && photos.length > 1 ? { ...v, gallery: photos, index: at } : v);
+  }, []);
   const [onceText, setOnceText] = useState<string | null>(null);
   const [onceVoice, setOnceVoice] = useState<string | null>(null);
   const openOnce = async (m: Message) => {
@@ -972,7 +991,7 @@ export default function Chat() {
                   selected={!!selected?.has(item.m.id)}
                   onSelect={stable.pick}
                   onLongPress={setHeld}
-                  onOpenMedia={setViewing}
+                  onOpenMedia={openMedia}
                   onOpenOnce={stable.openOnce}
                   onReply={stable.reply}
                   onRetry={stable.retry}

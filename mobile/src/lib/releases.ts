@@ -23,6 +23,7 @@ export const RELEASES: Release[] = [
       "Comments open at a steady height and the box sits right on top of the keyboard",
       "Back (the button or the swipe) goes back one screen; on Home it asks before leaving Ember",
       "Opening a file in another app brings you back to the same chat",
+      "In a chat, swipe left and right between all its photos when you open one",
     ],
   },
   {
