@@ -39,7 +39,15 @@ import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius, space } from "@/theme/tokens";
 
-type Picked = { uri: string; type: "image" | "video"; width: number; height: number; mime: string; remote?: boolean; cover?: string | null };
+type Picked = {
+  uri: string;
+  type: "image" | "video";
+  width: number;
+  height: number;
+  mime: string;
+  remote?: boolean;
+  cover?: string | null;
+};
 type Step = 0 | 1 | 2 | 3;
 const STEPS = ["Your ad", "Who sees it", "When it runs", "Check and submit"];
 const PLACES = ["Lagos", "Abuja", "Port Harcourt", "Ibadan", "Kano", "Benin City", "Enugu", "Accra", "London"];
@@ -48,11 +56,12 @@ const VIDEO_MAX = 60;
 
 /** Make an ad, or change one of yours, in four short steps with a live preview. */
 export default function NewAd() {
-  const { id, post } = useLocalSearchParams<{ id?: string; post?: string }>();
+  const { id, post, reel } = useLocalSearchParams<{ id?: string; post?: string; reel?: string }>();
   const editing = useAd(id).data;
-  // Boosting one of your posts: its words and pictures become the ad.
+  // Boosting one of your posts or reels: its words and pictures become the ad.
   const boostId = editing ? (editing.boost_post_id ?? null) : (post ?? null);
-  const boosting = !!boostId;
+  const boostReelId = editing ? (editing.boost_reel_id ?? null) : boostId ? null : (reel ?? null);
+  const boosting = !!boostId || !!boostReelId;
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const toast = useToast();
@@ -118,6 +127,26 @@ export default function NewAd() {
       live = false;
     };
   }, [editing, post]);
+
+  useEffect(() => {
+    if (editing || post || !reel) return;
+    let live = true;
+    (async () => {
+      const { data } = await supabase.from("reels").select("id, video_url, thumbnail_url, caption").eq("id", reel).maybeSingle();
+      if (!live || !data) return;
+      const row = data as { video_url: string; thumbnail_url: string | null; caption: string | null };
+      // A reel is upright, so the ad keeps it that shape.
+      setMedia([{ uri: row.video_url, type: "video", width: 1080, height: 1920, mime: "", remote: true, cover: row.thumbnail_url }]);
+      const words = (row.caption ?? "").trim();
+      setBody(words.slice(0, 500));
+      const first = words.split("\n")[0].trim();
+      setHeadline(first.length >= 2 ? first.slice(0, 80) : "Watch my reel");
+      setDays(3);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [editing, post, reel]);
   const locked = !!editing?.paid_at && !editing.admin_free;
 
   const start = useMemo(() => {
@@ -145,12 +174,24 @@ export default function NewAd() {
     link_url: link.trim() || null,
     media: media.map((m) => ({ url: m.uri, type: m.type, cover: m.cover })),
     boost_post_id: boostId,
+    boost_reel_id: boostReelId,
   };
 
   const pickPhotos = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: 5, quality: 1 });
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsMultipleSelection: true,
+      selectionLimit: 5,
+      quality: 1,
+    });
     if (res.canceled) return;
-    const photos = res.assets.map((a) => ({ uri: a.uri, type: "image" as const, width: a.width, height: a.height, mime: a.mimeType ?? "image/jpeg" }));
+    const photos = res.assets.map((a) => ({
+      uri: a.uri,
+      type: "image" as const,
+      width: a.width,
+      height: a.height,
+      mime: a.mimeType ?? "image/jpeg",
+    }));
     setMedia((m) => [...m.filter((x) => x.type === "image"), ...photos].slice(0, 5));
   };
   const pickVideo = async () => {
@@ -217,7 +258,13 @@ export default function NewAd() {
           } catch {
             cover = null;
           }
-          const url = await uploadMedia("post-videos", m.uri, m.mime || "video/mp4", (p) => setBusy(`Uploading video… ${Math.round(p * 100)}%`), "mp4");
+          const url = await uploadMedia(
+            "post-videos",
+            m.uri,
+            m.mime || "video/mp4",
+            (p) => setBusy(`Uploading video… ${Math.round(p * 100)}%`),
+            "mp4"
+          );
           out.push({ url, type: "video", cover });
         }
       }
@@ -237,7 +284,8 @@ export default function NewAd() {
         },
         starts_at: start.toISOString(),
         ends_at: end ? end.toISOString() : null,
-        ...(boosting && !editing ? { boost_post_id: boostId } : {}),
+        ...(boostId && !editing ? { boost_post_id: boostId } : {}),
+        ...(boostReelId && !editing ? { boost_reel_id: boostReelId } : {}),
       };
       if (editing) {
         await updateAd(editing.id, locked ? { ...input, starts_at: undefined, ends_at: undefined } : input);
@@ -259,7 +307,11 @@ export default function NewAd() {
   };
 
   const chip = (label: string, on: boolean, onPress: () => void, key?: string) => (
-    <PressableScale key={key ?? label} onPress={onPress} style={[styles.chip, { backgroundColor: on ? colors.foreground : colors.secondary }]}>
+    <PressableScale
+      key={key ?? label}
+      onPress={onPress}
+      style={[styles.chip, { backgroundColor: on ? colors.foreground : colors.secondary }]}
+    >
       <Text variant="chip" color={on ? colors.background : colors.foreground}>
         {label}
       </Text>
@@ -275,9 +327,16 @@ export default function NewAd() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.bar, { paddingTop: insets.top + 6, borderColor: colors.border }]}>
-        <IconButton icon={step ? "ChevronLeft" : "X"} label={step ? "Back" : "Close"} variant="plain" onPress={() => (step ? setStep((s) => (s - 1) as Step) : router.back())} />
+        <IconButton
+          icon={step ? "ChevronLeft" : "X"}
+          label={step ? "Back" : "Close"}
+          variant="plain"
+          onPress={() => (step ? setStep((s) => (s - 1) as Step) : router.back())}
+        />
         <View style={{ flex: 1, alignItems: "center" }}>
-          <Text variant="name">{editing ? "Change your ad" : boosting ? "Boost your post" : "Create an ad"}</Text>
+          <Text variant="name">
+            {editing ? "Change your ad" : boostReelId ? "Boost your reel" : boosting ? "Boost your post" : "Create an ad"}
+          </Text>
           <Text variant="second" tone="muted">
             Step {step + 1} of 4 · {STEPS[step]}
           </Text>
@@ -288,7 +347,10 @@ export default function NewAd() {
         <View style={{ width: `${((step + 1) / 4) * 100}%`, height: "100%", backgroundColor: colors.primary, borderRadius: 2 }} />
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: space.page, gap: 16, paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={{ padding: space.page, gap: 16, paddingBottom: insets.bottom + 120 }}
+        keyboardShouldPersistTaps="handled"
+      >
         {step === 0 && (
           <Animated.View entering={FadeIn.duration(200)} style={{ gap: 16 }}>
             <View style={{ gap: 8 }}>
@@ -328,7 +390,13 @@ export default function NewAd() {
                 Up to 5 photos (square looks best), or one video up to a minute.
               </Text>
             </View>
-            <Field label="Headline" placeholder="Fresh cakes, delivered in Lekki" value={headline} onChangeText={(t) => setHeadline(t.slice(0, 80))} maxLength={80} />
+            <Field
+              label="Headline"
+              placeholder="Fresh cakes, delivered in Lekki"
+              value={headline}
+              onChangeText={(t) => setHeadline(t.slice(0, 80))}
+              maxLength={80}
+            />
             <Field
               label="Words"
               placeholder="What's on offer, and why it's worth a look"
@@ -376,7 +444,12 @@ export default function NewAd() {
                   onSubmitEditing={() => addTo(places, setPlaces, placeInput, () => setPlaceInput(""))}
                   returnKeyType="done"
                 />
-                <IconButton icon="Plus" label="Add place" variant="plain" onPress={() => addTo(places, setPlaces, placeInput, () => setPlaceInput(""))} />
+                <IconButton
+                  icon="Plus"
+                  label="Add place"
+                  variant="plain"
+                  onPress={() => addTo(places, setPlaces, placeInput, () => setPlaceInput(""))}
+                />
               </View>
               <View style={styles.wrap}>
                 {PLACES.filter((p) => !places.includes(p)).map((p) => chip(`+ ${p}`, false, () => setPlaces([...places, p]), `s-${p}`))}
@@ -397,9 +470,23 @@ export default function NewAd() {
                       {label}
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                      <IconButton icon="ChevronLeft" label={`${label} younger`} variant="plain" size={32} onPress={() => set(stepAge(value, -1))} />
-                      <Text style={{ fontFamily: fonts.sansBold, fontSize: 20, minWidth: 44, textAlign: "center" }}>{ageLabel(value, any)}</Text>
-                      <IconButton icon="ChevronRight" label={`${label} older`} variant="plain" size={32} onPress={() => set(stepAge(value, 1))} />
+                      <IconButton
+                        icon="ChevronLeft"
+                        label={`${label} younger`}
+                        variant="plain"
+                        size={32}
+                        onPress={() => set(stepAge(value, -1))}
+                      />
+                      <Text style={{ fontFamily: fonts.sansBold, fontSize: 20, minWidth: 44, textAlign: "center" }}>
+                        {ageLabel(value, any)}
+                      </Text>
+                      <IconButton
+                        icon="ChevronRight"
+                        label={`${label} older`}
+                        variant="plain"
+                        size={32}
+                        onPress={() => set(stepAge(value, 1))}
+                      />
                     </View>
                   </View>
                 ))}
@@ -412,7 +499,9 @@ export default function NewAd() {
             <View style={{ gap: 8 }}>
               <Text style={styles.label}>Interests</Text>
               <Text variant="second" tone="muted">
-                {interests.length ? "People who post or write about any of these:" : "Anyone. Add interests to reach people who post about them."}
+                {interests.length
+                  ? "People who post or write about any of these:"
+                  : "Anyone. Add interests to reach people who post about them."}
               </Text>
               <View style={styles.wrap}>
                 {interests.map((p) => chip(`${p}  ×`, true, () => setInterests(interests.filter((x) => x !== p)), `i-${p}`))}
@@ -427,10 +516,17 @@ export default function NewAd() {
                   onSubmitEditing={() => addTo(interests, setInterests, interestInput, () => setInterestInput(""))}
                   returnKeyType="done"
                 />
-                <IconButton icon="Plus" label="Add interest" variant="plain" onPress={() => addTo(interests, setInterests, interestInput, () => setInterestInput(""))} />
+                <IconButton
+                  icon="Plus"
+                  label="Add interest"
+                  variant="plain"
+                  onPress={() => addTo(interests, setInterests, interestInput, () => setInterestInput(""))}
+                />
               </View>
               <View style={styles.wrap}>
-                {INTERESTS.filter((p) => !interests.includes(p)).map((p) => chip(`+ ${p}`, false, () => setInterests([...interests, p]), `si-${p}`))}
+                {INTERESTS.filter((p) => !interests.includes(p)).map((p) =>
+                  chip(`+ ${p}`, false, () => setInterests([...interests, p]), `si-${p}`)
+                )}
               </View>
             </View>
 
@@ -460,7 +556,8 @@ export default function NewAd() {
                     {Array.from({ length: 14 }, (_, i) => {
                       const d = new Date();
                       d.setDate(d.getDate() + i);
-                      const label = i === 0 ? "Today" : i === 1 ? "Tomorrow" : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
+                      const label =
+                        i === 0 ? "Today" : i === 1 ? "Tomorrow" : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
                       return chip(label, startDay === i, () => setStartDay(i), `d${i}`);
                     })}
                   </ScrollView>
@@ -469,14 +566,18 @@ export default function NewAd() {
                   <Text style={styles.label}>Runs for</Text>
                   <View style={styles.wrap}>
                     {PACK_DAYS.map((n) => {
-                      const cost = settings && !admin ? naira(priceFor(settings, start, new Date(start.getTime() + n * 86_400_000), boosting).total) : null;
+                      const cost =
+                        settings && !admin
+                          ? naira(priceFor(settings, start, new Date(start.getTime() + n * 86_400_000), boosting).total)
+                          : null;
                       return chip(`${n === 1 ? "1 day" : `${n} days`}${cost ? ` · ${cost}` : ""}`, days === n, () => setDays(n), `l${n}`);
                     })}
                     {admin && chip("No end", days === null, () => setDays(null), "noend")}
                   </View>
                   {!admin && !boosting && settings && (
                     <Text variant="second" tone="muted">
-                      Longer packs cost less a day: {naira(priceFor(settings, start, new Date(start.getTime() + 7 * 86_400_000)).perDay)} a day on 7 days.
+                      Longer packs cost less a day: {naira(priceFor(settings, start, new Date(start.getTime() + 7 * 86_400_000)).perDay)} a
+                      day on 7 days.
                     </Text>
                   )}
                 </View>
@@ -516,9 +617,19 @@ export default function NewAd() {
             <View style={[styles.summary, { borderColor: colors.border }]}>
               <Summary label="Shows in" value={[onFeed && "Feed", onReels && "Reels"].filter(Boolean).join(" and ")} />
               <Summary label="Where" value={places.length ? places.join(", ") : "Everywhere"} />
-              <Summary label="Age" value={ageMin == null && ageMax == null ? "Any age" : `${ageLabel(ageMin, "Any")} to ${ageLabel(ageMax, "any")}`} />
+              <Summary
+                label="Age"
+                value={ageMin == null && ageMax == null ? "Any age" : `${ageLabel(ageMin, "Any")} to ${ageLabel(ageMax, "any")}`}
+              />
               <Summary label="Interests" value={interests.length ? interests.join(", ") : "Anyone"} />
-              <Summary label="Runs" value={end ? `${start.toLocaleDateString(undefined, { day: "numeric", month: "short" })} to ${end.toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "Until you stop it"} />
+              <Summary
+                label="Runs"
+                value={
+                  end
+                    ? `${start.toLocaleDateString(undefined, { day: "numeric", month: "short" })} to ${end.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`
+                    : "Until you stop it"
+                }
+              />
               <Summary label="Reach" value={reachLabel(reach.data) ? `${reachLabel(reach.data)} (an estimate)` : "…"} />
               <Summary label="Price" value={admin ? "Free (admin)" : price ? naira(price.total) : "…"} />
             </View>
@@ -586,11 +697,29 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   thumb: { width: 92, height: 92, borderRadius: radius.field, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   add: { borderWidth: 1, borderStyle: "dashed", gap: 4 },
-  remove: { position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
+  remove: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   inputRow: { flexDirection: "row", alignItems: "center", borderRadius: radius.field, paddingLeft: 12, height: 46 },
   input: { flex: 1, fontFamily: fonts.sans, fontSize: 15 },
   ageBox: { flex: 1, borderRadius: radius.field, padding: 10, alignItems: "center", gap: 2 },
   priceBox: { borderRadius: radius.card, padding: 16, gap: 4 },
   summary: { borderWidth: 1, borderRadius: radius.card, paddingHorizontal: 14, paddingVertical: 8 },
-  footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.page, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  footer: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: space.page,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
 });

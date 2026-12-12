@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressableScale } from "@/components/PressableScale";
@@ -191,6 +192,18 @@ function Menu({
           onPress={offline.toggle}
         />
       </View>
+      {mine && (
+        <View style={card}>
+          <Row
+            icon="Megaphone"
+            label="Boost reel"
+            onPress={() => {
+              onClose();
+              router.push({ pathname: "/ads/new", params: { reel: reel.id } });
+            }}
+          />
+        </View>
+      )}
       {(mine || isAdmin) && onDelete && (
         <View style={card}>
           <Row

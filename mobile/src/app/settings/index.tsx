@@ -9,6 +9,7 @@ import { ChatSettings } from "@/components/chat/ChatSettings";
 import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { Group, Row } from "@/components/settings/Group";
+import { emailSupport, SUPPORT_EMAIL } from "@/lib/links";
 import { Sheet } from "@/components/Sheet";
 import { Switch } from "@/components/Switch";
 import { canLock, unlock } from "@/lib/biometrics";
@@ -100,7 +101,6 @@ export default function Settings() {
       toast.show(friendlyError(error), "error");
     }
   };
-
 
   const resetPassword = async () => {
     if (!email) return;
@@ -204,12 +204,7 @@ export default function Settings() {
       </Group>
 
       <Group title="CHATS" index={4}>
-        <Row
-          icon="MessageCircle"
-          label="Chats"
-          second="Privacy, notifications, sounds and media"
-          onPress={() => setChatSettings(true)}
-        />
+        <Row icon="MessageCircle" label="Chats" second="Privacy, notifications, sounds and media" onPress={() => setChatSettings(true)} />
       </Group>
 
       <Group title="REMINDERS" index={4}>
@@ -267,7 +262,12 @@ export default function Settings() {
             }}
           />
         )}
-        <Row icon="Star" label="Close friends" second="Who sees the stories you share to Close friends" onPress={() => router.push("/close-friends")} />
+        <Row
+          icon="Star"
+          label="Close friends"
+          second="Who sees the stories you share to Close friends"
+          onPress={() => router.push("/close-friends")}
+        />
         {friendsVis.data != null && (
           <Row
             icon="Users"
@@ -286,13 +286,19 @@ export default function Settings() {
 
       <Group title="ACCOUNT" index={6}>
         <Row icon="KeyRound" label="Change password" second="We'll email you a link to choose a new one" onPress={resetPassword} />
-        <Row icon="Flag" label="Report a problem" second={prefs.shakeToReport ? "Or shake your phone, on any screen" : "Tell us what went wrong"} onPress={reportProblem} />
+        <Row
+          icon="Flag"
+          label="Report a problem"
+          second={prefs.shakeToReport ? "Or shake your phone, on any screen" : "Tell us what went wrong"}
+          onPress={reportProblem}
+        />
         <Row
           icon="Smartphone"
           label="Shake to report a problem"
           second="Shake your phone on any screen to open Report a problem"
           trailing={<Switch label="Shake to report a problem" value={prefs.shakeToReport} onChange={(v) => setPref("shakeToReport", v)} />}
         />
+        <Row icon="Mail" label="Email support" second={SUPPORT_EMAIL} onPress={() => emailSupport("Ember help")} />
         <Row icon="FileText" label="Terms of Service" onPress={() => router.push({ pathname: "/legal/[doc]", params: { doc: "terms" } })} />
         <Row icon="Shield" label="Privacy Policy" onPress={() => router.push({ pathname: "/legal/[doc]", params: { doc: "privacy" } })} />
         <Row icon="LogOut" label="Log out" onPress={() => signOut()} />

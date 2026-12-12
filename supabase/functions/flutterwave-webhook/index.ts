@@ -1,8 +1,8 @@
 // Flutterwave tells Ember here when a payment goes through. Nothing in the message is trusted on
 // its own: the secret word in its verif-hash header must match FLW_WEBHOOK_HASH, and the payment
 // is then looked up again with Flutterwave's own API. Only a successful payment in naira, of at
-// least the ad's price, for the payment this ad started, marks the ad paid (it then waits for an
-// admin to approve it).
+// least the ad's price, for a payment started for this ad, marks the ad paid, and it starts
+// running at once (only bank transfers to Ember's own account wait for an admin).
 //
 // Deploy with "Verify JWT" off (Flutterwave doesn't sign in): supabase functions deploy
 // flutterwave-webhook --no-verify-jwt
@@ -68,7 +68,10 @@ async function settle(secret: string, id: string | number, ref: string): Promise
       paid_at: new Date().toISOString(),
       payment_method: "card",
       payment_ref: ref,
-      status: ad.status === "pending_payment" ? "in_review" : ad.status,
+      // Paid through Flutterwave and confirmed with Flutterwave: it runs straight away (only bank
+      // transfers to Ember's own account wait for an admin to check the money arrived).
+      status: ad.status === "pending_payment" || ad.status === "in_review" ? "active" : ad.status,
+      reviewed_at: new Date().toISOString(),
     }),
   });
 }

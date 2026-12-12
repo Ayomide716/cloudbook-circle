@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/react-native";
+import { useClosesMini } from "@/lib/mini-player";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEvent, useEventListener } from "expo";
 import { Image } from "expo-image";
@@ -118,7 +119,13 @@ export default function StoryViewer() {
     if (Date.now() - openedAt.current < 2500 && why.current !== "you closed it") {
       Sentry.captureMessage("Story viewer closed right after opening", {
         level: "warning",
-        extra: { reason: why.current, person, mine: person === me, groups: groups.length, stories: groups.find((g) => g.userId === person)?.stories.length ?? 0 },
+        extra: {
+          reason: why.current,
+          person,
+          mine: person === me,
+          groups: groups.length,
+          stories: groups.find((g) => g.userId === person)?.stories.length ?? 0,
+        },
       });
     }
     cancelAnimation(iris);
@@ -269,6 +276,7 @@ function StoryPage({
     p.loop = false;
     p.timeUpdateEventInterval = 0.1;
   });
+  useClosesMini(player);
   // The next video starts loading now (muted, paused), so it's ready when you get to it.
   const nextStory = group.stories[index + 1];
   // (On mobile data it waits, so data isn't spent on a video you may skip.)
@@ -373,11 +381,7 @@ function StoryPage({
   });
   const backdrop = useAnimatedStyle(() => ({ opacity: interpolate(drag.value, [0, height * 0.6], [1, 0], "clamp") }));
   const sheet = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: slide.value },
-      { translateY: drag.value },
-      { scale: interpolate(drag.value, [0, height], [1, 0.85]) },
-    ],
+    transform: [{ translateX: slide.value }, { translateY: drag.value }, { scale: interpolate(drag.value, [0, height], [1, 0.85]) }],
     borderRadius: interpolate(Math.max(drag.value, Math.abs(slide.value)), [0, 80], [0, 24], "clamp"),
   }));
 
@@ -450,7 +454,13 @@ function StoryPage({
           {story.type === "image" ? (
             <>
               {/* The small copy, blurred, fills the edges (and shows at once while the full one loads). */}
-              <Image source={{ uri: smallPhoto(story.url) }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} cachePolicy="memory-disk" />
+              <Image
+                source={{ uri: smallPhoto(story.url) }}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                blurRadius={40}
+                cachePolicy="memory-disk"
+              />
               <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.35)" }]} />
               <Image
                 source={{ uri: (phoneCopy && localOf(story.url)) || story.url }}
@@ -602,7 +612,13 @@ function StoryPage({
                     onSubmitEditing={sendReply}
                   />
                   {reply.trim() ? (
-                    <PressableScale accessibilityRole="button" accessibilityLabel="Send reply" scaleTo={0.88} onPress={sendReply} style={styles.send}>
+                    <PressableScale
+                      accessibilityRole="button"
+                      accessibilityLabel="Send reply"
+                      scaleTo={0.88}
+                      onPress={sendReply}
+                      style={styles.send}
+                    >
                       <Icon name="Send" size={17} color="#000" />
                     </PressableScale>
                   ) : (
@@ -698,12 +714,7 @@ function StoryPage({
       )}
 
       {!mine && (
-        <EmberShareSheet
-          item={{ kind: "story", story, ownerName: group.name }}
-          me={me}
-          open={sharing}
-          onClose={() => setSharing(false)}
-        />
+        <EmberShareSheet item={{ kind: "story", story, ownerName: group.name }} me={me} open={sharing} onClose={() => setSharing(false)} />
       )}
     </View>
   );

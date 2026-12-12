@@ -15,6 +15,7 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { checkCardPayment, deleteAd, naira, payByCard, updateAd, useAd, useAdSettings, type ShownAd } from "@/lib/ads";
 import { friendlyError } from "@/lib/errors";
+import { emailSupport, SUPPORT_EMAIL } from "@/lib/links";
 import { useMyProfile } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -93,6 +94,7 @@ export default function AdPage() {
     link_url: a.link_url,
     media: a.media,
     boost_post_id: a.boost_post_id ?? null,
+    boost_reel_id: a.boost_reel_id ?? null,
   };
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["ad", a.id] });
@@ -140,6 +142,16 @@ export default function AdPage() {
             Paid, thank you. Ember's team is checking it now, and it starts showing once it's approved.
           </Text>
         )}
+        {(a.status === "pending_payment" || a.status === "in_review") && !a.admin_free && (
+          <Text
+            variant="second"
+            tone="muted"
+            onPress={() => emailSupport(`Ad payment ${reference}`, `My ad ${reference} ...`)}
+            accessibilityRole="link"
+          >
+            Paid but your ad isn't showing, or charged twice? Email {SUPPORT_EMAIL} with {reference}.
+          </Text>
+        )}
       </View>
 
       {unpaid && (
@@ -165,7 +177,11 @@ export default function AdPage() {
               </Text>
               <CopyRow label="Bank" value={settings.bank_name ?? ""} />
               <CopyRow label="Account name" value={settings.account_name ?? ""} />
-              <CopyRow label="Account number" value={settings.account_number} onCopy={() => copy(settings.account_number!, "Account number")} />
+              <CopyRow
+                label="Account number"
+                value={settings.account_number}
+                onCopy={() => copy(settings.account_number!, "Account number")}
+              />
               <CopyRow label="Amount" value={naira(a.price)} onCopy={() => copy(String(a.price), "Amount")} />
               <CopyRow label="Reference" value={reference} onCopy={() => copy(reference, "Reference")} />
               <Text variant="second" tone="muted">
@@ -195,18 +211,43 @@ export default function AdPage() {
         <AdCard ad={shown} preview />
       </View>
       <View style={{ marginTop: 12 }}>
-        <Button label="See how it looks" icon="Eye" variant="soft" full onPress={() => router.push({ pathname: "/ads/preview", params: { id: a.id } })} />
+        <Button
+          label="See how it looks"
+          icon="Eye"
+          variant="soft"
+          full
+          onPress={() => router.push({ pathname: "/ads/preview", params: { id: a.id } })}
+        />
       </View>
 
       <View style={{ gap: 8, marginTop: 16 }}>
         {a.status === "active" && (
-          <Button label="Pause ad" icon="Pause" variant="soft" full loading={busy === "pause"} onPress={() => run("pause", () => updateAd(a.id, { status: "paused" }), "Ad paused")} />
+          <Button
+            label="Pause ad"
+            icon="Pause"
+            variant="soft"
+            full
+            loading={busy === "pause"}
+            onPress={() => run("pause", () => updateAd(a.id, { status: "paused" }), "Ad paused")}
+          />
         )}
         {a.status === "paused" && (
-          <Button label="Start again" icon="Play" full loading={busy === "resume"} onPress={() => run("resume", () => updateAd(a.id, { status: "active" }), "Ad running again")} />
+          <Button
+            label="Start again"
+            icon="Play"
+            full
+            loading={busy === "resume"}
+            onPress={() => run("resume", () => updateAd(a.id, { status: "active" }), "Ad running again")}
+          />
         )}
         {a.status !== "ended" && (
-          <Button label="Change ad" icon="Pencil" variant="soft" full onPress={() => router.push({ pathname: "/ads/new", params: { id: a.id } })} />
+          <Button
+            label="Change ad"
+            icon="Pencil"
+            variant="soft"
+            full
+            onPress={() => router.push({ pathname: "/ads/new", params: { id: a.id } })}
+          />
         )}
         {(!a.paid_at || a.admin_free) && (
           <Button

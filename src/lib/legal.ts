@@ -3,11 +3,20 @@
  * native app (mobile/src/app/legal) both draw from here, so the two always match.
  * A section is paragraphs, then an optional list. Change the date when the words change.
  */
+/** Where people write when something goes wrong, above all with money. */
+export const SUPPORT_EMAIL = "ayomidefamoyegun1@gmail.com";
+
 export type LegalDoc = {
   title: string;
   updated: string;
   summary: string[];
-  sections: { id: string; title: string; paragraphs?: string[]; list?: string[]; after?: string[] }[];
+  sections: {
+    id: string;
+    title: string;
+    paragraphs?: string[];
+    list?: string[];
+    after?: string[];
+  }[];
   contact: { email: string; label: string };
 };
 
@@ -25,13 +34,15 @@ export const TERMS: LegalDoc = {
       id: "acceptance",
       title: "Accepting these terms",
       paragraphs: [
-        'By using Ember ("the Platform"), on the website or the Android app, you agree to these Terms of Service. If you don\'t agree, please don\'t use Ember.',
+        "By using Ember (\"the Platform\"), on the website or the Android app, you agree to these Terms of Service. If you don't agree, please don't use Ember.",
       ],
     },
     {
       id: "account",
       title: "Your account",
-      paragraphs: ["Give accurate information when you sign up and keep your password safe. You must be at least 13 years old to use Ember. You're responsible for what happens on your account."],
+      paragraphs: [
+        "Give accurate information when you sign up and keep your password safe. You must be at least 13 years old to use Ember. You're responsible for what happens on your account.",
+      ],
     },
     {
       id: "content",
@@ -79,7 +90,9 @@ export const TERMS: LegalDoc = {
     {
       id: "ads",
       title: "Advertising and credits",
-      paragraphs: ["Ember offers advertising paid for with credits. Credits can't be refunded or transferred. We can reject or remove any ad that breaks our policies."],
+      paragraphs: [
+        "Ember offers advertising paid for with credits. Credits can't be refunded or transferred. We can reject or remove any ad that breaks our policies.",
+      ],
     },
     {
       id: "updates",
@@ -91,30 +104,40 @@ export const TERMS: LegalDoc = {
     {
       id: "privacy",
       title: "Privacy",
-      paragraphs: ["Your use of Ember is also covered by our Privacy Policy, which explains what we collect and why."],
+      paragraphs: [
+        "Your use of Ember is also covered by our Privacy Policy, which explains what we collect and why.",
+      ],
     },
     {
       id: "termination",
       title: "Ending your account",
-      paragraphs: ["We may suspend or close accounts that break these terms. You can delete your account at any time in Settings, which removes your profile, posts and messages from Ember. Photos, videos, voice notes and other files you uploaded can stay in our storage after that, so email us if you want them deleted too."],
+      paragraphs: [
+        "We may suspend or close accounts that break these terms. You can delete your account at any time in Settings, which removes your profile, posts and messages from Ember. Photos, videos, voice notes and other files you uploaded can stay in our storage after that, so email us if you want them deleted too.",
+      ],
     },
     {
       id: "disclaimers",
       title: "Disclaimers",
-      paragraphs: ['Ember is provided "as is", without warranties of any kind. We don\'t promise it will always work without interruptions or errors.'],
+      paragraphs: [
+        'Ember is provided "as is", without warranties of any kind. We don\'t promise it will always work without interruptions or errors.',
+      ],
     },
     {
       id: "liability",
       title: "Limitation of liability",
-      paragraphs: ["Ember isn't liable for indirect, incidental or consequential damages that come from using the Platform."],
+      paragraphs: [
+        "Ember isn't liable for indirect, incidental or consequential damages that come from using the Platform.",
+      ],
     },
     {
       id: "changes",
       title: "Changes to these terms",
-      paragraphs: ["We may update these terms, and we'll tell you about big changes in Ember. If you keep using Ember after a change, you accept the new terms."],
+      paragraphs: [
+        "We may update these terms, and we'll tell you about big changes in Ember. If you keep using Ember after a change, you accept the new terms.",
+      ],
     },
   ],
-  contact: { email: "support@cloudbook.app", label: "Questions about these terms?" },
+  contact: { email: SUPPORT_EMAIL, label: "Questions about these terms?" },
 };
 
 export const PRIVACY: LegalDoc = {
@@ -140,7 +163,7 @@ export const PRIVACY: LegalDoc = {
         "Group, Page and event activity, and ad and credit transactions",
       ],
       after: [
-        "Collected as you use Ember: your device type and operating system, IP address and general location, which features you use, when you were last online (you can hide this), and what you watch on Reels and Watch: how long you watched, whether you finished, watched again or skipped, and any \"Not interested\" you choose.",
+        'Collected as you use Ember: your device type and operating system, IP address and general location, which features you use, when you were last online (you can hide this), and what you watch on Reels and Watch: how long you watched, whether you finished, watched again or skipped, and any "Not interested" you choose.',
       ],
     },
     {
@@ -159,7 +182,9 @@ export const PRIVACY: LegalDoc = {
     {
       id: "sharing",
       title: "Who we share it with",
-      paragraphs: ["We do not sell your personal information. We share data only with:"],
+      paragraphs: [
+        "We do not sell your personal information. We share data only with:",
+      ],
       list: [
         "Service providers who help run Ember: Supabase (accounts, data and notifications), Cloudflare (photos and videos, and the relay that connects calls when phones can't connect directly), Google Firebase (delivering notifications to Android phones), Sentry (crash reports), Expo (app updates) and Vercel (the website)",
         "Law enforcement when the law requires it",
@@ -176,7 +201,9 @@ export const PRIVACY: LegalDoc = {
     {
       id: "security",
       title: "Keeping it safe",
-      paragraphs: ["We use industry-standard security, including encryption in transit, secure sign-in and row-level security in the database, so people only see what they're allowed to."],
+      paragraphs: [
+        "We use industry-standard security, including encryption in transit, secure sign-in and row-level security in the database, so people only see what they're allowed to.",
+      ],
     },
     {
       id: "rights",
@@ -200,13 +227,17 @@ export const PRIVACY: LegalDoc = {
     {
       id: "children",
       title: "Children",
-      paragraphs: ["Ember is not for children under 13. We do not knowingly collect data from children under 13."],
+      paragraphs: [
+        "Ember is not for children under 13. We do not knowingly collect data from children under 13.",
+      ],
     },
     {
       id: "changes",
       title: "Changes to this policy",
-      paragraphs: ["We may update this policy from time to time. We'll tell you about significant changes in Ember."],
+      paragraphs: [
+        "We may update this policy from time to time. We'll tell you about significant changes in Ember.",
+      ],
     },
   ],
-  contact: { email: "privacy@cloudbook.app", label: "Questions about your privacy?" },
+  contact: { email: SUPPORT_EMAIL, label: "Questions about your privacy?" },
 };

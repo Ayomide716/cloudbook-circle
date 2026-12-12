@@ -46,6 +46,8 @@ const BADGE: Record<string, IconName> = {
   event_reminder: "CalendarDays",
   warning: "Shield",
   announcement: "Megaphone",
+  admin_ad: "Megaphone",
+  admin_report: "Flag",
 };
 
 const key = notesKey;
@@ -113,6 +115,9 @@ export default function Notifications() {
     else if (n.type === "group_invite") router.push("/groups");
     else if (n.type === "group_mention") router.push("/chats");
     else if (n.type === "usage_alert") router.push("/admin");
+    else if (n.type === "admin_ad")
+      router.push({ pathname: "/admin", params: n.related_id ? { tab: "ads", ad: n.related_id } : { tab: "ads" } });
+    else if (n.type === "admin_report") router.push({ pathname: "/admin", params: { tab: "open" } });
   };
 
   const clear = (n: Note) => {
@@ -209,99 +214,99 @@ export default function Notifications() {
 
   return (
     <>
-    <Screen
-      title={selecting ? (picked.size ? `${picked.size} selected` : "Select") : "Notifications"}
-      back
-      padded
-      actions={
-        selecting ? (
-          <>
-            <PressableScale hitSlop={8} onPress={() => setPicked(allPicked ? new Set() : new Set(full.map((n) => n.id)))}>
-              <Text variant="chip" tone="primary">
-                {allPicked ? "Deselect all" : "Select all"}
-              </Text>
-            </PressableScale>
-            <PressableScale hitSlop={8} onPress={() => setPicked(null)}>
-              <Text variant="chip">Cancel</Text>
-            </PressableScale>
-          </>
-        ) : full.length > 0 ? (
-          <>
-            {unread && <IconButton icon="CheckCircle2" label="Mark all as read" onPress={readAll} />}
-            <PressableScale hitSlop={8} onPress={() => startSelect()}>
-              <Text variant="chip" tone="primary">
-                Select
-              </Text>
-            </PressableScale>
-          </>
-        ) : undefined
-      }
-    >
-      {q.isLoading ? (
-        <View style={{ gap: 18, paddingVertical: 12 }}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <View key={i} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-              <Skeleton w={48} h={48} r={24} />
-              <View style={{ gap: 6, flex: 1 }}>
-                <Skeleton w="80%" h={12} />
-                <Skeleton w={60} h={10} />
-              </View>
-            </View>
-          ))}
-        </View>
-      ) : q.isError ? (
-        <LoadError onRetry={() => q.refetch()} />
-      ) : list.length === 0 ? (
-        <EmptyState icon="Bell" title="You're all caught up" body="Likes, comments and friend requests show up here." />
-      ) : (
-        list.map((n, i) => {
-          const s = section(n.created_at);
-          const head = s !== lastSection;
-          lastSection = s;
-          return (
-            <Animated.View
-              key={n.id}
-              entering={animateIn && i < 10 ? FadeInDown.delay(stagger(i)).duration(320).easing(ease.out) : undefined}
-              exiting={FadeOut.duration(160)}
-              layout={LinearTransition.duration(240)}
-            >
-              {head && (
-                <Text variant="sectionTitle" style={{ marginTop: i ? 18 : 4, marginBottom: 6 }}>
-                  {s}
+      <Screen
+        title={selecting ? (picked.size ? `${picked.size} selected` : "Select") : "Notifications"}
+        back
+        padded
+        actions={
+          selecting ? (
+            <>
+              <PressableScale hitSlop={8} onPress={() => setPicked(allPicked ? new Set() : new Set(full.map((n) => n.id)))}>
+                <Text variant="chip" tone="primary">
+                  {allPicked ? "Deselect all" : "Select all"}
                 </Text>
-              )}
-              <NoteRow
-                note={n}
-                selecting={selecting}
-                picked={!!picked?.has(n.id)}
-                onPress={onRowPress}
-                onHold={onRowHold}
-                onClear={onRowClear}
-              />
-            </Animated.View>
-          );
-        })
-      )}
-      {selecting && <View style={{ height: 96 }} />}
-    </Screen>
-    {selecting && (
-      <Animated.View
-        entering={FadeInDown.duration(200).easing(ease.out)}
-        exiting={FadeOut.duration(140)}
-        style={[styles.deleteBar, { paddingBottom: insets.bottom + 12 }]}
-        pointerEvents="box-none"
+              </PressableScale>
+              <PressableScale hitSlop={8} onPress={() => setPicked(null)}>
+                <Text variant="chip">Cancel</Text>
+              </PressableScale>
+            </>
+          ) : full.length > 0 ? (
+            <>
+              {unread && <IconButton icon="CheckCircle2" label="Mark all as read" onPress={readAll} />}
+              <PressableScale hitSlop={8} onPress={() => startSelect()}>
+                <Text variant="chip" tone="primary">
+                  Select
+                </Text>
+              </PressableScale>
+            </>
+          ) : undefined
+        }
       >
-        <Button
-          label={picked.size ? `Delete ${picked.size}` : "Delete"}
-          icon="Trash2"
-          variant="destructive"
-          size="lg"
-          full
-          disabled={picked.size === 0}
-          onPress={deletePicked}
-        />
-      </Animated.View>
-    )}
+        {q.isLoading ? (
+          <View style={{ gap: 18, paddingVertical: 12 }}>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <View key={i} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+                <Skeleton w={48} h={48} r={24} />
+                <View style={{ gap: 6, flex: 1 }}>
+                  <Skeleton w="80%" h={12} />
+                  <Skeleton w={60} h={10} />
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : q.isError ? (
+          <LoadError onRetry={() => q.refetch()} />
+        ) : list.length === 0 ? (
+          <EmptyState icon="Bell" title="You're all caught up" body="Likes, comments and friend requests show up here." />
+        ) : (
+          list.map((n, i) => {
+            const s = section(n.created_at);
+            const head = s !== lastSection;
+            lastSection = s;
+            return (
+              <Animated.View
+                key={n.id}
+                entering={animateIn && i < 10 ? FadeInDown.delay(stagger(i)).duration(320).easing(ease.out) : undefined}
+                exiting={FadeOut.duration(160)}
+                layout={LinearTransition.duration(240)}
+              >
+                {head && (
+                  <Text variant="sectionTitle" style={{ marginTop: i ? 18 : 4, marginBottom: 6 }}>
+                    {s}
+                  </Text>
+                )}
+                <NoteRow
+                  note={n}
+                  selecting={selecting}
+                  picked={!!picked?.has(n.id)}
+                  onPress={onRowPress}
+                  onHold={onRowHold}
+                  onClear={onRowClear}
+                />
+              </Animated.View>
+            );
+          })
+        )}
+        {selecting && <View style={{ height: 96 }} />}
+      </Screen>
+      {selecting && (
+        <Animated.View
+          entering={FadeInDown.duration(200).easing(ease.out)}
+          exiting={FadeOut.duration(140)}
+          style={[styles.deleteBar, { paddingBottom: insets.bottom + 12 }]}
+          pointerEvents="box-none"
+        >
+          <Button
+            label={picked.size ? `Delete ${picked.size}` : "Delete"}
+            icon="Trash2"
+            variant="destructive"
+            size="lg"
+            full
+            disabled={picked.size === 0}
+            onPress={deletePicked}
+          />
+        </Animated.View>
+      )}
     </>
   );
 }
@@ -347,7 +352,10 @@ const NoteRow = memo(function NoteRow({ note, selecting, picked, onPress, onHold
             onPress={() => onPress(note)}
             onLongPress={() => onHold(note)}
             delayLongPress={350}
-            style={[styles.row, { backgroundColor: picked ? colors.secondary : note.read ? colors.background : "hsla(15, 52%, 43%, 0.08)" }]}
+            style={[
+              styles.row,
+              { backgroundColor: picked ? colors.secondary : note.read ? colors.background : "hsla(15, 52%, 43%, 0.08)" },
+            ]}
             accessibilityRole={selecting ? "checkbox" : "button"}
             accessibilityState={selecting ? { checked: picked } : undefined}
             accessibilityHint={selecting ? undefined : "Swipe left to clear, or press and hold to select"}

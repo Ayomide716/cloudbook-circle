@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AdStats, AdThumb, StatusPill } from "@/components/ads/AdBits";
 import { router } from "expo-router";
 import { AdCard } from "@/components/ads/AdCard";
@@ -19,11 +20,22 @@ import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius, space } from "@/theme/tokens";
 
 /** Admin: ads waiting to be paid or checked, the ones running, and every ad. */
-export function AdsReview() {
+export function AdsReview({ openId }: { openId?: string }) {
   const { colors } = useTheme();
   const [filter, setFilter] = useState<"waiting" | "running" | "all">("waiting");
   const ads = useAdminAds(filter);
   const [open, setOpen] = useState<AdminAd | null>(null);
+  // Opened from an alert about one ad: show that ad's review straight away.
+  const every = useAdminAds("all", !!openId);
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!openId || opened.current === openId) return;
+    const hit = every.data?.find((a) => a.id === openId);
+    if (hit) {
+      opened.current = openId;
+      setOpen(hit);
+    }
+  }, [openId, every.data]);
   const list = ads.data ?? [];
   return (
     <View style={{ gap: 8 }}>
@@ -39,7 +51,11 @@ export function AdsReview() {
         />
       </View>
       {list.length === 0 ? (
-        <EmptyState icon="Megaphone" title={filter === "waiting" ? "No ads waiting" : "No ads here"} body="New ads show here to be marked paid and approved." />
+        <EmptyState
+          icon="Megaphone"
+          title={filter === "waiting" ? "No ads waiting" : "No ads here"}
+          body="New ads show here to be marked paid and approved."
+        />
       ) : (
         list.map((a) => (
           <PressableScale key={a.id} scaleTo={0.985} onPress={() => setOpen(a)} style={[styles.row, { borderColor: colors.border }]}>
@@ -66,6 +82,8 @@ function AdReviewSheet({ ad, onClose }: { ad: AdminAd | null; onClose: () => voi
   const toast = useToast();
   const qc = useQueryClient();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { height: screenH } = useWindowDimensions();
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
@@ -73,7 +91,12 @@ function AdReviewSheet({ ad, onClose }: { ad: AdminAd | null; onClose: () => voi
     setRejecting(false);
     setReason("");
   }, [ad?.id]);
-  if (!ad) return <Sheet open={false} onClose={onClose}>{null}</Sheet>;
+  if (!ad)
+    return (
+      <Sheet open={false} onClose={onClose}>
+        {null}
+      </Sheet>
+    );
   const act = async (action: "mark_paid" | "approve" | "reject" | "pause" | "resume", done: string, why?: string) => {
     setBusy(action);
     try {
@@ -90,72 +113,114 @@ function AdReviewSheet({ ad, onClose }: { ad: AdminAd | null; onClose: () => voi
   const aud = ad.audience ?? {};
   return (
     <Sheet open={!!ad} onClose={onClose} height={0.9}>
-      <View style={{ paddingHorizontal: space.page, gap: 10, paddingBottom: 24 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <StatusPill status={ad.status} />
+      <View style={{ flex: 1 }}>
+        {/* The ad and its details scroll; the decision buttons stay at the bottom, always in reach. */}
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.page, gap: 10, paddingBottom: 16 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <StatusPill status={ad.status} />
+            <Text variant="second" tone="muted">
+              {ad.admin_free
+                ? "Free (admin)"
+                : `${naira(ad.price)}${ad.paid_at ? ` · paid by ${ad.payment_method === "card" ? "card" : "transfer"}` : " · not paid yet"}`}
+            </Text>
+          </View>
           <Text variant="second" tone="muted">
-            {ad.admin_free ? "Free (admin)" : `${naira(ad.price)}${ad.paid_at ? ` · paid by ${ad.payment_method === "card" ? "card" : "transfer"}` : " · not paid yet"}`}
+            Reference EMBER-AD-{ad.id.slice(0, 8).toUpperCase()} · by {ad.owner_name ?? "someone"}
           </Text>
-        </View>
-        <Text variant="second" tone="muted">
-          Reference EMBER-AD-{ad.id.slice(0, 8).toUpperCase()} · by {ad.owner_name ?? "someone"}
-        </Text>
-        <View style={{ marginHorizontal: -space.page }}>
-          <AdCard
-            preview
-            ad={{
-              id: ad.id,
-              owner_id: ad.owner_id,
-              owner_name: ad.owner_name,
-              owner_avatar: ad.owner_avatar,
-              owner_verified: false,
-              headline: ad.headline,
-              body: ad.body,
-              cta: ad.cta,
-              link_url: ad.link_url,
-              media: ad.media ?? [],
-            }}
+          <View style={{ marginHorizontal: -space.page }}>
+            <AdCard
+              preview
+              maxMediaHeight={Math.round(screenH * 0.32)}
+              ad={{
+                id: ad.id,
+                owner_id: ad.owner_id,
+                owner_name: ad.owner_name,
+                owner_avatar: ad.owner_avatar,
+                owner_verified: false,
+                headline: ad.headline,
+                body: ad.body,
+                cta: ad.cta,
+                link_url: ad.link_url,
+                media: ad.media ?? [],
+              }}
+            />
+          </View>
+          <Text variant="second" tone="muted">
+            Shows in {ad.placements.join(" and ")} · {aud.locations?.length ? aud.locations.join(", ") : "everywhere"} · ages{" "}
+            {aud.age_min ?? "any"} to {aud.age_max ?? "any"}
+            {aud.interests?.length ? ` · into ${aud.interests.join(", ")}` : ""}
+          </Text>
+          {!!ad.link_url && (
+            <Text variant="second" tone="muted" selectable>
+              Link: {ad.link_url}
+            </Text>
+          )}
+          <Button
+            label="See how it looks"
+            icon="Eye"
+            variant="soft"
+            full
+            onPress={() => router.push({ pathname: "/ads/preview", params: { id: ad.id } })}
           />
+          <AdStats ad={ad} />
+          {ad.reports > 0 && (
+            <Text variant="body" color={colors.destructive}>
+              Reported {ad.reports} time{ad.reports === 1 ? "" : "s"}.
+            </Text>
+          )}
+        </ScrollView>
+        <View
+          style={[styles.footer, { borderColor: colors.border, paddingBottom: insets.bottom + 12, backgroundColor: colors.background }]}
+        >
+          {rejecting ? (
+            <View style={{ gap: 8 }}>
+              <Field label="Why it's not approved" placeholder="It's sent to them" value={reason} onChangeText={setReason} multiline />
+              <Button
+                label="Don't approve"
+                variant="destructive"
+                full
+                loading={busy === "reject"}
+                onPress={() => act("reject", "Ad not approved", reason)}
+              />
+              <Button label="Cancel" variant="soft" full onPress={() => setRejecting(false)} />
+            </View>
+          ) : (
+            <View style={{ gap: 8 }}>
+              {!ad.paid_at && !ad.admin_free && (
+                <Button
+                  label={`Mark paid (${naira(ad.price)})`}
+                  full
+                  loading={busy === "mark_paid"}
+                  onPress={() => act("mark_paid", "Marked paid")}
+                />
+              )}
+              {(ad.status === "in_review" || ad.status === "rejected" || (ad.status === "pending_payment" && ad.paid_at)) && (
+                <Button
+                  label="Approve and run"
+                  icon="Check"
+                  full
+                  loading={busy === "approve"}
+                  onPress={() => act("approve", "Ad approved and running")}
+                />
+              )}
+              {ad.status === "active" && (
+                <Button label="Pause" variant="soft" full loading={busy === "pause"} onPress={() => act("pause", "Ad paused")} />
+              )}
+              {ad.status === "paused" && (
+                <Button
+                  label="Run again"
+                  variant="soft"
+                  full
+                  loading={busy === "resume"}
+                  onPress={() => act("resume", "Ad running again")}
+                />
+              )}
+              {ad.status !== "rejected" && ad.status !== "ended" && (
+                <Button label="Don't approve" variant="soft" full onPress={() => setRejecting(true)} />
+              )}
+            </View>
+          )}
         </View>
-        <Text variant="second" tone="muted">
-          Shows in {ad.placements.join(" and ")} · {aud.locations?.length ? aud.locations.join(", ") : "everywhere"} · ages{" "}
-          {aud.age_min ?? "any"} to {aud.age_max ?? "any"}
-          {aud.interests?.length ? ` · into ${aud.interests.join(", ")}` : ""}
-        </Text>
-        {!!ad.link_url && (
-          <Text variant="second" tone="muted" selectable>
-            Link: {ad.link_url}
-          </Text>
-        )}
-        <Button label="See how it looks" icon="Eye" variant="soft" full onPress={() => router.push({ pathname: "/ads/preview", params: { id: ad.id } })} />
-        <AdStats ad={ad} />
-        {ad.reports > 0 && (
-          <Text variant="body" color={colors.destructive}>
-            Reported {ad.reports} time{ad.reports === 1 ? "" : "s"}.
-          </Text>
-        )}
-
-        {rejecting ? (
-          <View style={{ gap: 8 }}>
-            <Field label="Why it's not approved" placeholder="It's sent to them" value={reason} onChangeText={setReason} multiline />
-            <Button label="Don't approve" variant="destructive" full loading={busy === "reject"} onPress={() => act("reject", "Ad not approved", reason)} />
-            <Button label="Cancel" variant="soft" full onPress={() => setRejecting(false)} />
-          </View>
-        ) : (
-          <View style={{ gap: 8 }}>
-            {!ad.paid_at && !ad.admin_free && (
-              <Button label={`Mark paid (${naira(ad.price)})`} full loading={busy === "mark_paid"} onPress={() => act("mark_paid", "Marked paid")} />
-            )}
-            {(ad.status === "in_review" || ad.status === "rejected" || (ad.status === "pending_payment" && ad.paid_at)) && (
-              <Button label="Approve and run" icon="Check" full loading={busy === "approve"} onPress={() => act("approve", "Ad approved and running")} />
-            )}
-            {ad.status === "active" && <Button label="Pause" variant="soft" full loading={busy === "pause"} onPress={() => act("pause", "Ad paused")} />}
-            {ad.status === "paused" && <Button label="Run again" variant="soft" full loading={busy === "resume"} onPress={() => act("resume", "Ad running again")} />}
-            {ad.status !== "rejected" && ad.status !== "ended" && (
-              <Button label="Don't approve" variant="soft" full onPress={() => setRejecting(true)} />
-            )}
-          </View>
-        )}
       </View>
     </Sheet>
   );
@@ -198,7 +263,8 @@ export function AdSettingsSection() {
     const num = (v: string) => Number(v.replace(/[^0-9]/g, ""));
     const perDay = num(price);
     const packs = s.pack_3_days != null ? { pack_3_days: num(pack3), pack_7_days: num(pack7), boost_per_day: num(boost) } : {};
-    if (!extra && [perDay, ...Object.values(packs)].some((n) => !n || n < 100)) return toast.show("Each price needs to be at least ₦100", "error");
+    if (!extra && [perDay, ...Object.values(packs)].some((n) => !n || n < 100))
+      return toast.show("Each price needs to be at least ₦100", "error");
     setBusy(true);
     try {
       await saveAdSettings(
@@ -239,7 +305,13 @@ export function AdSettingsSection() {
       <Field label="Bank" placeholder="Your bank's name" value={bank} onChangeText={setBank} />
       <Field label="Account name" value={name} onChangeText={setName} />
       <Field label="Account number" keyboardType="number-pad" value={number} onChangeText={setNumber} />
-      <Field label="Note for advertisers (optional)" placeholder="e.g. Send proof of payment to ..." value={note} onChangeText={setNote} multiline />
+      <Field
+        label="Note for advertisers (optional)"
+        placeholder="e.g. Send proof of payment to ..."
+        value={note}
+        onChangeText={setNote}
+        multiline
+      />
       <Button label="Save" full loading={busy} onPress={() => save()} />
       <View style={styles.switchRow}>
         <View style={{ flex: 1 }}>
@@ -258,5 +330,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   box: { borderWidth: 1, borderRadius: radius.card, padding: 14, gap: 12 },
   switchRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  footer: { paddingHorizontal: space.page, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
 });
-

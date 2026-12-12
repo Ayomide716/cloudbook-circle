@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useClosesMini } from "@/lib/mini-player";
 import { Image } from "expo-image";
 import { VideoFrame } from "@/components/video/VideoFrame";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -194,6 +195,7 @@ function ArchiveVideo({ uri, active }: { uri: string; active: boolean }) {
   const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = true;
   });
+  useClosesMini(player);
   useEffect(() => {
     if (active) player.play();
     else player.pause();

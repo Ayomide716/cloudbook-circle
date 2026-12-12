@@ -28,6 +28,7 @@ import { PostText } from "./PostText";
 import { GestureDetector, ReactionRow, useReactionPicker } from "./ReactionBar";
 import { FeedVideo } from "./FeedVideo";
 import { reactionImage, reactionLabel } from "./reactions";
+import { likedByText, ReactionsSheet } from "./ReactionsSheet";
 
 type Props = {
   post: Post;
@@ -56,6 +57,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
 
   const photos = post.image_urls;
   const standalone = !post.video_url && photos.length === 0 && !post.poll;
+  const [reactorsOpen, setReactorsOpen] = useState(false);
   const total = Object.values(post.reactions).reduce((a, b) => a + b, 0);
   const faces = Object.entries(post.reactions)
     .filter(([, n]) => n > 0)
@@ -189,11 +191,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
               {post.location ? ` · ${post.location}` : ""}
               {" ·"}
             </Text>
-            <Icon
-              name={post.audience === "friends" ? "Users" : "Globe"}
-              size={13}
-              color={colors.mutedForeground}
-            />
+            <Icon name={post.audience === "friends" ? "Users" : "Globe"} size={13} color={colors.mutedForeground} />
           </View>
         </View>
         <PressableScale
@@ -232,7 +230,13 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
       {(total > 0 || post.comments > 0) && (
         <View style={styles.counts}>
           {total > 0 ? (
-            <View style={styles.faces}>
+            <PressableScale
+              scaleTo={0.97}
+              style={styles.faces}
+              onPress={() => setReactorsOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`${likedByText(post)} reacted. See who`}
+            >
               {faces.map((t, i) =>
                 // A like is a heart, as on the Like button; the other faces are their pictures.
                 t === "like" ? (
@@ -254,10 +258,19 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
                   />
                 )
               )}
-              <Text variant="second" tone="muted" style={{ marginLeft: 6 }}>
-                {compactCount(total)}
+              {!!post.friendLikers?.length && (
+                <View style={styles.friendFaces}>
+                  {post.friendLikers.slice(0, 3).map((f, i) => (
+                    <View key={f.id} style={[styles.friendFace, { marginLeft: i ? -6 : 0, borderColor: colors.background }]}>
+                      <Avatar uri={f.avatar} name={f.name} size={18} />
+                    </View>
+                  ))}
+                </View>
+              )}
+              <Text variant="second" tone="muted" numberOfLines={1} style={{ marginLeft: 6, flexShrink: 1 }}>
+                {likedByText(post)}
               </Text>
-            </View>
+            </PressableScale>
           ) : (
             <View />
           )}
@@ -295,11 +308,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
           </View>
         </GestureDetector>
         <Action icon="MessageCircle" label="Comment" onPress={() => onComments(post)} />
-        <Action
-          icon="Share"
-          label="Share"
-          onPress={() => setSharing(true)}
-        />
+        <Action icon="Share" label="Share" onPress={() => setSharing(true)} />
         <Action icon="Bookmark" label={post.saved ? "Saved" : "Save"} solid={post.saved} onPress={save} />
       </View>
       <MediaViewer
@@ -334,6 +343,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
         open={sharing}
         onClose={() => setSharing(false)}
       />
+      <ReactionsSheet postId={reactorsOpen ? post.id : null} me={userId} onClose={() => setReactorsOpen(false)} />
       <PostOptions
         open={options}
         post={post}
@@ -390,7 +400,9 @@ const styles = StyleSheet.create({
   who: { flex: 1, minWidth: 0 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   counts: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 },
-  faces: { flexDirection: "row", alignItems: "center" },
+  faces: { flexDirection: "row", alignItems: "center", flexShrink: 1, marginRight: 12 },
+  friendFaces: { flexDirection: "row", alignItems: "center", marginLeft: 6 },
+  friendFace: { borderWidth: 1.5, borderRadius: 11 },
   face: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5 },
   likeFace: { alignItems: "center", justifyContent: "center" },
   actions: { flexDirection: "row", marginTop: 8, borderTopWidth: StyleSheet.hairlineWidth, marginHorizontal: -6 },

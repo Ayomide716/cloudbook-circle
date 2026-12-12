@@ -1,4 +1,5 @@
 import { useEvent } from "expo";
+import { useClosesMini } from "@/lib/mini-player";
 import { setPlayer } from "@/lib/player-safe";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -76,6 +77,7 @@ export const ReelItem = memo(function ReelItem({
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
   });
+  useClosesMini(player);
   const [paused, setPaused] = useState(false);
   const [sharing, setSharing] = useState(false);
   const me = useUserId();
@@ -415,12 +417,7 @@ export const ReelItem = memo(function ReelItem({
           a11y="Comments"
           onPress={() => onComments(reel)}
         />
-        <Action
-          icon="Share2"
-          label="Share"
-          a11y="Share"
-          onPress={() => setSharing(true)}
-        />
+        <Action icon="Share2" label="Share" a11y="Share" onPress={() => setSharing(true)} />
         <Action icon="MoreHorizontal" label="More" a11y="More options" onPress={() => onMore(reel)} />
       </View>
 
@@ -469,7 +466,12 @@ export const ReelItem = memo(function ReelItem({
         </View>
       )}
       {!!me && (
-        <EmberShareSheet item={{ kind: "reel", id: reel.id, ownerId: reel.author.id }} me={me} open={sharing} onClose={() => setSharing(false)} />
+        <EmberShareSheet
+          item={{ kind: "reel", id: reel.id, ownerId: reel.author.id }}
+          me={me}
+          open={sharing}
+          onClose={() => setSharing(false)}
+        />
       )}
     </View>
   );

@@ -49,6 +49,7 @@ export default function AdPreview() {
     link_url: ad.link_url,
     media: ad.media,
     boost_post_id: ad.boost_post_id ?? null,
+    boost_reel_id: ad.boost_reel_id ?? null,
   };
 
   const switcher = (
@@ -79,7 +80,13 @@ export default function AdPreview() {
         <View style={[styles.reelTop, { top: insets.top + 8 }]}>
           <IconButton icon="X" label="Close" variant="plain" color="#fff" onPress={() => router.back()} />
           <View style={{ flex: 1, alignItems: "center" }}>{switcher}</View>
-          <IconButton icon={muted ? "VolumeX" : "Volume2"} label={muted ? "Sound on" : "Sound off"} variant="plain" color="#fff" onPress={() => setMuted(!muted)} />
+          <IconButton
+            icon={muted ? "VolumeX" : "Volume2"}
+            label={muted ? "Sound on" : "Sound off"}
+            variant="plain"
+            color="#fff"
+            onPress={() => setMuted(!muted)}
+          />
         </View>
       </View>
     );

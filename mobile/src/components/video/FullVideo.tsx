@@ -41,6 +41,8 @@ type Props = {
   onToggleMute: () => void;
   onToggleWide: () => void;
   onClose: () => void;
+  /** Keep watching in the small player in a corner. */
+  onMini: () => void;
   onComments: (post: Post) => void;
 };
 
@@ -61,6 +63,7 @@ export const FullVideo = memo(function FullVideo({
   onToggleMute,
   onToggleWide,
   onClose,
+  onMini,
   onComments,
 }: Props) {
   const { width } = useWindowDimensions();
@@ -221,7 +224,7 @@ export const FullVideo = memo(function FullVideo({
     return () => nativeCalls.autoPip(false);
   }, [active, paused, shape]);
 
-  // Kept up to date, so closing it while it plays moves it into the small player in a corner.
+  // Kept up to date, so the mini player button carries on from the same spot.
   useEffect(() => {
     if (!active) return;
     noteWatching({
@@ -295,6 +298,7 @@ export const FullVideo = memo(function FullVideo({
           <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
             <Round icon="ChevronDown" label="Close" onPress={onClose} />
             <View style={{ flex: 1 }} />
+            <Round icon="PictureInPicture2" label="Mini player" onPress={onMini} />
             <Round icon={muted ? "VolumeX" : "Volume2"} label={muted ? "Turn sound on" : "Mute"} onPress={onToggleMute} />
             <Round icon={wide ? "Minimize2" : "Maximize2"} label={wide ? "Back to upright" : "Full width"} onPress={onToggleWide} />
           </View>
@@ -401,7 +405,13 @@ function Pill({
   color?: string;
 }) {
   return (
-    <PressableScale accessibilityRole="button" accessibilityLabel={label} scaleTo={0.9} onPress={onPress} style={[styles.pillBtn, round && styles.pillRound]}>
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      scaleTo={0.9}
+      onPress={onPress}
+      style={[styles.pillBtn, round && styles.pillRound]}
+    >
       <Icon name={icon} size={round ? 20 : 21} color={color} solid={solid} />
       {!!count && count > 0 && <Text style={[styles.pillText, { color }]}>{compactCount(count)}</Text>}
     </PressableScale>

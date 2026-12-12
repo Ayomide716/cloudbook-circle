@@ -1,7 +1,8 @@
 // Starts a card payment for one of your ads through Flutterwave and hands back its payment page.
 // The amount is the ad's own price from the database (worked out by the server when the ad was
 // saved), never a number from the app. The ad is marked paid only by flutterwave-webhook, after
-// it has checked the payment with Flutterwave.
+// it has checked the payment with Flutterwave; a confirmed card or transfer payment through
+// Flutterwave starts the ad straight away.
 //
 // Secrets (Supabase → Edge Functions → Secrets):
 //   FLW_SECRET_KEY   Flutterwave → Settings → API keys → Secret key (live, not test)
@@ -88,7 +89,10 @@ Deno.serve(async (req) => {
     await db(`ads?id=eq.${ad.id}&paid_at=is.null`, {
       method: "PATCH",
       headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ paid_at: new Date().toISOString(), payment_method: "card", status: ad.status === "pending_payment" ? "in_review" : ad.status }),
+      body: JSON.stringify({ paid_at: new Date().toISOString(), payment_method: "card", // Paid through Flutterwave and confirmed with Flutterwave: it runs straight away (only bank
+      // transfers to Ember's own account wait for an admin to check the money arrived).
+      status: ad.status === "pending_payment" || ad.status === "in_review" ? "active" : ad.status,
+      reviewed_at: new Date().toISOString() }),
     });
     return json({ paid: true });
   }

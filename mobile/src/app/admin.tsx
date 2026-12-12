@@ -1,7 +1,7 @@
 import { AdSettingsSection, AdsReview } from "@/components/admin/AdsAdmin";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { shortTime } from "@shared/time";
 import { Avatar } from "@/components/Avatar";
@@ -67,7 +67,12 @@ export default function Admin() {
   const toast = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"open" | "all" | "held" | "people" | "ads" | "log">("open");
+  // Opened from an admin alert: straight to Ads (with that ad) or the reports.
+  const params = useLocalSearchParams<{ tab?: string; ad?: string }>();
+  const [tab, setTab] = useState<"open" | "all" | "held" | "people" | "ads" | "log">(params.tab === "ads" ? "ads" : "open");
+  useEffect(() => {
+    if (params.tab === "ads" || params.tab === "open") setTab(params.tab);
+  }, [params.tab, params.ad]);
   const { admin } = useStaff();
   const heldCount = useQuery({ queryKey: ["admin-held"], queryFn: fetchHeld, retry: false }).data?.length ?? 0;
 
@@ -253,7 +258,7 @@ export default function Admin() {
       {tab === "held" && <HeldList />}
       {tab === "log" && <AdminLogList />}
       {tab === "people" && <PeopleSearch />}
-      {tab === "ads" && <AdsReview />}
+      {tab === "ads" && <AdsReview openId={params.ad} />}
 
       {(tab === "open" || tab === "all") &&
         (shown.length === 0 ? (

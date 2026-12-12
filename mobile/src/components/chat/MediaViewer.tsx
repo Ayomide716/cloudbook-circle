@@ -5,6 +5,7 @@
  * show its author, caption, buttons and page dots at the bottom.
  */
 import { Image } from "expo-image";
+import { useClosesMini } from "@/lib/mini-player";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useState } from "react";
 import { BackHandler, Modal, Share, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -226,13 +227,23 @@ function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => 
         <GestureDetector gesture={gesture}>
           <Animated.View style={[StyleSheet.absoluteFill, strip]}>
             {idx > 0 && (
-              <Image source={{ uri: uris[idx - 1] }} style={[StyleSheet.absoluteFill, { left: -width, right: width }]} contentFit="contain" cachePolicy="memory-disk" />
+              <Image
+                source={{ uri: uris[idx - 1] }}
+                style={[StyleSheet.absoluteFill, { left: -width, right: width }]}
+                contentFit="contain"
+                cachePolicy="memory-disk"
+              />
             )}
             <Animated.View style={[StyleSheet.absoluteFill, photo]}>
               <Image key={uri} source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
             </Animated.View>
             {idx < uris.length - 1 && (
-              <Image source={{ uri: uris[idx + 1] }} style={[StyleSheet.absoluteFill, { left: width, right: -width }]} contentFit="contain" cachePolicy="memory-disk" />
+              <Image
+                source={{ uri: uris[idx + 1] }}
+                style={[StyleSheet.absoluteFill, { left: width, right: -width }]}
+                contentFit="contain"
+                cachePolicy="memory-disk"
+              />
             )}
           </Animated.View>
         </GestureDetector>
@@ -336,7 +347,10 @@ function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => 
               setMenu(false);
               try {
                 const r = await saveToPhone(uri, item.video);
-                toast.show(r === "saved" ? "Saved to your phone" : "Ember needs permission to save to your gallery", r === "saved" ? "success" : "error");
+                toast.show(
+                  r === "saved" ? "Saved to your phone" : "Ember needs permission to save to your gallery",
+                  r === "saved" ? "success" : "error"
+                );
               } catch (e) {
                 toast.show(friendlyError(e), "error");
               }
@@ -370,6 +384,7 @@ function ViewerVideo({ uri }: { uri: string }) {
   const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = false;
   });
+  useClosesMini(player);
   useEffect(() => {
     const id = `viewer-${uri}`;
     nowPlaying(id, () => player.pause());
@@ -407,6 +422,14 @@ const styles = StyleSheet.create({
   top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 12 },
   count: { alignSelf: "center", paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, backgroundColor: "rgba(20,18,15,0.45)" },
   once: { flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 6 },
-  onceMark: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center" },
+  onceMark: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   onceText: { fontSize: 12, fontFamily: "Figtree-Bold", lineHeight: 14 },
 });

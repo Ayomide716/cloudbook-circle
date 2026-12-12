@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useClosesMini } from "@/lib/mini-player";
 import { router, useLocalSearchParams } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useState } from "react";
@@ -29,7 +30,13 @@ import { useTheme } from "@/theme/ThemeProvider";
 import { radius, space } from "@/theme/tokens";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-type WatchComment = { id: string; content: string; created_at: string; user_id: string; profiles: { full_name: string | null; avatar_url: string | null } | null };
+type WatchComment = {
+  id: string;
+  content: string;
+  created_at: string;
+  user_id: string;
+  profiles: { full_name: string | null; avatar_url: string | null } | null;
+};
 
 /**
  * One video, laid out like YouTube's watch page in Ember's own look: the player, the title and
@@ -55,7 +62,13 @@ export default function WatchVideo() {
     p.timeUpdateEventInterval = 1;
     p.play();
   });
-  const { currentTime } = useEvent(player, "timeUpdate", { currentTime: 0, currentLiveTimestamp: null, currentOffsetFromLive: null, bufferedPosition: 0 });
+  useClosesMini(player);
+  const { currentTime } = useEvent(player, "timeUpdate", {
+    currentTime: 0,
+    currentLiveTimestamp: null,
+    currentOffsetFromLive: null,
+    bufferedPosition: 0,
+  });
   // For You: how much of this video you watched, saved when you leave it.
   useWatchLog("watch", v?.id, true, currentTime, player.duration || 0);
   const [nope, setNope] = useState(false);
@@ -160,7 +173,12 @@ export default function WatchVideo() {
                 label="Add friend"
                 size="md"
                 variant="ink"
-                onPress={() => friend.request(v.user_id).then(() => toast.show("Friend request sent")).catch((e) => toast.show(friendlyError(e), "error"))}
+                onPress={() =>
+                  friend
+                    .request(v.user_id)
+                    .then(() => toast.show("Friend request sent"))
+                    .catch((e) => toast.show(friendlyError(e), "error"))
+                }
               />
             ) : rel === "friends" ? (
               <Button label="Message" variant="soft" onPress={() => router.push({ pathname: "/chat/[id]", params: { id: v.user_id } })} />
@@ -176,11 +194,7 @@ export default function WatchVideo() {
               label={likes.data?.count ? compactCount(likes.data.count) : "Like"}
               onPress={toggleLike}
             />
-            <Action
-              icon="Share"
-              label="Share"
-              onPress={() => setSharing(true)}
-            />
+            <Action icon="Share" label="Share" onPress={() => setSharing(true)} />
             <Action
               icon={offline.saved ? "CheckCircle" : "Download"}
               label={offline.pct !== null ? `${Math.round(offline.pct * 100)}%` : offline.saved ? "Saved" : "Save offline"}
@@ -215,7 +229,11 @@ export default function WatchVideo() {
           {next.length > 0 && (
             <View style={{ gap: 18, marginTop: 18 }}>
               {next.map((n) => (
-                <Pressable key={n.id} onPress={() => router.replace({ pathname: "/watch/[id]", params: { id: n.id } })} accessibilityRole="button">
+                <Pressable
+                  key={n.id}
+                  onPress={() => router.replace({ pathname: "/watch/[id]", params: { id: n.id } })}
+                  accessibilityRole="button"
+                >
                   <View style={{ width, height: (width * 9) / 16, backgroundColor: "#111" }}>
                     <VideoCover id={n.id} url={n.video_url} thumb={n.thumbnail_url} title={n.title} />
                     {!!n.duration && (
@@ -233,7 +251,9 @@ export default function WatchVideo() {
                         {n.title}
                       </Text>
                       <Text variant="second" tone="muted" numberOfLines={1}>
-                        {[n.profiles?.full_name, `${compactCount(n.views_count ?? 0)} views`, shortTime(n.created_at)].filter(Boolean).join(" · ")}
+                        {[n.profiles?.full_name, `${compactCount(n.views_count ?? 0)} views`, shortTime(n.created_at)]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </Text>
                     </View>
                   </View>
@@ -261,7 +281,12 @@ export default function WatchVideo() {
         </View>
       </Sheet>
       {!!v && (
-        <EmberShareSheet item={{ kind: "watch", id: v.id, ownerId: v.user_id, title: v.title }} me={me} open={sharing} onClose={() => setSharing(false)} />
+        <EmberShareSheet
+          item={{ kind: "watch", id: v.id, ownerId: v.user_id, title: v.title }}
+          me={me}
+          open={sharing}
+          onClose={() => setSharing(false)}
+        />
       )}
     </View>
   );
@@ -270,14 +295,32 @@ export default function WatchVideo() {
 function Action({ icon, label, onPress, solid }: { icon: IconName; label: string; onPress: () => void; solid?: boolean }) {
   const { colors } = useTheme();
   return (
-    <PressableScale scaleTo={0.94} onPress={onPress} style={[styles.action, { backgroundColor: colors.secondary }]} accessibilityRole="button" accessibilityLabel={label}>
+    <PressableScale
+      scaleTo={0.94}
+      onPress={onPress}
+      style={[styles.action, { backgroundColor: colors.secondary }]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
       <Icon name={icon} size={18} color={colors.foreground} solid={solid} />
       <Text variant="chip">{label}</Text>
     </PressableScale>
   );
 }
 
-function WatchComments({ id, me, open, onClose, list }: { id: string; me: string; open: boolean; onClose: () => void; list: WatchComment[] }) {
+function WatchComments({
+  id,
+  me,
+  open,
+  onClose,
+  list,
+}: {
+  id: string;
+  me: string;
+  open: boolean;
+  onClose: () => void;
+  list: WatchComment[];
+}) {
   const { colors } = useTheme();
   const qc = useQueryClient();
   const toast = useToast();
@@ -356,10 +399,25 @@ const styles = StyleSheet.create({
   actions: { gap: 8, paddingHorizontal: space.page, paddingVertical: 14 },
   action: { flexDirection: "row", alignItems: "center", gap: 7, height: 36, paddingHorizontal: 14, borderRadius: 18 },
   commentsCard: { marginHorizontal: space.page, borderRadius: radius.card, padding: 12, gap: 8 },
-  duration: { position: "absolute", right: 8, bottom: 8, backgroundColor: "rgba(0,0,0,0.7)", borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
+  duration: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
   durationText: { fontSize: 12, fontFamily: "Figtree-SemiBold" },
   nextMeta: { flexDirection: "row", gap: 10, paddingHorizontal: space.page, paddingTop: 10 },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  composer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   input: { flex: 1, minHeight: 40, maxHeight: 110, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 15 },
   send: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
 });

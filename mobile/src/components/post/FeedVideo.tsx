@@ -6,6 +6,7 @@ import { playable } from "@/lib/offline";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { useClosesMini, useMini } from "@/lib/mini-player";
 import { useAppActive } from "@/lib/screen-active";
 import { Icon } from "@/icons/Icon";
 
@@ -34,7 +35,9 @@ export function FeedVideo({
 }) {
   const focus = useContext(VideoFocus);
   const appActive = useAppActive();
-  const auto = alwaysActive || (focus !== undefined && focus === postId);
+  // While the small player is up, feed videos wait for a tap: one video plays at a time.
+  const miniUp = useMini() !== null;
+  const auto = !miniUp && (alwaysActive || (focus !== undefined && focus === postId));
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(focus !== undefined && !alwaysActive);
@@ -45,6 +48,7 @@ export function FeedVideo({
     p.loop = true;
   });
   const { status } = useEvent(player, "statusChange", { status: player.status });
+  useClosesMini(player);
 
   useEffect(() => {
     const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
@@ -59,7 +63,8 @@ export function FeedVideo({
   }, [player, muted]);
 
   // Plays while it's the one in view (or you started it), unless you paused it.
-  const playing = appActive && (auto || started) && !paused && (focus === undefined || alwaysActive || focus === postId);
+  const playing =
+    appActive && (auto || started) && !paused && (focus === undefined || alwaysActive || focus === postId) && (!miniUp || started);
   useEffect(() => {
     if (playing) player.play();
     else player.pause();

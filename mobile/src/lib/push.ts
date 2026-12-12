@@ -49,7 +49,13 @@ export function routeFor(url: string | undefined | null): Href | null {
   if (path === "/wrapped") return q.get("period") ? { pathname: "/wrapped", params: { period: q.get("period")! } } : "/wrapped";
   if (path === "/groups") return "/groups";
   if (path === "/events") return "/events";
-  if (path === "/admin") return "/admin";
+  if (path === "/admin") {
+    // An admin alert opens the right part of Admin: Ads (with that ad open) or the reports.
+    const tab = q.get("tab");
+    const ad = q.get("ad");
+    if (tab && /^(ads|open)$/.test(tab)) return { pathname: "/admin", params: ad && /^[0-9a-f-]{36}$/i.test(ad) ? { tab, ad } : { tab } };
+    return "/admin";
+  }
   return "/notifications";
 }
 
@@ -57,7 +63,8 @@ const pathFor = (url: string | undefined) => {
   const r = routeFor(url);
   if (!r) return "";
   if (typeof r === "string") return r;
-  return r.pathname.replace("[id]", String((r.params as { id: string }).id));
+  const params = (r.params ?? {}) as Record<string, string>;
+  return params.id ? r.pathname.replace("[id]", String(params.id)) : r.pathname;
 };
 
 Notifications.setNotificationHandler({

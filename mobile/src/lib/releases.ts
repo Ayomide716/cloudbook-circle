@@ -10,10 +10,16 @@ export const RELEASES: Release[] = [
   {
     update: 18,
     date: "Dec 12, 2026",
-    title: "Paying for ads comes back to Ember",
+    title: "See which friends liked a post, and boost your reels",
     highlights: [
-      "After paying for an ad by card or transfer on Flutterwave's page, you land back on your ad in Ember, not on the website",
-      "Ember checks the payment as soon as you're back",
+      'Under a post you now see which friends reacted, like "Tunde and 99 others". Tap it to see everyone who reacted',
+      "Boost your reels, not only your posts: open a reel's ⋯ menu and tap Boost reel",
+      "Swiping a full screen video away now just closes it. To keep watching in a corner, tap the new mini player button",
+      "Only one video plays at a time: starting another one closes the mini player",
+      "Ads paid by card or transfer through Flutterwave start running as soon as the payment is confirmed",
+      "After paying, you land back on your ad in Ember, not on the website",
+      "Help with a payment? Email support from Settings, or from your ad's page",
+      "Admins: you get an alert when an ad waits for review, a paid ad starts or someone reports something, and the Approve buttons stay in view",
     ],
   },
   {
@@ -215,7 +221,11 @@ export const RELEASES: Release[] = [
     update: 3,
     date: "Dec 12, 2026",
     title: "Polls and comments",
-    highlights: ["Vote in your own story poll and see who voted", "A better comments sheet", "Reels pause and play on their own as you move around"],
+    highlights: [
+      "Vote in your own story poll and see who voted",
+      "A better comments sheet",
+      "Reels pause and play on their own as you move around",
+    ],
   },
   {
     update: 2,

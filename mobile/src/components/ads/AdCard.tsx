@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/react-native";
+import { useClosesMini, useMini } from "@/lib/mini-player";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEvent } from "expo";
@@ -42,8 +43,8 @@ function AdMenu({ ad, open, onClose, onGone }: { ad: ShownAd; open: boolean; onC
           <View style={{ gap: 8, paddingBottom: 8 }}>
             <Text variant="sectionTitle">Why you're seeing this ad</Text>
             <Text variant="body" tone="muted">
-              {ad.owner_name ?? "This advertiser"} chose who sees it: people in certain places, of certain ages, or who
-              write about certain things. Ember never shares your messages or who you talk to with advertisers.
+              {ad.owner_name ?? "This advertiser"} chose who sees it: people in certain places, of certain ages, or who write about certain
+              things. Ember never shares your messages or who you talk to with advertisers.
             </Text>
           </View>
         ) : (
@@ -82,7 +83,19 @@ function AdMenu({ ad, open, onClose, onGone }: { ad: ShownAd; open: boolean; onC
  * a preview while that screen is open), loops, and a tap turns the sound on or off. It never opens
  * the post video player, because an ad isn't a post.
  */
-function AdVideo({ adId, uri, cover, preview }: { adId: string; uri: string; cover?: string | null; preview: boolean }) {
+function AdVideo({
+  adId,
+  uri,
+  cover,
+  preview,
+  maxHeight,
+}: {
+  adId: string;
+  uri: string;
+  cover?: string | null;
+  preview: boolean;
+  maxHeight?: number;
+}) {
   const { width } = useWindowDimensions();
   const focus = useContext(VideoFocus);
   const appActive = useAppActive();
@@ -99,6 +112,7 @@ function AdVideo({ adId, uri, cover, preview }: { adId: string; uri: string; cov
     p.loop = true;
     p.muted = true;
   });
+  useClosesMini(player);
   const { status } = useEvent(player, "statusChange", { status: player.status });
   useEffect(() => {
     const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
@@ -110,7 +124,9 @@ function AdVideo({ adId, uri, cover, preview }: { adId: string; uri: string; cov
   useEffect(() => {
     setPlayer(player, "muted", muted);
   }, [player, muted]);
-  const playing = appActive && screenOn && (preview || focus === undefined || focus === adId);
+  // While the small player is up, ads in the feed wait: one video plays at a time.
+  const miniUp = useMini() !== null;
+  const playing = appActive && screenOn && (preview || ((focus === undefined || focus === adId) && !miniUp));
   useEffect(() => {
     try {
       if (playing) player.play();
@@ -124,12 +140,20 @@ function AdVideo({ adId, uri, cover, preview }: { adId: string; uri: string; cov
   useEffect(() => {
     if (failed) Sentry.captureMessage("Ad video can't play", { level: "warning", extra: { adId, uri: uri.slice(0, 200) } });
   }, [failed, adId, uri]);
-  const h = width / ratio;
+  const h = Math.min(width / ratio, maxHeight ?? Infinity);
+  // Shortened to fit (an upright video in Admin's review): shown whole, with black at the sides.
+  const fitWhole = h < width / ratio - 1;
   return (
     <PressableScale scaleTo={1} onPress={() => setMuted((m) => !m)} accessibilityLabel={muted ? "Turn sound on" : "Turn sound off"}>
       <View style={{ width, height: h, backgroundColor: "#000" }}>
         {!!cover && status !== "readyToPlay" && <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />}
-        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} surfaceType="textureView" />
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit={fitWhole ? "contain" : "cover"}
+          nativeControls={false}
+          surfaceType="textureView"
+        />
         {failed && (
           <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" }]}>
             <Text variant="second" color="#fff">
@@ -146,7 +170,7 @@ function AdVideo({ adId, uri, cover, preview }: { adId: string; uri: string; cov
 }
 
 /** An ad in the feed: who it's from with Sponsored, the words, the pictures or video, and its button. */
-export function AdCard({ ad, preview = false }: { ad: ShownAd; preview?: boolean }) {
+export function AdCard({ ad, preview = false, maxMediaHeight }: { ad: ShownAd; preview?: boolean; maxMediaHeight?: number }) {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const [menu, setMenu] = useState(false);
@@ -194,7 +218,7 @@ export function AdCard({ ad, preview = false }: { ad: ShownAd; preview?: boolean
 
       <View style={{ marginHorizontal: -space.page }}>
         {video ? (
-          <AdVideo adId={ad.id} uri={video.url} cover={video.cover} preview={preview} />
+          <AdVideo adId={ad.id} uri={video.url} cover={video.cover} preview={preview} maxHeight={maxMediaHeight} />
         ) : images.length > 1 ? (
           <View>
             <ScrollView
@@ -205,7 +229,12 @@ export function AdCard({ ad, preview = false }: { ad: ShownAd; preview?: boolean
             >
               {images.map((m) => (
                 <PressableScale key={m.url} scaleTo={1} onPress={open}>
-                  <Image source={{ uri: m.url }} style={{ width, height: width }} contentFit="cover" transition={150} />
+                  <Image
+                    source={{ uri: m.url }}
+                    style={{ width, height: Math.min(width, maxMediaHeight ?? width) }}
+                    contentFit="cover"
+                    transition={150}
+                  />
                 </PressableScale>
               ))}
             </ScrollView>
@@ -217,11 +246,21 @@ export function AdCard({ ad, preview = false }: { ad: ShownAd; preview?: boolean
           </View>
         ) : images[0] ? (
           <PressableScale scaleTo={1} onPress={open}>
-            <Image source={{ uri: images[0].url }} style={{ width, height: width }} contentFit="cover" transition={150} />
+            <Image
+              source={{ uri: images[0].url }}
+              style={{ width, height: Math.min(width, maxMediaHeight ?? width) }}
+              contentFit="cover"
+              transition={150}
+            />
           </PressableScale>
         ) : null}
 
-        <PressableScale scaleTo={0.99} onPress={open} style={[styles.ctaBar, { backgroundColor: colors.secondary }]} accessibilityRole="link">
+        <PressableScale
+          scaleTo={0.99}
+          onPress={open}
+          style={[styles.ctaBar, { backgroundColor: colors.secondary }]}
+          accessibilityRole="link"
+        >
           <View style={{ flex: 1, gap: 1 }}>
             {!!domain && (
               <Text variant="second" tone="muted" numberOfLines={1} style={{ fontSize: 12, letterSpacing: 0.4 }}>
@@ -268,6 +307,7 @@ export function ReelAd({
   const player = useVideoPlayer(video ? { uri: video.url } : null, (p) => {
     p.loop = true;
   });
+  useClosesMini(player);
   const { status } = useEvent(player, "statusChange", { status: player.status });
   useEffect(() => {
     setPlayer(player, "muted", muted);
@@ -300,7 +340,11 @@ export function ReelAd({
       ) : image ? (
         <Image source={{ uri: image.url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
       ) : null}
-      <LinearGradient pointerEvents="none" colors={["transparent", "rgba(0,0,0,0.7)"]} style={[styles.reelShade, { height: bottom + 260 }]} />
+      <LinearGradient
+        pointerEvents="none"
+        colors={["transparent", "rgba(0,0,0,0.7)"]}
+        style={[styles.reelShade, { height: bottom + 260 }]}
+      />
       {gone ? (
         <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.8)" }]}>
           <Text variant="body" color="#fff">
@@ -350,13 +394,30 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
   ctaBar: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page, paddingVertical: 12 },
   ctaBtn: { paddingHorizontal: 16, height: 38, borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
-  sound: { position: "absolute", right: 12, bottom: 12, width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },
+  sound: {
+    position: "absolute",
+    right: 12,
+    bottom: 12,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   dots: { flexDirection: "row", justifyContent: "center", gap: 5, paddingVertical: 8 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   menuRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 14 },
   reelShade: { position: "absolute", left: 0, right: 0, bottom: 0 },
   reelInfo: { position: "absolute", left: 16, right: 16, gap: 8 },
-  sponsored: { paddingHorizontal: 8, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.22)" },
+  sponsored: {
+    paddingHorizontal: 8,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.22)",
+  },
   reelCta: {
     marginTop: 6,
     height: 48,

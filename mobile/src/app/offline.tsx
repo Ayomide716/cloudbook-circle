@@ -1,4 +1,5 @@
 import { useEvent } from "expo";
+import { useClosesMini } from "@/lib/mini-player";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useState } from "react";
@@ -99,6 +100,7 @@ function Player({ video, onClose }: { video: OfflineVideo; onClose: () => void }
     p.loop = video.kind === "reel";
     p.play();
   });
+  useClosesMini(player);
   useEvent(player, "statusChange", { status: player.status });
   return (
     <Modal visible animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>

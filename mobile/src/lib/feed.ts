@@ -26,6 +26,8 @@ export type Post = {
   tags?: { id: string; name: string }[];
   reactions: Record<string, number>;
   myReaction: string | null;
+  /** Up to three of your friends who reacted, for "Tunde and 99 others" under the post. */
+  friendLikers?: { id: string; name: string; avatar: string | null }[];
   comments: number;
   saved: boolean;
   score: number;
@@ -113,6 +115,20 @@ async function fetchPage(userId: string, filter: FeedFilter, cursor: { score: nu
   return { posts, next: rows.length === PAGE_SIZE && last ? { score: Number(last.engagement_score), id: last.id } : null };
 }
 
+// Your friends, kept for a few minutes so each feed page doesn't read them again (low data).
+let friendsCache: { me: string; ids: Set<string>; at: number } | null = null;
+export async function myFriendIds(me: string): Promise<Set<string>> {
+  if (friendsCache && friendsCache.me === me && Date.now() - friendsCache.at < 5 * 60_000) return friendsCache.ids;
+  const { data, error } = await supabase
+    .from("friendships")
+    .select("user_id, friend_id")
+    .or(`user_id.eq.${me},friend_id.eq.${me}`)
+    .eq("status", "accepted");
+  const ids = new Set((data ?? []).map((f) => (f.user_id === me ? f.friend_id : f.user_id)));
+  if (!error) friendsCache = { me, ids, at: Date.now() };
+  return ids;
+}
+
 /** Each post's photos, place, poll, reactions and whether you saved it (the ranking returns the basics). */
 async function enrich(posts: Post[], userId: string) {
   if (posts.length) {
@@ -120,20 +136,32 @@ async function enrich(posts: Post[], userId: string) {
     const [{ data: extra }, { data: polls }, { data: reacts }, { data: saved }, { data: tags }] = await Promise.all([
       supabase.from("posts").select("id, image_urls, image_previews, location").in("id", ids),
       supabase.from("polls").select("id, post_id, question, options").in("post_id", ids),
-      supabase.from("reactions").select("post_id, user_id, reaction_type").in("post_id", ids),
+      supabase.from("reactions").select("post_id, user_id, reaction_type").in("post_id", ids).order("created_at"),
       supabase.from("saved_posts").select("post_id").eq("user_id", userId).in("post_id", ids),
       supabase.from("post_tags").select("post_id, user_id").in("post_id", ids),
     ]);
+    const friends = await myFriendIds(userId).catch(() => new Set<string>());
+    // Friends who reacted to each post (newest first, three at most), named under the post.
+    const friendLikerIds = new Map<string, string[]>();
+    for (const r of [...(reacts ?? [])].reverse()) {
+      if (r.user_id === userId || !friends.has(r.user_id)) continue;
+      const list = friendLikerIds.get(r.post_id) ?? [];
+      if (list.length < 3 && !list.includes(r.user_id)) list.push(r.user_id);
+      friendLikerIds.set(r.post_id, list);
+    }
     const savedIds = new Set((saved ?? []).map((s) => s.post_id));
     // Read on its own, so the feed still loads before the audience SQL has been run.
     const { data: audiences } = await supabase.from("posts").select("id, audience").in("id", ids);
     const audienceOf = new Map((audiences ?? []).map((a) => [a.id, a.audience]));
-    // post_tags has no link to profiles in the database, so names are read separately.
+    // post_tags has no link to profiles in the database, so names are read separately, in one
+    // read with the friends who reacted.
     const tagIds = [...new Set((tags ?? []).map((t) => t.user_id))];
-    const { data: tagPeople } = tagIds.length
-      ? await supabase.from("profiles").select("id, full_name").in("id", tagIds)
-      : { data: [] as { id: string; full_name: string | null }[] };
+    const peopleIds = [...new Set([...tagIds, ...[...friendLikerIds.values()].flat()])];
+    const { data: tagPeople } = peopleIds.length
+      ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", peopleIds)
+      : { data: [] as { id: string; full_name: string | null; avatar_url: string | null }[] };
     const tagNames = new Map((tagPeople ?? []).map((x) => [x.id, x.full_name ?? "a friend"]));
+    const people = new Map((tagPeople ?? []).map((x) => [x.id, x]));
     for (const p of posts) {
       const e = extra?.find((x) => x.id === p.id);
       if (e?.image_urls?.length) p.image_urls = e.image_urls;
@@ -150,6 +178,11 @@ async function enrich(posts: Post[], userId: string) {
       p.audience = audienceOf.get(p.id) === "friends" ? "friends" : "public";
       const mine = (tags ?? []).filter((t) => t.post_id === p.id);
       if (mine.length) p.tags = mine.map((t) => ({ id: t.user_id, name: tagNames.get(t.user_id) ?? "a friend" }));
+      const likers = (friendLikerIds.get(p.id) ?? []).flatMap((id) => {
+        const who = people.get(id);
+        return who?.full_name ? [{ id, name: who.full_name, avatar: who.avatar_url }] : [];
+      });
+      if (likers.length) p.friendLikers = likers;
     }
   }
 }

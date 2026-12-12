@@ -10,7 +10,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } fr
 import { scheduleOnRN } from "react-native-worklets";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
 import { FullVideo } from "@/components/video/FullVideo";
-import { closeMini, minimizeWatching } from "@/lib/mini-player";
+import { closeMini, minimizeWatching, noteWatching } from "@/lib/mini-player";
 import { fetchPost, type FeedPage, type Post } from "@/lib/feed";
 import { useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
@@ -93,12 +93,23 @@ export default function VideoPlayer() {
       })
       .catch(() => {});
   };
-  // Closing it while it plays keeps it playing in the small player in a corner, as on YouTube.
-  const close = useCallback(() => {
-    minimizeWatching();
+  // Closing it just closes it. The mini player button keeps it playing in a corner, as on YouTube.
+  const leave = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace("/");
   }, []);
+  const close = useCallback(() => {
+    noteWatching(null);
+    leave();
+  }, [leave]);
+  const toMini = useCallback(() => {
+    if (wide) {
+      setWide(false);
+      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+    }
+    minimizeWatching();
+    leave();
+  }, [leave, wide]);
   useEffect(() => {
     // Opening a video full screen takes over from the small player.
     closeMini();
@@ -166,6 +177,7 @@ export default function VideoPlayer() {
                 onToggleMute={() => setMuted((m) => !m)}
                 onToggleWide={toggleWide}
                 onClose={close}
+                onMini={toMini}
                 onComments={setComments}
               />
             )}

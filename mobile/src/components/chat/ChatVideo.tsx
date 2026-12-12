@@ -1,4 +1,5 @@
 import { useEvent } from "expo";
+import { useClosesMini } from "@/lib/mini-player";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useId, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
@@ -32,6 +33,7 @@ export function ChatVideo({
   const player = useVideoPlayer(waiting ? null : { uri, useCaching: true }, (p) => {
     p.loop = false;
   });
+  useClosesMini(player);
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
   const { status } = useEvent(player, "statusChange", { status: player.status });
   const length = status === "readyToPlay" && player.duration ? Math.round(player.duration) : 0;
@@ -132,7 +134,14 @@ export function ChatVideo({
 
 const styles = StyleSheet.create({
   waiting: { backgroundColor: "#2A2724", alignItems: "center", justifyContent: "center", gap: 8 },
-  waitBadge: { width: 48, height: 48, borderRadius: 24, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
+  waitBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   uploading: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.35)" },
   length: {
     position: "absolute",

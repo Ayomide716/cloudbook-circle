@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { Linking } from "react-native";
+import { SUPPORT_EMAIL } from "./links";
 import { supabase } from "./supabase";
 
 export type AdMedia = { url: string; type: "image" | "video"; cover?: string | null };
@@ -40,6 +41,8 @@ export type ShownAd = {
   media: AdMedia[];
   /** Set when the ad is a boosted post: with no link, its button opens that post. */
   boost_post_id?: string | null;
+  /** Set when the ad is a boosted reel: with no link, its button opens that reel. */
+  boost_reel_id?: string | null;
 };
 
 /** Your own ad, with its state. */
@@ -65,6 +68,7 @@ export type MyAd = {
   clicks: number;
   created_at: string;
   boost_post_id?: string | null;
+  boost_reel_id?: string | null;
 };
 
 export type AdSettings = {
@@ -128,7 +132,7 @@ export function logAdEvent(ad: string, kind: "view" | "click" | "hide" | "report
  * tap). The link opens in the in-app browser; if the phone has none, in the phone's own browser.
  */
 export async function openAd(
-  ad: Pick<ShownAd, "id" | "link_url" | "owner_id" | "boost_post_id">,
+  ad: Pick<ShownAd, "id" | "link_url" | "owner_id" | "boost_post_id" | "boost_reel_id">,
   openProfile: (id: string) => void,
   count = true
 ) {
@@ -140,6 +144,7 @@ export async function openAd(
       await Linking.openURL(ad.link_url).catch(() => {});
     }
   } else if (ad.boost_post_id) router.push({ pathname: "/post/[id]", params: { id: ad.boost_post_id } });
+  else if (ad.boost_reel_id) router.push({ pathname: "/(tabs)/reels", params: { reel: ad.boost_reel_id } });
   else openProfile(ad.owner_id);
 }
 
@@ -148,7 +153,11 @@ export function useMyAds(me: string | null) {
     queryKey: ["my-ads", me],
     enabled: !!me,
     queryFn: async (): Promise<MyAd[]> => {
-      const { data, error } = await supabase.from("ads" as never).select("*").eq("owner_id", me!).order("created_at", { ascending: false });
+      const { data, error } = await supabase
+        .from("ads" as never)
+        .select("*")
+        .eq("owner_id", me!)
+        .order("created_at", { ascending: false });
       if (error) throw error;
       return (data ?? []) as MyAd[];
     },
@@ -160,7 +169,11 @@ export function useAd(id: string | undefined) {
     queryKey: ["ad", id],
     enabled: !!id,
     queryFn: async (): Promise<MyAd | null> => {
-      const { data, error } = await supabase.from("ads" as never).select("*").eq("id", id!).maybeSingle();
+      const { data, error } = await supabase
+        .from("ads" as never)
+        .select("*")
+        .eq("id", id!)
+        .maybeSingle();
       if (error) throw error;
       return (data as MyAd | null) ?? null;
     },
@@ -172,7 +185,11 @@ export function useAdSettings() {
     queryKey: ["ad-settings"],
     staleTime: 60_000,
     queryFn: async (): Promise<AdSettings | null> => {
-      const { data, error } = await supabase.from("ad_settings" as never).select("*").eq("id", 1).maybeSingle();
+      const { data, error } = await supabase
+        .from("ad_settings" as never)
+        .select("*")
+        .eq("id", 1)
+        .maybeSingle();
       if (error) return null;
       return data as AdSettings | null;
     },
@@ -180,7 +197,10 @@ export function useAdSettings() {
 }
 
 export async function saveAdSettings(s: Partial<AdSettings>) {
-  const { error } = await supabase.from("ad_settings" as never).update({ ...s, updated_at: new Date().toISOString() } as never).eq("id", 1);
+  const { error } = await supabase
+    .from("ad_settings" as never)
+    .update({ ...s, updated_at: new Date().toISOString() } as never)
+    .eq("id", 1);
   if (error) throw error;
 }
 
@@ -195,21 +215,32 @@ export type AdInput = {
   starts_at: string;
   ends_at: string | null;
   boost_post_id?: string | null;
+  boost_reel_id?: string | null;
 };
 
 export async function createAd(input: AdInput): Promise<MyAd> {
-  const { data, error } = await supabase.from("ads" as never).insert(input as never).select("*").single();
+  const { data, error } = await supabase
+    .from("ads" as never)
+    .insert(input as never)
+    .select("*")
+    .single();
   if (error) throw error;
   return data as MyAd;
 }
 
 export async function updateAd(id: string, input: Partial<AdInput> & { status?: AdStatus }) {
-  const { error } = await supabase.from("ads" as never).update(input as never).eq("id", id);
+  const { error } = await supabase
+    .from("ads" as never)
+    .update(input as never)
+    .eq("id", id);
   if (error) throw error;
 }
 
 export async function deleteAd(id: string) {
-  const { error } = await supabase.from("ads" as never).delete().eq("id", id);
+  const { error } = await supabase
+    .from("ads" as never)
+    .delete()
+    .eq("id", id);
   if (error) throw error;
 }
 
@@ -264,7 +295,8 @@ export async function payByCard(adId: string): Promise<boolean> {
   const { data, error } = await supabase.functions.invoke("ad-checkout", { body: { ad_id: adId } });
   if (error) throw new Error(await checkoutProblem(error));
   const link = (data as { link?: string } | null)?.link;
-  if (!link || !/^https:\/\/([a-z0-9-]+\.)*flutterwave\.com\//i.test(link)) throw new Error("Couldn't start the card payment. Please try again.");
+  if (!link || !/^https:\/\/([a-z0-9-]+\.)*flutterwave\.com\//i.test(link))
+    throw new Error("Couldn't start the card payment. Please try again.");
   // Flutterwave's page opens over Ember; when the payment's done it hands back to the app
   // (ember://pay-return), which closes the page and brings you back to your ad.
   await WebBrowser.openAuthSessionAsync(link, "ember://pay-return");
@@ -276,15 +308,16 @@ async function checkoutProblem(error: unknown): Promise<string> {
   const res = (error as { context?: Response } | null)?.context;
   let said: string | null = null;
   try {
-    said = res && typeof res.json === "function" ? ((await res.clone().json()) as { error?: string }).error ?? null : null;
+    said = res && typeof res.json === "function" ? (((await res.clone().json()) as { error?: string }).error ?? null) : null;
   } catch {
     said = null;
   }
   const code = res && typeof res.status === "number" ? res.status : 0;
-  if (said) return said;
+  const help = ` If you were charged, email ${SUPPORT_EMAIL}.`;
+  if (said) return said + help;
   if (code === 404) return "Ember's card payment service isn't set up yet (ad-checkout wasn't found).";
   if (code === 401) return "Please sign in again, then try paying.";
-  return `Card payment isn't available right now${code ? ` (error ${code})` : ""}. You can pay by bank transfer.`;
+  return `Card payment isn't available right now${code ? ` (error ${code})` : ""}. You can pay by bank transfer.${help}`;
 }
 
 /**
