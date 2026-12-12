@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Keyboard, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -16,6 +16,12 @@ type Props = {
   expandTo?: number;
   /** With `expandTo`: rise to full when the keyboard opens (default). Off, it stays its size and sits on the keyboard. */
   riseOnKeyboard?: boolean;
+  /**
+   * How the sheet meets the keyboard. "lift" (default): the whole sheet sits on top of it.
+   * "inset": the sheet keeps its place and height, and its bottom (a text box) rides up on the
+   * keyboard while the part above shrinks, as Instagram's comments do.
+   */
+  keyboard?: "lift" | "inset";
   children: ReactNode;
 };
 
@@ -24,7 +30,11 @@ type Props = {
  * little when pulled past its top, follows the finger down and closes when flung or dragged far
  * enough. With `expandTo` it opens part way and can be pulled up to full, like the big apps.
  */
-export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard = true, children }: Props) {
+/** The keyboard's last height, so a sheet can size itself to it before it opens. */
+let lastKeyboard = 0;
+export const keyboardHeight = () => lastKeyboard;
+
+export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard = true, keyboard = "lift", children }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
@@ -62,14 +72,45 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // The keyboard, tracked here: the sheet is a Modal drawn edge to edge, where Android doesn't
+  // resize the window for the keyboard, so a KeyboardAvoidingView left the text box under it.
+  const kb = useSharedValue(0);
+  const area = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (!open) return;
+    const ios = Platform.OS === "ios";
+    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (e) => {
+      lastKeyboard = e.endCoordinates.height;
+      const apply = (overlap: number) => {
+        kb.value = withTiming(overlap, { duration: ios ? e.duration || 250 : 160 });
+        if (keyboard === "lift") room.value = screenH - overlap;
+      };
+      // How much of the sheet's area the keyboard covers: all of its height on an edge-to-edge
+      // window, none where the phone already made the window smaller.
+      const node = area.current;
+      if (!node) return apply(e.endCoordinates.height);
+      node.measureInWindow((_x, y, _w, h) => apply(Math.max(0, Math.min(e.endCoordinates.height, y + h - e.endCoordinates.screenY))));
+    });
+    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", (e) => {
+      kb.value = withTiming(0, { duration: ios ? e?.duration || 250 : 160 });
+      room.value = screenH;
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+      kb.value = 0;
+      room.value = screenH;
+    };
+  }, [open, kb, room, screenH, keyboard]);
+
   // Typing: rise to full so the field and the latest comments stay in view.
   useEffect(() => {
-    if (!open || !rest || !riseOnKeyboard) return;
+    if (!open || !rest || !riseOnKeyboard || keyboard === "inset") return;
     const sub = Keyboard.addListener("keyboardDidShow", () => {
       y.value = withSpring(0, spring.soft);
     });
     return () => sub.remove();
-  }, [open, rest, riseOnKeyboard, y]);
+  }, [open, rest, riseOnKeyboard, keyboard, y]);
 
   const pan = usePanGesture({
     runOnJS: false,
@@ -113,6 +154,13 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
     };
   });
   const back = useAnimatedStyle(() => ({ opacity: scrim.value }));
+  // "lift": everything sits on the keyboard. "inset": the sheet stays put and its own bottom
+  // padding grows by the keyboard, so the text box rides on top of it.
+  const lift = useAnimatedStyle(() => ({ paddingBottom: keyboard === "lift" ? kb.value : 0 }));
+  const bottomPad = 40 + insets.bottom + (fit ? 10 : 0);
+  const pad = useAnimatedStyle(() => ({
+    paddingBottom: keyboard === "inset" ? 40 + Math.max(insets.bottom, kb.value) : bottomPad,
+  }));
 
   if (!mounted) return null;
   return (
@@ -120,19 +168,12 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, back]}>
         <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={styles.bottom}
-        pointerEvents="box-none"
-        onLayout={(e) => {
-          room.value = e.nativeEvent.layout.height;
-        }}
-      >
+      <Animated.View ref={area} style={[styles.bottom, lift]} pointerEvents="box-none">
         <Animated.View
           style={[
             styles.sheet,
+            pad,
             {
-              paddingBottom: 40 + insets.bottom + (fit ? 10 : 0),
               marginBottom: -40,
               backgroundColor: colors.popover,
               borderColor: colors.border,
@@ -159,7 +200,7 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
           </GestureDetector>
           {children}
         </Animated.View>
-      </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }
