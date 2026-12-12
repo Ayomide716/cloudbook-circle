@@ -1,6 +1,7 @@
 import { smallPhoto } from "@shared/photo-sizes";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
+import { VideoFrame } from "@/components/video/VideoFrame";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { setStatusBarStyle } from "expo-status-bar";
@@ -284,7 +285,7 @@ export default function ProfilePage() {
                   onPress={() => router.push("/(tabs)/reels")}
                   style={{ width: tile, height: tile * 1.6, borderRadius: 8, overflow: "hidden", backgroundColor: "#000" }}
                 >
-                  {r.thumbnail_url ? <Image source={{ uri: r.thumbnail_url }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+                  <VideoFrame url={r.video_url} thumb={r.thumbnail_url} />
                   <View style={styles.reelPlay}>
                     <Icon name="Play" size={16} color="#fff" solid />
                   </View>

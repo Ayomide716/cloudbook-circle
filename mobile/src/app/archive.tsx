@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
+import { VideoFrame } from "@/components/video/VideoFrame";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useState } from "react";
 import { FlatList, Modal, StyleSheet, useWindowDimensions, View, type ListViewToken } from "react-native";
@@ -65,6 +66,7 @@ export default function Archive() {
                 <Image source={{ uri: s.media_url }} style={StyleSheet.absoluteFill} contentFit="cover" />
               ) : (
                 <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: "#000" }]}>
+                  <VideoFrame url={s.media_url} />
                   <Icon name="Play" size={22} color="#fff" solid />
                 </View>
               )}
