@@ -1,9 +1,10 @@
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Icon } from "@/icons/Icon";
+import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
 
 /** A video sent in a chat: its first frame with a play button; a tap plays it with sound, another pauses. */
 export function ChatVideo({ uri }: { uri: string }) {
@@ -12,6 +13,12 @@ export function ChatVideo({ uri }: { uri: string }) {
   });
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
   const [ratio, setRatio] = useState(3 / 4);
+  // One thing plays at a time in a chat: a video stops a voice note, and the other way round.
+  const id = useId();
+  useEffect(() => {
+    if (!isPlaying) stoppedPlaying(id);
+  }, [isPlaying, id]);
+  useEffect(() => () => stoppedPlaying(id), [id]);
   useEffect(() => {
     const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
       const size = availableVideoTracks?.[0]?.size;
@@ -42,7 +49,10 @@ export function ChatVideo({ uri }: { uri: string }) {
         accessibilityLabel={isPlaying ? "Pause video" : "Play video"}
         onPress={() => {
           if (player.playing) player.pause();
-          else player.play();
+          else {
+            nowPlaying(id, () => player.pause());
+            player.play();
+          }
         }}
       />
       {!isPlaying && (

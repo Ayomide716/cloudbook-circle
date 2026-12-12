@@ -1,11 +1,12 @@
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { fallbackPeaks } from "@shared/waveform";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { Icon } from "@/icons/Icon";
+import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
 import { fonts } from "@/theme/tokens";
 
 const BARS = 34;
@@ -37,11 +38,18 @@ export function VoicePlayer({ uri, content, fg }: { uri: string; content: string
   const playing = status.playing;
   const share = total ? Math.min(1, at / total) : 0;
 
+  // Starting this voice note stops any other one that's playing.
+  const id = useId();
+  useEffect(() => {
+    if (!playing) stoppedPlaying(id);
+  }, [playing, id]);
+  useEffect(() => () => stoppedPlaying(id), [id]);
   const toggle = () => {
     if (playing) player.pause();
     else {
       if (status.didJustFinish || (total && at >= total - 0.2)) player.seekTo(0);
       player.setPlaybackRate(speed);
+      nowPlaying(id, () => player.pause());
       player.play();
     }
   };
