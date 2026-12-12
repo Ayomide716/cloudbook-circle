@@ -1,6 +1,6 @@
 import { smallPhoto } from "@shared/photo-sizes";
 import { Image } from "expo-image";
-import { memo } from "react";
+import { memo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -143,15 +143,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               />
             )}
             {giphySticker && <Image source={{ uri: giphySticker }} style={styles.sticker} contentFit="contain" autoplay />}
-            {photo && (
-              <Image
-                source={{ uri: smallPhoto(photo) }}
-                style={[styles.photo, { borderRadius: 16 }]}
-                contentFit="cover"
-                transition={160}
-                cachePolicy="memory-disk"
-              />
-            )}
+            {photo && <ChatPhoto uri={photo} />}
             {video && <ChatVideo uri={media!} onOpen={onOpenMedia ? () => onOpenMedia({ uri: media!, video: true }) : undefined} />}
             {once ? (
               <OnceRow kind={once} mine={mine} opened={!!m.view_once_opened_at} fg={fg} />
@@ -193,6 +185,28 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
     </View>
   );
 });
+
+/** A photo in a chat at its own shape (between 3:5 tall and 16:10 wide), as on WhatsApp. */
+const shapes = new Map<string, number>();
+function ChatPhoto({ uri }: { uri: string }) {
+  const [ratio, setRatio] = useState(() => shapes.get(uri) ?? 0.88);
+  return (
+    <Image
+      source={{ uri: smallPhoto(uri) }}
+      style={{ width: 230, height: Math.round(230 / ratio), borderRadius: 16 }}
+      contentFit="cover"
+      transition={160}
+      cachePolicy="memory-disk"
+      onLoad={(e) => {
+        const { width, height } = e.source;
+        if (!width || !height) return;
+        const r = Math.min(1.6, Math.max(0.6, width / height));
+        shapes.set(uri, r);
+        setRatio(r);
+      }}
+    />
+  );
+}
 
 const ONCE_LABEL = { photo: "Photo", video: "Video", voice: "Voice message", text: "Message" } as const;
 

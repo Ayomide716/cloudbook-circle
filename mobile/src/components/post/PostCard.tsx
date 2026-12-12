@@ -207,7 +207,12 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
           {burst > 0 && <HeartBurst key={burst} />}
         </View>
       )}
-      {post.video_url && <FeedVideo postId={post.id} uri={post.video_url} alwaysActive={videoAlwaysActive} />}
+      {post.video_url && (
+        <View>
+          <FeedVideo postId={post.id} uri={post.video_url} alwaysActive={videoAlwaysActive} onDoubleTap={likeWithHeart} />
+          {burst > 0 && <HeartBurst key={burst} />}
+        </View>
+      )}
       {post.poll && <PollView poll={post.poll} userId={userId} />}
 
       {(total > 0 || post.comments > 0) && (

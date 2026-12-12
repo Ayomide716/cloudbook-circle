@@ -2,7 +2,7 @@ import { useEvent } from "expo";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { playable } from "@/lib/offline";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useAppActive } from "@/lib/screen-active";
@@ -19,7 +19,18 @@ export const VideoFocus = createContext<string | null | undefined>(undefined);
  * tap for sound, tap again to pause. Elsewhere it waits for a tap. It keeps the video's own shape,
  * between square-ish portrait (4:5) and wide (16:9).
  */
-export function FeedVideo({ postId, uri, alwaysActive = false }: { postId: string; uri: string; alwaysActive?: boolean }) {
+export function FeedVideo({
+  postId,
+  uri,
+  alwaysActive = false,
+  onDoubleTap,
+}: {
+  postId: string;
+  uri: string;
+  alwaysActive?: boolean;
+  /** A double tap likes it (with the heart), as on a photo; it keeps playing. */
+  onDoubleTap?: () => void;
+}) {
   const focus = useContext(VideoFocus);
   const appActive = useAppActive();
   const auto = alwaysActive || (focus !== undefined && focus === postId);
@@ -58,10 +69,23 @@ export function FeedVideo({ postId, uri, alwaysActive = false }: { postId: strin
     if (focus !== undefined && focus !== postId && !alwaysActive) setPaused(false);
   }, [focus, postId, alwaysActive]);
 
-  // A tap opens the video full screen (as on Facebook), carrying on from where it is.
+  // A tap opens the video full screen (as on Facebook), carrying on from where it is. A double
+  // tap likes it instead, so a single tap waits a moment to be sure.
+  const lastTap = useRef(0);
   const tap = () => {
-    player.pause();
-    router.push({ pathname: "/video/[id]", params: { id: postId, t: String(Math.floor(player.currentTime || 0)) } });
+    const now = Date.now();
+    if (onDoubleTap && now - lastTap.current < 280) {
+      lastTap.current = 0;
+      onDoubleTap();
+      return;
+    }
+    lastTap.current = now;
+    const open = () => {
+      player.pause();
+      router.push({ pathname: "/video/[id]", params: { id: postId, t: String(Math.floor(player.currentTime || 0)) } });
+    };
+    if (!onDoubleTap) return open();
+    setTimeout(() => lastTap.current === now && open(), 290);
   };
   const toggleSound = () => {
     if (!auto && !started) setStarted(true);

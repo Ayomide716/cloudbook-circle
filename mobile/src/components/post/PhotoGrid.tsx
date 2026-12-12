@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Pressable } from "react-native";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -20,6 +20,9 @@ export function PhotoGrid({ urls, previews = [], onDoubleTap, onOpen }: Props) {
   const w = width - space.page * 2 + 8;
   const n = urls.length;
   const last = useRef(0);
+  // One photo shows at its own shape, as on Instagram: from 4:5 tall to 16:9 wide, filling the
+  // width with no stretching (a slight crop only beyond those limits).
+  const [ratio, setRatio] = useState<number | null>(null);
   const tile = (i: number, style: object) => (
     <Pressable
       key={i}
@@ -46,6 +49,14 @@ export function PhotoGrid({ urls, previews = [], onDoubleTap, onOpen }: Props) {
         cachePolicy="memory-disk"
         recyclingKey={urls[i]}
         style={StyleSheet.absoluteFill}
+        onLoad={
+          n === 1
+            ? (e) => {
+                const { width: iw, height: ih } = e.source;
+                if (iw && ih) setRatio(Math.min(16 / 9, Math.max(4 / 5, iw / ih)));
+              }
+            : undefined
+        }
       />
       {n > 4 && i === 3 && (
         <View style={[StyleSheet.absoluteFill, styles.more]}>
@@ -58,7 +69,7 @@ export function PhotoGrid({ urls, previews = [], onDoubleTap, onOpen }: Props) {
   );
   const gap = 3;
   let body;
-  if (n === 1) body = tile(0, { width: w, height: Math.round(w * 1.05) });
+  if (n === 1) body = tile(0, { width: w, height: Math.round(w / (ratio ?? 1)) });
   else if (n === 2)
     body = (
       <View style={styles.row}>{[0, 1].map((i) => tile(i, { width: (w - gap) / 2, height: w * 0.62, marginLeft: i ? gap : 0 }))}</View>
