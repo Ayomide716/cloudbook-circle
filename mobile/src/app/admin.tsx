@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { shortTime } from "@shared/time";
@@ -12,10 +11,10 @@ import { EmptyState } from "@/components/EmptyState";
 import { PersonRow } from "@/components/PersonRow";
 import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
+import { MoveMediaCard, StorageTestCard } from "@/components/admin/AdminTools";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { WEB_URL } from "@/lib/links";
 import { openProfile } from "@/lib/nav";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
@@ -397,21 +396,8 @@ export default function Admin() {
           color={relay.data === "Cloudflare" ? colors.primary : colors.mutedForeground}
         />
       </View>
-      <PressableScale
-        scaleTo={0.98}
-        onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/admin`)}
-        style={[styles.card, styles.webRow, { borderColor: colors.border, backgroundColor: colors.card }]}
-      >
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="name" style={{ fontSize: 15 }}>
-            Storage checks and moving media
-          </Text>
-          <Text variant="second" tone="muted">
-            The photo storage test and the media move run on the web Admin page.
-          </Text>
-        </View>
-        <Icon name="ChevronRight" size={18} color={colors.mutedForeground} />
-      </PressableScale>
+      <StorageTestCard />
+      <MoveMediaCard />
     </Screen>
   );
 }

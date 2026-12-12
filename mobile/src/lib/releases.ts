@@ -20,6 +20,8 @@ export const RELEASES: Release[] = [
       "Groups: only members can post, and admins can choose who posts and approve posts first",
       "Watch videos and story archive tiles show a picture from the video",
       "This page: what's new and which update you're on",
+      "Report a problem in Ember's own style, by shaking your phone or from Settings (you can turn shaking off)",
+      "Updated Terms and Privacy Policy, readable right in the app",
     ],
   },
   {

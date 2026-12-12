@@ -19,6 +19,7 @@ import { usePresence } from "@/lib/presence";
 import { setPushPath, signOut, usePush } from "@/lib/push";
 import { useBanCheck } from "@/lib/admin";
 import { WhatsNew } from "@/components/WhatsNew";
+import { ReportSheet } from "@/components/ReportSheet";
 import { Alert } from "react-native";
 import { preloadSounds } from "@/lib/sounds";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
@@ -144,10 +145,12 @@ function Shell() {
             <Stack.Screen name="(auth)" options={{ animation: "fade" }} />
           </Stack.Protected>
           <Stack.Screen name="parts" />
+          <Stack.Screen name="legal/[doc]" />
         </Stack>
       )}
       {signedIn && <UploadCorner />}
       {signedIn && ready && <WhatsNew />}
+      <ReportSheet />
       <StatusBar style="auto" />
       <SplashOverlay />
     </>

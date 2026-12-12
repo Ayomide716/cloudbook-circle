@@ -1,13 +1,15 @@
 /**
- * Crash and error reports go to Sentry ("Ember Mobile"), and shaking the phone opens a short
- * "Report a problem" form with a screenshot of the screen you were on. Off in development.
+ * Crash and error reports go to Sentry ("Ember Mobile"). "Report a problem" is Ember's own sheet
+ * (components/ReportSheet), opened from Settings or by shaking the phone (on by default, switch
+ * in Settings). It sends through Sentry with an optional screenshot. Off in development.
  *
  * Reports carry no names, emails or IP addresses; a screenshot is sent only when the person
- * taking it chooses to.
+ * leaves it on the report.
  */
 import * as Sentry from "@sentry/react-native";
-import * as ImagePicker from "expo-image-picker";
-import { launch } from "@/theme/tokens";
+import * as Updates from "expo-updates";
+import { NativeEventEmitter, NativeModules, TurboModuleRegistry } from "react-native";
+import { CURRENT_UPDATE } from "./releases";
 
 const DSN = process.env.EXPO_PUBLIC_SENTRY_DSN;
 
@@ -19,45 +21,64 @@ export function initSentry() {
     sendDefaultPii: false,
     attachScreenshot: false,
     tracesSampleRate: 0,
-    integrations: [
-      Sentry.feedbackIntegration({
-        enableShakeToReport: true,
-        enableTakeScreenshot: true,
-        enableScreenshot: true,
-        // The picker's types differ only in null versus undefined for a file name.
-        imagePicker: ImagePicker as never,
-        showName: false,
-        showEmail: false,
-        showBranding: false,
-        formTitle: "Report a problem",
-        messageLabel: "What happened?",
-        messagePlaceholder: "Tell us what went wrong, and what you expected.",
-        isRequiredLabel: "",
-        submitButtonLabel: "Send report",
-        cancelButtonLabel: "Cancel",
-        captureScreenshotButtonLabel: "Take a screenshot",
-        addScreenshotButtonLabel: "Add a picture",
-        removeScreenshotButtonLabel: "Remove screenshot",
-        successMessageText: "Thanks. Your report was sent.",
-        colorScheme: "system",
-        themeLight: {
-          background: launch.light,
-          foreground: launch.ink.light,
-          accentBackground: launch.ink.light,
-          accentForeground: launch.light,
-          border: "hsl(40, 24%, 85%)",
-        },
-        themeDark: {
-          background: launch.dark,
-          foreground: launch.ink.dark,
-          accentBackground: launch.ink.dark,
-          accentForeground: launch.dark,
-          border: "hsl(40, 6%, 20%)",
-        },
-      }),
-    ],
   });
+  Sentry.setTag("ember_update", String(CURRENT_UPDATE));
+  if (Updates.updateId) Sentry.setTag("update_id", Updates.updateId);
 }
 
 export const wrapRoot = Sentry.wrap;
-export const reportProblem = () => Sentry.showFeedbackWidget();
+
+/* ------------------------------------------------------------ the report sheet */
+
+type Opener = (screenshot: string | null) => void;
+let opener: Opener | null = null;
+/** ReportSheet registers itself here. */
+export function setReportOpener(fn: Opener | null) {
+  opener = fn;
+}
+/** Opens "Report a problem" (from Settings: no screenshot, you can add one). */
+export const reportProblem = () => opener?.(null);
+
+/** Sends a report to Sentry, with the screenshot as an attachment when there is one. */
+export async function sendReport(message: string, screenshot: Uint8Array | null) {
+  Sentry.captureFeedback(
+    { message, source: "ember_report_sheet", tags: { ember_update: String(CURRENT_UPDATE) } },
+    screenshot ? { attachments: [{ filename: "screenshot.jpg", data: screenshot, contentType: "image/jpeg" }] } : undefined
+  );
+  await Sentry.flush().catch(() => false);
+}
+
+/* -------------------------------------------------------------------- shaking */
+
+// Sentry's own native shake detector (already in the app), listened to directly so the sheet
+// that opens is Ember's.
+const sentryModule = (): { enableShakeDetection?: () => void; disableShakeDetection?: () => void } | null => {
+  try {
+    return (TurboModuleRegistry.get("RNSentry") as never) ?? NativeModules.RNSentry ?? null;
+  } catch {
+    return NativeModules.RNSentry ?? null;
+  }
+};
+let shakeSub: { remove: () => void } | null = null;
+
+export function listenForShake(onShake: () => void) {
+  stopShakeListening();
+  const mod = sentryModule();
+  if (!mod) return;
+  try {
+    shakeSub = new NativeEventEmitter(mod as never).addListener("rn_sentry_on_shake", onShake);
+    mod.enableShakeDetection?.();
+  } catch {
+    shakeSub = null;
+  }
+}
+
+export function stopShakeListening() {
+  shakeSub?.remove();
+  shakeSub = null;
+  try {
+    sentryModule()?.disableShakeDetection?.();
+  } catch {
+    // Nothing was listening.
+  }
+}

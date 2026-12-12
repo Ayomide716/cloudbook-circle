@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "@/components/Avatar";
@@ -154,9 +153,15 @@ export default function Settings() {
 
       <Group title="ACCOUNT" index={5}>
         <Row icon="KeyRound" label="Change password" second="We'll email you a link to choose a new one" onPress={resetPassword} />
-        <Row icon="Flag" label="Report a problem" second="Or shake your phone, on any screen" onPress={reportProblem} />
-        <Row icon="FileText" label="Terms of Service" onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/terms`)} />
-        <Row icon="Shield" label="Privacy Policy" onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/privacy`)} />
+        <Row icon="Flag" label="Report a problem" second={prefs.shakeToReport ? "Or shake your phone, on any screen" : "Tell us what went wrong"} onPress={reportProblem} />
+        <Row
+          icon="Smartphone"
+          label="Shake to report a problem"
+          second="Shake your phone on any screen to open Report a problem"
+          trailing={<Switch label="Shake to report a problem" value={prefs.shakeToReport} onChange={(v) => setPref("shakeToReport", v)} />}
+        />
+        <Row icon="FileText" label="Terms of Service" onPress={() => router.push({ pathname: "/legal/[doc]", params: { doc: "terms" } })} />
+        <Row icon="Shield" label="Privacy Policy" onPress={() => router.push({ pathname: "/legal/[doc]", params: { doc: "privacy" } })} />
         <Row icon="LogOut" label="Log out" onPress={() => signOut()} />
       </Group>
 

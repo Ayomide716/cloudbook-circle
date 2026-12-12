@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { useRef, useState, type ComponentRef } from "react";
 import * as IntentLauncher from "expo-intent-launcher";
 import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -176,11 +175,11 @@ export default function Login() {
 
         <Text variant="second" tone="muted" style={styles.legal}>
           By continuing, you agree to our{" "}
-          <Text variant="second" style={styles.link} onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/terms`)}>
+          <Text variant="second" style={styles.link} onPress={() => router.push({ pathname: "/legal/[doc]", params: { doc: "terms" } })}>
             Terms of Service
           </Text>{" "}
           and{" "}
-          <Text variant="second" style={styles.link} onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/privacy`)}>
+          <Text variant="second" style={styles.link} onPress={() => router.push({ pathname: "/legal/[doc]", params: { doc: "privacy" } })}>
             Privacy Policy
           </Text>
           .

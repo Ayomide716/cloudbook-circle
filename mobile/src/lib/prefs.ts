@@ -27,6 +27,8 @@ type Prefs = {
   nicknames: Record<string, string>;
   /** The last update whose "What's new" you've seen. */
   seenUpdate: number;
+  /** Shake the phone to report a problem. */
+  shakeToReport: boolean;
 };
 
 const DEFAULTS: Prefs = {
@@ -42,6 +44,7 @@ const DEFAULTS: Prefs = {
   chatWallpapers: {},
   nicknames: {},
   seenUpdate: 0,
+  shakeToReport: true,
 };
 const KEY = "ember.prefs";
 let state: Prefs = DEFAULTS;
