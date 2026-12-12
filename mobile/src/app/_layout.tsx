@@ -18,6 +18,7 @@ import { initSentry, wrapRoot } from "@/lib/sentry";
 import { usePresence } from "@/lib/presence";
 import { setPushPath, signOut, usePush } from "@/lib/push";
 import { useBanCheck } from "@/lib/admin";
+import { setViewer } from "@/lib/views";
 import { Alert } from "react-native";
 import { preloadSounds } from "@/lib/sounds";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
@@ -69,6 +70,7 @@ function RootLayout() {
 function Shell() {
   const { colors } = useTheme();
   const { session, ready } = useSession();
+  setViewer(session?.user.id ?? null);
   const signedIn = !!session;
   usePush(signedIn);
   usePresence(session?.user.id ?? null);

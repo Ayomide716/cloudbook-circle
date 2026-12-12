@@ -40,14 +40,49 @@ async function friendIds(me: string) {
   return (data ?? []).map((f) => (f.user_id === me ? f.friend_id : f.user_id));
 }
 
+const toReel = (me: string | null, r: Row): Reel => ({
+  id: r.id,
+  video: r.video_url,
+  thumbnail: r.thumbnail_url,
+  caption: r.caption ?? "",
+  createdAt: r.created_at,
+  author: { id: r.user_id, name: r.profiles?.full_name || "Someone", avatar: r.profiles?.avatar_url ?? null },
+  likes: r.reel_likes.length,
+  liked: r.reel_likes.some((l) => l.user_id === me),
+  comments: r.reel_comments.length,
+});
+
+/** For You ranks in the database (for_you_reels). Until update 8's SQL is run, it's newest first. */
+let rankOff = false;
+const RANKED = 10;
+type Page = { shown: string[]; before: string | null };
+
+/** One reel by itself (to open one that isn't in the feed, like the one you just posted). */
+export async function fetchReel(me: string | null, id: string): Promise<Reel | null> {
+  const { data } = await supabase.from("reels").select(SELECT).eq("id", id).maybeSingle();
+  return data ? toReel(me, data as unknown as Row) : null;
+}
+
 export function useReels(me: string | null, feed: ReelFeed) {
   return useInfiniteQuery({
     queryKey: ["reels", feed, me],
     enabled: !!me,
-    initialPageParam: null as string | null,
+    initialPageParam: { shown: [], before: null } as Page,
     queryFn: async ({ pageParam }) => {
+      if (feed === "foryou" && !rankOff) {
+        const ranked = await supabase.rpc("for_you_reels", { _limit: RANKED, _exclude: pageParam.shown.slice(-300) });
+        if (!ranked.error) {
+          const ids = (ranked.data ?? []).map((r) => r.id);
+          if (!ids.length) return [] as Reel[];
+          const { data, error } = await supabase.from("reels").select(SELECT).in("id", ids);
+          if (error) throw error;
+          const byId = new Map(((data ?? []) as unknown as Row[]).map((r) => [r.id, toReel(me, r)]));
+          return ids.map((id) => byId.get(id)).filter((r): r is Reel => !!r);
+        }
+        rankOff = true;
+      }
       let q = supabase.from("reels").select(SELECT).order("created_at", { ascending: false }).limit(PAGE);
-      if (pageParam) q = q.lt("created_at", pageParam);
+      if (pageParam.before) q = q.lt("created_at", pageParam.before);
       if (feed === "friends") {
         const ids = await friendIds(me!);
         if (!ids.length) return [] as Reel[];
@@ -55,21 +90,16 @@ export function useReels(me: string | null, feed: ReelFeed) {
       }
       const { data, error } = await q;
       if (error) throw error;
-      return ((data ?? []) as unknown as Row[]).map(
-        (r): Reel => ({
-          id: r.id,
-          video: r.video_url,
-          thumbnail: r.thumbnail_url,
-          caption: r.caption ?? "",
-          createdAt: r.created_at,
-          author: { id: r.user_id, name: r.profiles?.full_name || "Someone", avatar: r.profiles?.avatar_url ?? null },
-          likes: r.reel_likes.length,
-          liked: r.reel_likes.some((l) => l.user_id === me),
-          comments: r.reel_comments.length,
-        })
-      );
+      return ((data ?? []) as unknown as Row[]).map((r) => toReel(me, r));
     },
-    getNextPageParam: (last) => (last.length < PAGE ? null : last[last.length - 1].createdAt),
+    getNextPageParam: (last, all): Page | null => {
+      if (!last.length) return null;
+      const ranked = feed === "foryou" && !rankOff;
+      if (!ranked && last.length < PAGE) return null;
+      // Ranked pages can come out in any time order, so the oldest shown marks the newest-first fallback.
+      const oldest = all.flat().reduce((a, r) => (r.createdAt < a ? r.createdAt : a), last[0].createdAt);
+      return { shown: all.flat().map((r) => r.id), before: ranked ? oldest : last[last.length - 1].createdAt };
+    },
   });
 }
 

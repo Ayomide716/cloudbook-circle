@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { BlurView } from "expo-blur";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +16,7 @@ import { useBottomSpace } from "@/components/TabBarContext";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { useConfirm } from "@/components/Confirm";
-import { deleteReel, onReelPosted, setReelLike, takeJustPosted, useReels, useRemoveReel, useUpdateReel, type Reel } from "@/lib/reels";
+import { deleteReel, fetchReel, onReelPosted, setReelLike, takeJustPosted, useReels, useRemoveReel, useUpdateReel, type Reel } from "@/lib/reels";
 import { useUserId } from "@/lib/session";
 import { Text } from "@/components/Text";
 import { useScreenActive } from "@/lib/screen-active";
@@ -101,12 +101,23 @@ export default function Reels() {
     if (!openReel) return;
     if (feed !== "foryou") return setFeed("foryou");
     const i = reels.findIndex((r) => r.id === openReel);
-    if (i < 0) return;
+    if (i < 0) {
+      // A ranked feed may not hold it (your own reel, or one from a link): put it first.
+      if (!q.data || q.isFetching) return;
+      const want = openReel;
+      fetchReel(me, want).then((r) => {
+        if (!r) return setOpenReel(undefined);
+        qc.setQueryData<InfiniteData<Reel[]>>(["reels", "foryou", me], (d) =>
+          d && d.pages.length ? { ...d, pages: [[r, ...d.pages[0].filter((x) => x.id !== r.id)], ...d.pages.slice(1)] } : d
+        );
+      });
+      return;
+    }
     setIndex(i);
     requestAnimationFrame(() => list.current?.scrollToIndex({ index: i, animated: false }));
     setOpenReel(undefined);
     if (reelParam) router.setParams({ reel: undefined });
-  }, [openReel, reels, feed, reelParam]);
+  }, [openReel, reels, feed, reelParam, q.data, q.isFetching, me, qc]);
 
   const remove = useCallback(
     async (reel: Reel) => {

@@ -15,6 +15,7 @@ import { Text } from "@/components/Text";
 import { TaggedText } from "@/components/TaggedText";
 import { haptic } from "@/lib/haptics";
 import { WEB_URL } from "@/lib/links";
+import { useWatchLog } from "@/lib/views";
 import type { Reel } from "@/lib/reels";
 import { Icon, type IconName } from "@/icons/Icon";
 
@@ -96,6 +97,8 @@ export const ReelItem = memo(function ReelItem({
     currentOffsetFromLive: null,
     bufferedPosition: 0,
   });
+  // For You: how long this reel was watched, saved once it's swiped away.
+  useWatchLog("reel", reel.id, current, currentTime, player.duration || 0);
 
   useEffect(() => {
     player.muted = muted;
