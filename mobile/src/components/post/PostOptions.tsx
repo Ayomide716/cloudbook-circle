@@ -9,7 +9,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
-import { adminRemove, useIsAdmin } from "@/lib/admin";
+import { adminRemove, useStaff } from "@/lib/admin";
 import { friendlyError } from "@/lib/errors";
 import { hidePost } from "@/lib/hidden";
 import { WEB_URL } from "@/lib/links";
@@ -80,7 +80,7 @@ export function PostOptions({
     if (open) setMode("menu");
   }, [open]);
   const mine = post.user_id === userId;
-  const isAdmin = useIsAdmin();
+  const isAdmin = useStaff().staff;
   const close = () => {
     onClose();
   };

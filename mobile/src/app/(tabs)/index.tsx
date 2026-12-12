@@ -20,7 +20,7 @@ import { IconButton } from "@/components/IconButton";
 import { LoadError } from "@/components/LoadError";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
 import { StoriesRow } from "@/components/stories/StoriesRow";
-import { BirthdaysCard, MemoriesCard } from "@/components/home/HomeCards";
+import { AnnouncementCard, BirthdaysCard, MemoriesCard } from "@/components/home/HomeCards";
 import { scheduleReminders } from "@/lib/reminders";
 import { NewPostsPill } from "@/components/post/NewPostsPill";
 import { VideoFocus } from "@/components/post/FeedVideo";
@@ -156,6 +156,7 @@ export default function Home() {
           }}
         />
       </View>
+      {userId && <AnnouncementCard />}
       {userId && <BirthdaysCard me={userId} />}
       {userId && <MemoriesCard me={userId} />}
     </View>

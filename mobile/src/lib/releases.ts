@@ -10,8 +10,13 @@ export const RELEASES: Release[] = [
   {
     update: 12,
     date: "Dec 12, 2026",
-    title: "Music for Ember Wrapped",
-    highlights: ["Ember Wrapped plays a soft lofi track while you look back", "Tap the speaker on Wrapped to turn the music off or on"],
+    title: "Music for Wrapped, and tools for keeping Ember kind",
+    highlights: [
+      "Ember Wrapped plays a soft lofi track while you look back; tap the speaker to turn it off",
+      "Announcements from Ember's team show at the top of Home",
+      "Posts and comments with words Ember doesn't allow wait for a moderator before they're shared",
+      "Moderators can help keep Ember safe, and nobody on the team can read your private chats",
+    ],
   },
   {
     update: 11,

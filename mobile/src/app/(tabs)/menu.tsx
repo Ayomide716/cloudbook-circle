@@ -8,6 +8,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { Group, Row } from "@/components/settings/Group";
 import { reportProblem } from "@/lib/sentry";
+import { useStaff } from "@/lib/admin";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { Icon, type SolarName } from "@/icons/Icon";
@@ -35,12 +36,8 @@ const PLACES: { label: string; icon: SolarName; href?: string }[] = [
 export default function Menu() {
   const { colors } = useTheme();
   const me = useMyProfile().data;
-  const isAdmin = useQuery({
-    queryKey: ["is-admin", me?.id],
-    enabled: !!me?.id,
-    staleTime: 10 * 60_000,
-    queryFn: async () => !!(await supabase.from("user_roles").select("role").eq("user_id", me!.id).eq("role", "admin").maybeSingle()).data,
-  }).data;
+  const staff = useStaff();
+  const isAdmin = staff.staff;
   const toast = useToast();
   const soon = (what: string) => toast.show(`${what} isn't ready yet`);
   return (
@@ -88,7 +85,7 @@ export default function Menu() {
           <Row
             icon="LayoutDashboard"
             label="Admin"
-            second="Today's numbers, reports and new people"
+            second={staff.admin ? "Reports, people, announcements and the admin log" : "Reports, people and posts waiting for review"}
             onPress={() => router.push("/admin")}
           />
         )}

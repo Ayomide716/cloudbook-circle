@@ -23,6 +23,8 @@ type Prefs = {
   chatVideosWifiOnly: boolean;
   /** Soft music under Ember Wrapped. */
   wrappedMusic: boolean;
+  /** Announcements you closed on Home. */
+  closedAnnouncements: string[];
   /** Chats: the wallpaper behind every chat that hasn't its own (a wallpaper id, see chat-wallpaper). */
   chatWallpaper: string;
   /** Chats: a wallpaper of its own for a chat, by the other person's id. */
@@ -60,6 +62,7 @@ const DEFAULTS: Prefs = {
   chatPhotosWifiOnly: false,
   chatVideosWifiOnly: true,
   wrappedMusic: true,
+  closedAnnouncements: [],
   chatWallpaper: "plain",
   chatWallpapers: {},
   nicknames: {},

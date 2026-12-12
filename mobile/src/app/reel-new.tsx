@@ -19,6 +19,7 @@ import { formatSeconds, initialTrim, moveEnd, moveStart, REEL_PICK_MAX_SECONDS, 
 import { useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { supabase } from "@/lib/supabase";
+import { HELD_MESSAGE } from "@/lib/admin";
 import { useSystemBars } from "@/lib/system-bars";
 import { announceReel } from "@/lib/reels";
 import { cancelUpload, postUpload, startUpload } from "@/lib/uploads";
@@ -225,12 +226,13 @@ export default function NewReel() {
     posted.current = true;
     const words = caption.trim() || null;
     postUpload(job, async (url, thumbnail) => {
-      const { data, error } = await supabase
+      const { data: rows, error } = await supabase
         .from("reels")
         .insert({ user_id: me, video_url: url, caption: words, thumbnail_url: thumbnail })
-        .select("id")
-        .single();
+        .select("id");
       if (error) throw error;
+      const data = rows?.[0];
+      if (!data) throw new Error(HELD_MESSAGE);
       playSound("posted");
       await qc.invalidateQueries({ queryKey: ["reels"] });
       announceReel(data.id);

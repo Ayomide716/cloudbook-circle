@@ -10,7 +10,7 @@ import { useToast } from "@/components/Toast";
 import { haptic } from "@/lib/haptics";
 import { saveReelToPhone } from "@/lib/save-media";
 import { Icon, type IconName } from "@/icons/Icon";
-import { useIsAdmin } from "@/lib/admin";
+import { useStaff } from "@/lib/admin";
 import type { Reel } from "@/lib/reels";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius, space } from "@/theme/tokens";
@@ -75,7 +75,7 @@ function Menu({
 }: Props & { reel: Reel; onReport: () => void }) {
   const { colors } = useTheme();
   const mine = reel.author.id === userId;
-  const isAdmin = useIsAdmin();
+  const isAdmin = useStaff().staff;
   const offline = useSaveOffline({
     url: reel.video,
     title: reel.caption || `${reel.author.name}'s reel`,

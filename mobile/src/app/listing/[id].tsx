@@ -7,7 +7,7 @@ import { shortTime } from "@shared/time";
 import { Button } from "@/components/Button";
 import { useConfirm } from "@/components/Confirm";
 import { useToast } from "@/components/Toast";
-import { adminRemove, useIsAdmin } from "@/lib/admin";
+import { adminRemove, useStaff } from "@/lib/admin";
 import { friendlyError } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
 import { EmptyState } from "@/components/EmptyState";
@@ -27,7 +27,7 @@ export default function ListingPage() {
   const { width } = useWindowDimensions();
   const l = useListings().data?.find((x) => x.id === id);
   const confirm = useConfirm();
-  const isAdmin = useIsAdmin();
+  const isAdmin = useStaff().staff;
   const toast = useToast();
   const qc = useQueryClient();
   const [deleting, setDeleting] = useState(false);

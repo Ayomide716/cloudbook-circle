@@ -86,9 +86,17 @@ function Shell() {
   useShareIn(signedIn);
   usePhoneExtras(session?.user.id ?? null);
   usePresence(session?.user.id ?? null);
-  useBanCheck(session?.user.id, () => {
+  useBanCheck(session?.user.id, (info) => {
+    const until = info.until
+      ? new Date(info.until).toLocaleDateString(undefined, { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })
+      : null;
     signOut().finally(() =>
-      Alert.alert("Account suspended", "Ember's admins have suspended this account, so you've been signed out.")
+      info.banned || !until
+        ? Alert.alert("Account banned", "Ember's admins have banned this account, so you've been signed out.")
+        : Alert.alert(
+            "Account suspended",
+            `Ember's admins have suspended this account until ${until}${info.reason ? `, because: ${info.reason}` : ""}. You've been signed out until then.`
+          )
     );
   });
   const path = usePathname();
@@ -149,6 +157,7 @@ function Shell() {
             <Stack.Screen name="offline" />
             <Stack.Screen name="welcome" options={{ animation: "fade_from_bottom", gestureEnabled: false }} />
             <Stack.Screen name="admin" />
+            <Stack.Screen name="admin-person/[id]" />
             <Stack.Screen name="archive" />
             <Stack.Screen name="hashtag/[tag]" />
             <Stack.Screen name="create/[kind]" />

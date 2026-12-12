@@ -17,6 +17,7 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { takePendingPhotos, type PickedPhoto } from "@/lib/compose-store";
 import { friendlyError } from "@/lib/errors";
+import { HELD_MESSAGE } from "@/lib/admin";
 import { preparePhoto, uploadPhoto } from "@/lib/media";
 import { cancelUpload, coverOf, postUpload, setUploadCover, startUpload, useUpload } from "@/lib/uploads";
 import { useFriends, type Friend } from "@/lib/people";
@@ -159,7 +160,7 @@ export default function Compose() {
       sent.current = true;
       setUploadCover(video.job, await coverOf(videoPlayer));
       postUpload(video.job, async (url) => {
-        const { data, error } = await supabase
+        const { data: rows, error } = await supabase
           .from("posts")
           .insert({
             content: words,
@@ -171,9 +172,10 @@ export default function Compose() {
             expires_at: expires,
             ...(onlyFriends ? { audience: "friends" } : {}),
           })
-          .select("id")
-          .single();
+          .select("id");
         if (error) throw error;
+        const data = rows?.[0];
+        if (!data) throw new Error(HELD_MESSAGE);
         if (data && people.length) await supabase.from("post_tags").insert(people.map((id) => ({ post_id: data.id, user_id: id })));
         playSound("posted");
         await qc.invalidateQueries({ queryKey: ["feed"] });
@@ -184,7 +186,7 @@ export default function Compose() {
     }
     try {
       const words = text.trim() || (pollReady ? `📊 ${poll!.question.trim()}` : "");
-      const { data, error } = await supabase
+      const { data: rows, error } = await supabase
         .from("posts")
         .insert({
           content: words,
@@ -197,9 +199,15 @@ export default function Compose() {
           expires_at: e.ms ? new Date(Date.now() + e.ms).toISOString() : null,
           ...(friendsOnly ? { audience: "friends" } : {}),
         })
-        .select("id")
-        .single();
+        .select("id");
       if (error) throw error;
+      const data = rows?.[0];
+      if (!data) {
+        // Held for review: the draft stays, so nothing typed is lost.
+        toast.show(HELD_MESSAGE);
+        setPosting(false);
+        return;
+      }
       const previews = ready.map((p) => p.preview ?? "");
       if (data && previews.some(Boolean)) await supabase.from("posts").update({ image_previews: previews }).eq("id", data.id);
       if (data && tagged.length) await supabase.from("post_tags").insert(tagged.map((t) => ({ post_id: data.id, user_id: t.id })));

@@ -41,6 +41,8 @@ const BADGE: Record<string, IconName> = {
   group_added: "UsersRound",
   group_invite: "UsersRound",
   event_reminder: "CalendarDays",
+  warning: "Shield",
+  announcement: "Megaphone",
 };
 
 const key = notesKey;

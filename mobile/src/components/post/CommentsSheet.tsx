@@ -7,7 +7,7 @@ import { useConfirm } from "@/components/Confirm";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { encodeMentions, MENTION_RE, mentionName, mentionQueryAt, plainMentions, rankPeople, type Mention } from "@shared/mentions";
 import { shortTime } from "@shared/time";
-import { useIsAdmin } from "@/lib/admin";
+import { HELD_MESSAGE, useStaff } from "@/lib/admin";
 import { openTag, splitTags } from "@/lib/hashtags";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
@@ -71,7 +71,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
   const { colors } = useTheme();
   const toast = useToast();
   const confirm = useConfirm();
-  const isAdmin = useIsAdmin();
+  const isAdmin = useStaff().staff;
   const qc = useQueryClient();
   const update = useUpdatePost();
   const me = useMyProfile().data;
@@ -293,14 +293,14 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     input.current?.blur();
     if (!raw) clearBox();
     else setReplyTo(null);
-    const { error } = reelId
-      ? await supabase.from("reel_comments").insert({ reel_id: reelId, user_id: userId, content, parent_id })
-      : await supabase.from("comments").insert({ post_id: post!.id, user_id: userId, content, parent_id });
+    const { data: rows, error } = reelId
+      ? await supabase.from("reel_comments").insert({ reel_id: reelId, user_id: userId, content, parent_id }).select("id")
+      : await supabase.from("comments").insert({ post_id: post!.id, user_id: userId, content, parent_id }).select("id");
     setSending(false);
-    if (error) {
+    if (error || !rows?.length) {
       qc.setQueryData<Comment[]>(key, (c) => (c ?? []).filter((x) => x.id !== temp.id));
       if (!raw) setText(body);
-      return toast.show(friendlyError(error), "error");
+      return error ? toast.show(friendlyError(error), "error") : toast.show(HELD_MESSAGE);
     }
     playSound("send");
     if (post) update(post.id, (p) => ({ ...p, comments: p.comments + 1 }));
@@ -439,7 +439,9 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
                           {item.c.user_id === userId && !stickerOf(item.c.content) && (
                             <MetaButton label="Edit" onPress={() => startEdit(item.c)} />
                           )}
-                          {(item.c.user_id === userId || isAdmin) && <MetaButton label={item.c.user_id === userId ? "Delete" : "Remove"} onPress={() => remove(item.c)} />}
+                          {(item.c.user_id === userId || isAdmin) && (
+                            <MetaButton label={item.c.user_id === userId ? "Delete" : "Remove"} onPress={() => remove(item.c)} />
+                          )}
                         </>
                       )}
                     </View>
@@ -593,7 +595,13 @@ function CommentBody({ content, onPerson, onTag }: { content: string; onPerson: 
             t.kind === "text" ? (
               t.text
             ) : (
-              <Text key={`${i}-${j}`} variant="body" style={{ fontFamily: fonts.sansSemiBold }} color={colors.primary} onPress={() => onTag(t.tag)}>
+              <Text
+                key={`${i}-${j}`}
+                variant="body"
+                style={{ fontFamily: fonts.sansSemiBold }}
+                color={colors.primary}
+                onPress={() => onTag(t.tag)}
+              >
                 #{t.tag}
               </Text>
             )
@@ -644,7 +652,9 @@ function CommentReact({ rows, mine, onReact }: { rows: LikeRow[]; mine: string |
     .map(([t]) => t);
   return (
     <View style={styles.reactWrap}>
-      {picker.open && <ReactionRow over={picker.over} onPick={onReact} onClose={picker.close} onBounds={picker.onBounds} style={styles.reactRow} />}
+      {picker.open && (
+        <ReactionRow over={picker.over} onPick={onReact} onClose={picker.close} onBounds={picker.onBounds} style={styles.reactRow} />
+      )}
       <GestureDetector gesture={picker.gesture}>
         <Animated.View
           accessible

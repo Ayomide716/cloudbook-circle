@@ -34,6 +34,7 @@ import { joinGroup, useGroup, useGroupPosts, useGroups } from "@/lib/places";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { supabase } from "@/lib/supabase";
+import { HELD_MESSAGE } from "@/lib/admin";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -159,10 +160,15 @@ export default function GroupPage() {
     const body = text.trim();
     if (!body) return;
     setText("");
-    const { error } = await supabase.from("group_posts").insert({ group_id: id, user_id: me, content: body });
+    const { data: rows, error } = await supabase.from("group_posts").insert({ group_id: id, user_id: me, content: body }).select("id");
     if (error) {
       setText(body);
       return toast.show(friendlyError(error), "error");
+    }
+    // Nothing came back: held for a banned word (a post waiting for group approval still comes back).
+    if (!rows?.length && !(g?.approvePosts && !isStaff)) {
+      setText(body);
+      return toast.show(HELD_MESSAGE);
     }
     playSound("posted");
     if (g?.approvePosts && !isStaff) toast.show("Sent to the admins. It shows once they approve it.");
@@ -170,11 +176,14 @@ export default function GroupPage() {
   };
 
   const review = (postId: string, approve: boolean) =>
-    run(async () => {
-      const r = await supabase.rpc("review_group_post", { _post: postId, _approve: approve });
-      qc.invalidateQueries({ queryKey: ["group-posts", id] });
-      return r;
-    }, approve ? "Post approved" : "Post declined");
+    run(
+      async () => {
+        const r = await supabase.rpc("review_group_post", { _post: postId, _approve: approve });
+        qc.invalidateQueries({ queryKey: ["group-posts", id] });
+        return r;
+      },
+      approve ? "Post approved" : "Post declined"
+    );
   const waiting = (posts.data ?? []).filter((p) => p.status === "pending").length;
 
   const removePost = (postId: string) =>
@@ -425,7 +434,9 @@ export default function GroupPage() {
               <View style={[styles.notice, { backgroundColor: colors.secondary }]}>
                 <Icon name="UserPlus" size={18} color={colors.mutedForeground} />
                 <Text variant="second" tone="muted" style={{ flex: 1 }}>
-                  {g.requested ? "Your request is with the admins. Once you're in, you can post here." : "Join the group to post and take part."}
+                  {g.requested
+                    ? "Your request is with the admins. Once you're in, you can post here."
+                    : "Join the group to post and take part."}
                 </Text>
               </View>
             )}
@@ -492,7 +503,11 @@ export default function GroupPage() {
                   )}
                   {!!p.content && <Text variant="body">{p.content}</Text>}
                   {!!p.image_url && (
-                    <PressableScale scaleTo={0.99} accessibilityLabel="Open photo" onPress={() => setViewing({ uri: p.image_url!, video: false })}>
+                    <PressableScale
+                      scaleTo={0.99}
+                      accessibilityLabel="Open photo"
+                      onPress={() => setViewing({ uri: p.image_url!, video: false })}
+                    >
                       <Image source={{ uri: smallPhoto(p.image_url) }} style={styles.photo} contentFit="cover" />
                     </PressableScale>
                   )}
@@ -990,7 +1005,15 @@ function PostingSheet({
 }
 
 const styles = StyleSheet.create({
-  notice: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: space.page, marginTop: 10, padding: 12, borderRadius: radius.card },
+  notice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginHorizontal: space.page,
+    marginTop: 10,
+    padding: 12,
+    borderRadius: radius.card,
+  },
   flex: { flex: 1 },
   back: { position: "absolute", left: 12 },
   cover: { width: "100%", height: 190 },

@@ -12,6 +12,16 @@ import { PersonRow } from "@/components/PersonRow";
 import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { MoveMediaCard, PushTestCard, StorageTestCard } from "@/components/admin/AdminTools";
+import {
+  AdminLogList,
+  AnnouncementsSection,
+  BannedWordsSection,
+  HeldList,
+  PeopleSearch,
+  TeamSection,
+  openPerson,
+} from "@/components/admin/Moderation";
+import { fetchHeld, useStaff } from "@/lib/admin";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
@@ -56,7 +66,9 @@ export default function Admin() {
   const toast = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"open" | "all" | "people">("open");
+  const [tab, setTab] = useState<"open" | "all" | "held" | "people" | "log">("open");
+  const { admin } = useStaff();
+  const heldCount = useQuery({ queryKey: ["admin-held"], queryFn: fetchHeld, retry: false }).data?.length ?? 0;
 
   const stats = useQuery({
     queryKey: ["admin-stats"],
@@ -229,12 +241,18 @@ export default function Admin() {
           options={[
             { value: "open", label: openCount ? `Open reports · ${openCount}` : "Open reports" },
             { value: "all", label: "All reports" },
-            { value: "people", label: "Newest people" },
+            { value: "held", label: heldCount ? `Held · ${heldCount}` : "Held" },
+            { value: "people", label: "People" },
+            { value: "log", label: "Admin log" },
           ]}
         />
       </View>
 
-      {tab !== "people" &&
+      {tab === "held" && <HeldList />}
+      {tab === "log" && <AdminLogList />}
+      {tab === "people" && <PeopleSearch />}
+
+      {(tab === "open" || tab === "all") &&
         (shown.length === 0 ? (
           <EmptyState
             icon="ShieldCheck"
@@ -278,7 +296,7 @@ export default function Admin() {
                 ) : (
                   <>
                     {r.target.owner && (
-                      <PressableScale scaleTo={0.98} onPress={() => openProfile(r.target.owner!.id)} style={styles.owner}>
+                      <PressableScale scaleTo={0.98} onPress={() => openPerson(r.target.owner!.id)} style={styles.owner}>
                         <Avatar uri={r.target.owner.avatar_url} name={r.target.owner.full_name} size={26} />
                         <Text variant="name" style={{ fontSize: 14, flexShrink: 1 }} numberOfLines={1}>
                           {r.target.owner.full_name ?? "Ember user"}
@@ -338,67 +356,86 @@ export default function Admin() {
             name={p.full_name ?? "Ember user"}
             second={`Joined ${shortTime(p.created_at)}${p.is_verified ? " · Verified" : ""}`}
             avatar={p.avatar_url}
-            onPress={() => openProfile(p.id)}
+            onPress={() => openPerson(p.id)}
           />
         ))}
 
-      <Text style={[styles.section, { marginTop: 26 }]}>Tools</Text>
-      <View style={[styles.card, { borderColor: colors.border, backgroundColor: colors.card }]}>
-        <Text variant="name" style={{ fontSize: 15 }}>
-          Supabase usage (free plan)
-        </Text>
-        {usage.isError ? (
-          <Text variant="second" tone="muted">
-            Couldn't read usage. Run the usage alerts database update to see it here.
-          </Text>
-        ) : !usage.data ? (
-          <Text variant="second" tone="muted">
-            Reading…
-          </Text>
-        ) : (
-          <>
-            <Meter
-              label="Database"
-              used={usage.data.db_bytes}
-              limit={usage.data.db_limit_bytes}
-              text={`${mb(usage.data.db_bytes)} of ${mb(usage.data.db_limit_bytes)}`}
-            />
-            <Meter
-              label="People signed in this month"
-              used={usage.data.monthly_users}
-              limit={usage.data.monthly_users_limit}
-              text={`${usage.data.monthly_users.toLocaleString()} of ${usage.data.monthly_users_limit.toLocaleString()}`}
-            />
-            {usage.data.largest_tables.length > 0 && (
-              <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
-                Biggest:{" "}
-                {usage.data.largest_tables
-                  .slice(0, 3)
-                  .map((t) => `${t.name} ${mb(t.bytes)}`)
-                  .join(" · ")}
+      {admin && (
+        <>
+          <Text style={[styles.section, { marginTop: 26 }]}>Announcements</Text>
+          <AnnouncementsSection />
+        </>
+      )}
+      <Text style={[styles.section, { marginTop: 26 }]}>Banned words</Text>
+      <BannedWordsSection canEdit={admin} />
+      {admin && (
+        <>
+          <Text style={[styles.section, { marginTop: 26 }]}>Team</Text>
+          <TeamSection />
+        </>
+      )}
+
+      {admin && (
+        <>
+          <Text style={[styles.section, { marginTop: 26 }]}>Tools</Text>
+          <View style={[styles.card, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <Text variant="name" style={{ fontSize: 15 }}>
+              Supabase usage (free plan)
+            </Text>
+            {usage.isError ? (
+              <Text variant="second" tone="muted">
+                Couldn't read usage. Run the usage alerts database update to see it here.
               </Text>
+            ) : !usage.data ? (
+              <Text variant="second" tone="muted">
+                Reading…
+              </Text>
+            ) : (
+              <>
+                <Meter
+                  label="Database"
+                  used={usage.data.db_bytes}
+                  limit={usage.data.db_limit_bytes}
+                  text={`${mb(usage.data.db_bytes)} of ${mb(usage.data.db_limit_bytes)}`}
+                />
+                <Meter
+                  label="People signed in this month"
+                  used={usage.data.monthly_users}
+                  limit={usage.data.monthly_users_limit}
+                  text={`${usage.data.monthly_users.toLocaleString()} of ${usage.data.monthly_users_limit.toLocaleString()}`}
+                />
+                {usage.data.largest_tables.length > 0 && (
+                  <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
+                    Biggest:{" "}
+                    {usage.data.largest_tables
+                      .slice(0, 3)
+                      .map((t) => `${t.name} ${mb(t.bytes)}`)
+                      .join(" · ")}
+                  </Text>
+                )}
+              </>
             )}
-          </>
-        )}
-      </View>
-      <View style={[styles.card, styles.webRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="name" style={{ fontSize: 15 }}>
-            Call relay
-          </Text>
-          <Text variant="second" tone="muted">
-            {relay.isLoading ? "Checking…" : relay.isError ? "Couldn't check the relay." : `Calls go through: ${relay.data}`}
-          </Text>
-        </View>
-        <Icon
-          name={relay.data === "Cloudflare" ? "CheckCircle" : "Phone"}
-          size={18}
-          color={relay.data === "Cloudflare" ? colors.primary : colors.mutedForeground}
-        />
-      </View>
-      <PushTestCard />
-      <StorageTestCard />
-      <MoveMediaCard />
+          </View>
+          <View style={[styles.card, styles.webRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="name" style={{ fontSize: 15 }}>
+                Call relay
+              </Text>
+              <Text variant="second" tone="muted">
+                {relay.isLoading ? "Checking…" : relay.isError ? "Couldn't check the relay." : `Calls go through: ${relay.data}`}
+              </Text>
+            </View>
+            <Icon
+              name={relay.data === "Cloudflare" ? "CheckCircle" : "Phone"}
+              size={18}
+              color={relay.data === "Cloudflare" ? colors.primary : colors.mutedForeground}
+            />
+          </View>
+          <PushTestCard />
+          <StorageTestCard />
+          <MoveMediaCard />
+        </>
+      )}
     </Screen>
   );
 }

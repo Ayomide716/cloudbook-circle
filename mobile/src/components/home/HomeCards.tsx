@@ -17,6 +17,9 @@ import { useMemories, yearsAgo } from "@/lib/memories";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, space } from "@/theme/tokens";
+import { useQuery } from "@tanstack/react-query";
+import { fetchAnnouncements } from "@/lib/admin";
+import { setPref, usePrefs } from "@/lib/prefs";
 
 const closedKey = (what: string) => `ember:home-card-closed:${what}`;
 
@@ -134,3 +137,41 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.sansSemiBold, fontSize: 15, lineHeight: 20 },
   close: { position: "absolute", top: 6, right: 6, width: 22, height: 22, alignItems: "center", justifyContent: "center" },
 });
+
+/** The newest announcement from Ember's team, until it ends or you close it. */
+export function AnnouncementCard() {
+  const { colors } = useTheme();
+  const closed = usePrefs().closedAnnouncements;
+  const list =
+    useQuery({ queryKey: ["announcements", "active"], staleTime: 5 * 60_000, queryFn: () => fetchAnnouncements(true) }).data ?? [];
+  const a = list.find((x) => !closed.includes(x.id));
+  if (!a) return null;
+  return (
+    <Animated.View
+      entering={FadeIn.duration(260)}
+      exiting={FadeOut.duration(180)}
+      layout={LinearTransition}
+      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
+    >
+      <View style={[styles.badge, { backgroundColor: colors.primary }]}>
+        <Icon name="Megaphone" size={22} color={colors.primaryForeground} />
+      </View>
+      <View style={{ flex: 1, gap: 4, paddingRight: 18 }}>
+        <Text style={styles.title}>{a.title}</Text>
+        {!!a.body && (
+          <Text variant="second" tone="muted">
+            {a.body}
+          </Text>
+        )}
+      </View>
+      <PressableScale
+        accessibilityLabel="Close this announcement"
+        hitSlop={10}
+        onPress={() => setPref("closedAnnouncements", [...closed.slice(-30), a.id])}
+        style={styles.close}
+      >
+        <Icon name="X" size={14} color={colors.mutedForeground} />
+      </PressableScale>
+    </Animated.View>
+  );
+}

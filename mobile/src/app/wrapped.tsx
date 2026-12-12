@@ -322,7 +322,10 @@ export default function WrappedScreen() {
       const uri = await captureRef(card, { format: "png", width: 1080, height: 1920, result: "tmpfile" });
       if (how === "save") {
         const r = await saveLocalToPhone(uri);
-        toast.show(r === "saved" ? "Saved to your gallery" : "Ember needs permission to save to your gallery", r === "saved" ? "success" : "error");
+        toast.show(
+          r === "saved" ? "Saved to your gallery" : "Ember needs permission to save to your gallery",
+          r === "saved" ? "success" : "error"
+        );
       } else await shareLocalFile(uri, "image/png");
     } catch {
       toast.show("Couldn't make the image. Try again.", "error");
@@ -342,7 +345,11 @@ export default function WrappedScreen() {
           <View style={styles.bars}>
             {Array.from({ length: count }, (_, k) => (
               <View key={k} style={styles.barTrack}>
-                {k < i ? <View style={[styles.barFill, { width: "100%" }]} /> : k === i ? <Animated.View style={[styles.barFill, bar]} /> : null}
+                {k < i ? (
+                  <View style={[styles.barFill, { width: "100%" }]} />
+                ) : k === i ? (
+                  <Animated.View style={[styles.barFill, bar]} />
+                ) : null}
               </View>
             ))}
           </View>
@@ -373,7 +380,11 @@ export default function WrappedScreen() {
           >
             <Icon name={music ? "Volume2" : "VolumeX"} size={22} color={INK} />
           </PressableScale>
-          <PressableScale accessibilityLabel="Close" hitSlop={12} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
+          <PressableScale
+            accessibilityLabel="Close"
+            hitSlop={12}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+          >
             <Icon name="X" size={24} color={INK} />
           </PressableScale>
         </View>

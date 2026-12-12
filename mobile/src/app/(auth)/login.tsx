@@ -74,7 +74,24 @@ export default function Login() {
         if (error) throw error;
       }
     } catch (e) {
-      toast.show(friendlyError(e), "error");
+      const msg = friendlyError(e);
+      if (/suspended/i.test(msg)) {
+        // Say until when, if it's a suspension rather than a ban.
+        const { data } = await supabase.rpc("account_block_for_email" as never, { _email: email.trim() } as never);
+        const block = data as { kind?: string; until?: string } | null;
+        if (block?.kind === "suspended" && block.until) {
+          const until = new Date(block.until).toLocaleDateString(undefined, {
+            day: "numeric",
+            month: "long",
+            hour: "numeric",
+            minute: "2-digit",
+          });
+          toast.show(`This account is suspended until ${until}.`, "error");
+          return;
+        }
+        if (block?.kind === "banned") return toast.show("This account has been banned by Ember's admins.", "error");
+      }
+      toast.show(msg, "error");
     } finally {
       setBusy(false);
     }
@@ -304,7 +321,16 @@ const styles = StyleSheet.create({
   orRow: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 2 },
   orLine: { flex: 1, height: StyleSheet.hairlineWidth },
   // Same shape as the large outline buttons (Create new account), so the three match.
-  google: { height: 52, borderRadius: radius.field + 2, borderWidth: 1, backgroundColor: "transparent", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  google: {
+    height: 52,
+    borderRadius: radius.field + 2,
+    borderWidth: 1,
+    backgroundColor: "transparent",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
   flex: { flex: 1 },
   mailIcon: { width: 72, height: 72, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   page: { paddingHorizontal: space.xl },
