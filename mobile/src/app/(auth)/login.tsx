@@ -13,7 +13,8 @@ import { useToast } from "@/components/Toast";
 import { Wordmark } from "@/components/Wordmark";
 import { friendlyError } from "@/lib/errors";
 import { WEB_URL } from "@/lib/links";
-import { googleReady, signInWithGoogle } from "@/lib/google-auth";
+import { finishGoogle, forgetGoogleAccount, googleReady, pickGoogleAccount } from "@/lib/google-auth";
+import { useConfirm } from "@/components/Confirm";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon } from "@/icons/Icon";
@@ -48,14 +49,27 @@ export function LoginScreen({ adding = false }: { adding?: boolean }) {
 
   const { colors } = useTheme();
   const [googleBusy, setGoogleBusy] = useState(false);
+  const confirm = useConfirm();
   const google = async () => {
     if (googleBusy) return;
     setGoogleBusy(true);
     try {
       if (adding) await startAdding();
-      const result = await signInWithGoogle();
+      const account = await pickGoogleAccount();
+      // Always say which Google account came back before using it: on a phone with one Google
+      // account Android picks it without asking, and that account may be someone else's.
+      const yes =
+        !!account &&
+        (await confirm({
+          title: `Continue as ${account.name ?? account.email}?`,
+          body: `${account.email}\n\nThis is the Google account Android picked on this phone. If it isn't yours, choose Not me, then add your Google account in your phone's Settings > Accounts, or log in with your email.`,
+          confirm: "Continue",
+          cancel: "Not me",
+        }));
+      if (account && yes) await finishGoogle(account);
+      else if (account) await forgetGoogleAccount();
       // Signed in: the app moves on by itself; a new account gets the welcome on Home.
-      if (adding) await (result === "signed-in" ? arriveFresh() : cancelAdding());
+      if (adding) await (account && yes ? arriveFresh() : cancelAdding());
     } catch (e) {
       if (adding) await cancelAdding();
       toast.show(friendlyError(e), "error");

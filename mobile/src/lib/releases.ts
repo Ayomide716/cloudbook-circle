@@ -2,11 +2,21 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 14;
+export const CURRENT_UPDATE = 15;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 15,
+    date: "Dec 12, 2026",
+    title: "Safer Google sign-in and quicker calls",
+    highlights: [
+      "Continue with Google now shows which Google account it picked and asks before signing you in",
+      "Logging out also lets go of the Google account, so the next person on the phone is asked afresh",
+      "Starting or ending a call no longer flashes the Ember launch screen",
+    ],
+  },
   {
     update: 14,
     date: "Dec 12, 2026",

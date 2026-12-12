@@ -11,6 +11,7 @@ import { router, type Href } from "expo-router";
 import { useEffect } from "react";
 import { Platform } from "react-native";
 import { queryClient } from "@/lib/query";
+import { forgetGoogleAccount } from "./google-auth";
 import { supabase } from "@/lib/supabase";
 import {
   CALL_CATEGORY,
@@ -137,6 +138,8 @@ export async function signOut() {
   const id = data.session?.user.id;
   if (id) await supabase.from("user_status").update({ is_online: false, last_seen: new Date().toISOString() }).eq("user_id", id);
   await supabase.auth.signOut();
+  // The Google account used to sign in is let go too, so the next person is asked afresh.
+  await forgetGoogleAccount().catch(() => {});
   // Nothing of this account stays on the phone for the next person.
   queryClient.clear();
   await AsyncStorage.removeItem("ember.cache.v1").catch(() => {});

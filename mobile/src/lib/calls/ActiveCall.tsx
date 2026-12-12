@@ -4,7 +4,7 @@
  * you back. Android's ongoing-call notification (Hang up, tap to return) starts once connected.
  */
 import { router, usePathname } from "expo-router";
-import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,27 +23,50 @@ const SessionContext = createContext<{ call: ActiveCall; s: Session } | null>(nu
 /** The running call and its controls, for the call screen and the bar. */
 export const useActiveSession = () => useContext(SessionContext);
 
+/**
+ * The app's screens always sit in the same place under this, whether a call is on or not.
+ * (Before, starting or ending a call swapped the element around every screen, so React rebuilt
+ * the whole app: the launch animation played again and you saw the splash before the call.)
+ * The call runs in a small piece beside the screens and hands its state up.
+ */
 export function ActiveCallHost({ children }: { children: ReactNode }) {
   const { active, endCall } = useCalls();
   const me = useUserId();
-  if (!active || !me) return <SessionContext.Provider value={null}>{children}</SessionContext.Provider>;
+  const [session, setSession] = useState<{ call: ActiveCall; s: Session } | null>(null);
+  const report = useCallback((v: { call: ActiveCall; s: Session } | null) => setSession(v), []);
+  const live = active && me ? session : null;
   return (
-    <Host key={active.key} call={active} me={me} onEnd={endCall}>
+    <SessionContext.Provider value={live && live.call.key === active?.key ? live : null}>
+      {active && me && <CallRunner key={active.key} call={active} me={me} onEnd={endCall} report={report} />}
       {children}
-    </Host>
+    </SessionContext.Provider>
   );
 }
 
-function Host({ call, me, onEnd, children }: { call: ActiveCall; me: string; onEnd: ReturnType<typeof useCalls>["endCall"]; children: ReactNode }) {
+const CallRunner = memo(function CallRunner({
+  call,
+  me,
+  onEnd,
+  report,
+}: {
+  call: ActiveCall;
+  me: string;
+  onEnd: ReturnType<typeof useCalls>["endCall"];
+  report: (v: { call: ActiveCall; s: Session } | null) => void;
+}) {
   const s = useCallSession(call, me, onEnd);
+  useEffect(() => {
+    report({ call, s });
+  });
+  useEffect(() => () => report(null), [report]);
   const connected = s.status === "connected";
   useEffect(() => {
     if (!connected) return;
     nativeCalls.startOngoing(call.peer.name, !call.isVoiceOnly);
   }, [connected, call.peer.name, call.isVoiceOnly]);
   useEffect(() => () => nativeCalls.stopOngoing(), []);
-  return <SessionContext.Provider value={{ call, s }}>{children}</SessionContext.Provider>;
-}
+  return null;
+});
 
 const clock = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
 
