@@ -19,6 +19,7 @@ import { Video } from "@/components/call/Video";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { nativeCalls } from "../../modules/ember-calls";
+import { usePipMode } from "@/lib/pip";
 import { useCalls, type ActiveCall } from "@/lib/calls/CallProvider";
 import { formatDuration } from "@/lib/calls/ice";
 import { useActiveSession } from "@/lib/calls/ActiveCall";
@@ -70,15 +71,11 @@ function CallView({ call, s }: { call: ActiveCall; s: NonNullable<ReturnType<typ
   const insets = useSafeAreaInsets();
   const [controls, setControls] = useState(true);
   // Leaving Ember during a video call shrinks it into a small floating window, like WhatsApp.
-  const [pip, setPip] = useState(false);
+  const pip = usePipMode();
   useEffect(() => {
     if (call.isVoiceOnly) return;
     nativeCalls.autoPip(true, 9, 16);
-    const sub = nativeCalls.onPip(setPip);
-    return () => {
-      sub.remove();
-      nativeCalls.autoPip(false);
-    };
+    return () => nativeCalls.autoPip(false);
   }, [call.isVoiceOnly]);
   const remoteVideo = !call.isVoiceOnly && !!s.remote && (s.remoteMedia.video || s.remoteMedia.screen);
   const localVideo = !call.isVoiceOnly && !!s.local && s.camera;

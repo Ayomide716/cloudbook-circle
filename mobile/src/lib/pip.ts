@@ -4,19 +4,48 @@
  */
 import type { VideoPlayer } from "expo-video";
 import { useSyncExternalStore } from "react";
+import { Dimensions, Platform } from "react-native";
 import { nativeCalls } from "../../modules/ember-calls";
 
+let native = false;
+let small = false;
 let pip = false;
 const listeners = new Set<() => void>();
 let sub: { remove: () => void } | null = null;
 
+// Android's word that Ember went into the floating window doesn't always reach the app (its
+// listener can be switched off when another call listener is removed). So the window's own size
+// counts too: Ember shrinks to a few hundred points across only in the floating window.
+const isSmall = ({ width, height }: { width: number; height: number }) =>
+  Platform.OS === "android" && Math.min(width, height) < 320 && Math.max(width, height) < 700;
+
+function update() {
+  const next = native || small;
+  if (next === pip) return;
+  pip = next;
+  listeners.forEach((l) => l());
+}
+
 function start() {
   if (sub) return;
-  sub = nativeCalls.onPip((on: boolean) => {
-    if (on === pip) return;
-    pip = on;
-    listeners.forEach((l) => l());
+  small = isSmall(Dimensions.get("window"));
+  const a = nativeCalls.onPip((on: boolean) => {
+    native = on;
+    update();
   });
+  const b = Dimensions.addEventListener("change", ({ window }: { window: { width: number; height: number } }) => {
+    small = isSmall(window);
+    // Back to full size: the floating window is over, whatever Android said.
+    if (!small) native = false;
+    update();
+  });
+  sub = {
+    remove() {
+      a.remove();
+      b.remove();
+    },
+  };
+  update();
 }
 
 export function usePipMode() {

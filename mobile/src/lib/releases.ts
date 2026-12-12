@@ -10,8 +10,9 @@ export const RELEASES: Release[] = [
   {
     update: 16,
     date: "Dec 12, 2026",
-    title: "Steadier stories",
+    title: "A cleaner floating window",
     highlights: [
+      "Leave Ember while a reel, video or video call plays and the floating window shows only the video, never the tab bar",
       "A story that can't be shown now says so and closes, instead of leaving a blank screen",
     ],
   },

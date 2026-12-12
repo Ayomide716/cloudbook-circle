@@ -3,6 +3,7 @@ import { setPlayer } from "@/lib/player-safe";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { nativeCalls } from "../../../modules/ember-calls";
 import { noteWatching } from "@/lib/mini-player";
+import { usePipMode } from "@/lib/pip";
 import { playable } from "@/lib/offline";
 import { memo, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -205,7 +206,7 @@ export const FullVideo = memo(function FullVideo({
   const liked = !!post.myReaction;
 
   // Leaving Ember while this plays shrinks it into a small floating window (its own shape).
-  const [pipMode, setPipMode] = useState(false);
+  const pipMode = usePipMode();
   const [shape, setShape] = useState<{ w: number; h: number }>({ w: 16, h: 9 });
   useEffect(() => {
     const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
@@ -217,11 +218,7 @@ export const FullVideo = memo(function FullVideo({
   useEffect(() => {
     if (!active) return;
     nativeCalls.autoPip(!paused, shape.w, shape.h);
-    const sub = nativeCalls.onPip(setPipMode);
-    return () => {
-      sub.remove();
-      nativeCalls.autoPip(false);
-    };
+    return () => nativeCalls.autoPip(false);
   }, [active, paused, shape]);
 
   // Kept up to date, so closing it while it plays moves it into the small player in a corner.
