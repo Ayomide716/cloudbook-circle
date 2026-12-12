@@ -132,3 +132,66 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $$;
 REVOKE ALL ON FUNCTION private.queue_push(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+
+-- Screenshot blocking you switch on for a chat: one setting per pair, for both phones in it.
+CREATE TABLE IF NOT EXISTS public.chat_privacy (
+  user_a uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_b uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  no_screenshots boolean NOT NULL DEFAULT false,
+  updated_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_a, user_b),
+  CHECK (user_a < user_b)
+);
+ALTER TABLE public.chat_privacy ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Both people in a chat see and set its privacy" ON public.chat_privacy;
+CREATE POLICY "Both people in a chat see and set its privacy" ON public.chat_privacy
+  FOR ALL TO authenticated
+  USING (auth.uid() IN (user_a, user_b))
+  WITH CHECK (auth.uid() IN (user_a, user_b) AND updated_by = auth.uid());
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.chat_privacy;
+EXCEPTION WHEN OTHERS THEN NULL;
+END;
+$$;
+
+-- Live location: where you are, for a time you choose, seen only by the person you share with.
+CREATE TABLE IF NOT EXISTS public.live_locations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  shared_with uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  lat double precision NOT NULL,
+  lng double precision NOT NULL,
+  accuracy double precision,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  stopped boolean NOT NULL DEFAULT false,
+  CHECK (expires_at <= started_at + interval '8 hours 5 minutes')
+);
+CREATE INDEX IF NOT EXISTS live_locations_pair_idx ON public.live_locations (user_id, shared_with, started_at DESC);
+ALTER TABLE public.live_locations ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Live location: the sharer and the person it's shared with" ON public.live_locations;
+CREATE POLICY "Live location: the sharer and the person it's shared with" ON public.live_locations
+  FOR SELECT TO authenticated
+  USING (auth.uid() = user_id OR auth.uid() = shared_with);
+DROP POLICY IF EXISTS "Live location: only the sharer starts it" ON public.live_locations;
+CREATE POLICY "Live location: only the sharer starts it" ON public.live_locations
+  FOR INSERT TO authenticated
+  WITH CHECK (auth.uid() = user_id AND NOT public.is_blocked_with(shared_with));
+DROP POLICY IF EXISTS "Live location: only the sharer moves or stops it" ON public.live_locations;
+CREATE POLICY "Live location: only the sharer moves or stops it" ON public.live_locations
+  FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Live location: only the sharer deletes it" ON public.live_locations;
+CREATE POLICY "Live location: only the sharer deletes it" ON public.live_locations
+  FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.live_locations;
+EXCEPTION WHEN OTHERS THEN NULL;
+END;
+$$;

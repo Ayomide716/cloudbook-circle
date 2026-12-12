@@ -8,6 +8,9 @@ import { Button } from "@/components/Button";
 import { Field } from "@/components/Field";
 import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
+import { Sheet } from "@/components/Sheet";
+import { BirthdayWheels, formatBirthday, parseBirthday, VISIBILITY, VisibilityChoice, type BirthdayVisibility } from "@/components/BirthdayPicker";
+import { saveMyBirthday, useMyBirthday } from "@/lib/birthdays";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
@@ -49,6 +52,16 @@ export default function EditProfile() {
   });
   const [uploading, setUploading] = useState<"avatar" | "cover" | null>(null);
   const [saving, setSaving] = useState(false);
+  const mine = useMyBirthday(me).data;
+  const [bdayOpen, setBdayOpen] = useState(false);
+  const [bdaySaving, setBdaySaving] = useState(false);
+  const [bday, setBday] = useState({ y: new Date().getFullYear() - 20, m: 0, d: 1 });
+  const [who, setWho] = useState<BirthdayVisibility>("friends");
+  useEffect(() => {
+    const b = parseBirthday(mine?.birthday);
+    if (b) setBday(b);
+    if (mine) setWho(mine.visibility);
+  }, [mine]);
 
   useEffect(() => {
     if (!profile) return;
@@ -151,13 +164,67 @@ export default function EditProfile() {
             autoCapitalize={f.key === "website" ? "none" : "sentences"}
           />
         ))}
+        <PressableScale onPress={() => setBdayOpen(true)} style={[styles.bdayRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
+          <Icon name="Cake" size={20} color={colors.foreground} />
+          <View style={{ flex: 1 }}>
+            <Text variant="body">Birthday</Text>
+            <Text variant="second" tone="muted">
+              {mine?.birthday
+                ? `${new Date(`${mine.birthday}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })} · ${VISIBILITY.find((v) => v.value === mine.visibility)?.label ?? "Friends"}`
+                : "Add your birthday"}
+            </Text>
+          </View>
+          <Icon name="ChevronRight" size={18} color={colors.mutedForeground} />
+        </PressableScale>
         <Button label="Save" full loading={saving} onPress={save} />
       </View>
+      <Sheet open={bdayOpen} onClose={() => setBdayOpen(false)} height="fit">
+        <View style={{ paddingHorizontal: 20, gap: 16, paddingBottom: 12 }}>
+          <Text variant="sectionTitle">Your birthday</Text>
+          <BirthdayWheels value={bday} onChange={setBday} />
+          <VisibilityChoice value={who} onChange={setWho} />
+          <Button
+            label="Save birthday"
+            full
+            loading={bdaySaving}
+            onPress={async () => {
+              setBdaySaving(true);
+              try {
+                await saveMyBirthday(me, formatBirthday(bday.y, bday.m, bday.d), who);
+                qc.invalidateQueries({ queryKey: ["my-birthday", me] });
+                setBdayOpen(false);
+                toast.show("Birthday saved");
+              } catch (e) {
+                toast.show(friendlyError(e), "error");
+              } finally {
+                setBdaySaving(false);
+              }
+            }}
+          />
+          {!!mine?.birthday && (
+            <Button
+              label="Remove birthday"
+              variant="outline"
+              full
+              onPress={async () => {
+                try {
+                  await saveMyBirthday(me, null, who);
+                  qc.invalidateQueries({ queryKey: ["my-birthday", me] });
+                  setBdayOpen(false);
+                } catch (e) {
+                  toast.show(friendlyError(e), "error");
+                }
+              }}
+            />
+          )}
+        </View>
+      </Sheet>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  bdayRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   cover: { height: 150, borderRadius: radius.card, overflow: "hidden", justifyContent: "flex-end", alignItems: "flex-end", padding: 10 },
   coverTag: {
     flexDirection: "row",

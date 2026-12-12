@@ -166,7 +166,12 @@ export default function ProfilePage() {
 
               <View style={styles.actions}>
                 {rel === "self" ? (
-                  <Button label="Edit profile" icon="Pencil" variant="soft" full onPress={() => router.push("/settings/profile")} />
+                  <>
+                    <View style={{ flex: 1 }}>
+                      <Button label="Edit profile" icon="Pencil" variant="soft" full onPress={() => router.push("/settings/profile")} />
+                    </View>
+                    <Button label="My code" icon="QrCode" variant="soft" onPress={() => router.push("/qr")} />
+                  </>
                 ) : rel === "friends" ? (
                   <>
                     <Button label="Friends" icon="UserCheck" variant="soft" onPress={() => setMenu(true)} />

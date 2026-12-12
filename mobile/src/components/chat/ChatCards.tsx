@@ -9,12 +9,14 @@ import * as FS from "expo-file-system/legacy";
 import * as IntentLauncher from "expo-intent-launcher";
 import { smallPhoto } from "@shared/photo-sizes";
 import { PressableScale } from "@/components/PressableScale";
+import { MapView } from "@/components/MapView";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { VideoFrame } from "@/components/video/VideoFrame";
 import { openShared, useSharedPreview, type SharedRef } from "@/lib/shared-links";
 import { useMessageVotes, type ChatPoll } from "@/lib/message-votes";
 import { supabase } from "@/lib/supabase";
+import { stopLive, useLiveRow, useLiveShare } from "@/lib/live-location";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts } from "@/theme/tokens";
@@ -232,28 +234,30 @@ export function LocationCard({ lat, lng, mine, onHold }: { lat: number; lng: num
   const { colors } = useTheme();
   const fg = mine ? "#fff" : colors.foreground;
   const sub = mine ? "rgba(255,255,255,0.72)" : colors.mutedForeground;
-  const open = () =>
-    Linking.openURL(`geo:${lat},${lng}?q=${lat},${lng}`).catch(() => Linking.openURL(`https://maps.google.com/?q=${lat},${lng}`));
+  const open = () => router.push({ pathname: "/live-map", params: { lat: String(lat), lng: String(lng) } });
   return (
     <PressableScale
       scaleTo={0.98}
       accessibilityRole="button"
-      accessibilityLabel="Location. Open in Maps"
+      accessibilityLabel="Location. Open the map"
       onPress={open}
       onLongPress={onHold}
       delayLongPress={320}
       style={[styles.file, { backgroundColor: mine ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)" }]}
     >
-      <View style={[styles.fileIcon, { backgroundColor: "#34A853" }]}>
-        <Icon name="MapPin" size={22} color="#fff" solid />
-      </View>
-      <View style={{ flexShrink: 1, gap: 2 }}>
-        <Text style={styles.who} color={fg}>
-          Location
-        </Text>
-        <Text variant="second" color={sub} style={{ fontSize: 12 }}>
-          Tap to open in Maps
-        </Text>
+      <View style={{ gap: 8 }}>
+        <MapView lat={lat} lng={lng} width={232} height={120} zoom={15} radius={10} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Icon name="MapPin" size={18} color={mine ? "#fff" : "#34A853"} solid />
+          <View style={{ flexShrink: 1 }}>
+            <Text style={styles.who} color={fg}>
+              Location
+            </Text>
+            <Text variant="second" color={sub} style={{ fontSize: 12 }}>
+              Tap to see the map
+            </Text>
+          </View>
+        </View>
       </View>
     </PressableScale>
   );
@@ -378,4 +382,45 @@ const styles = StyleSheet.create({
   contactTop: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10 },
   contactActions: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth },
   contactAction: { flex: 1, textAlign: "center", paddingVertical: 10, fontFamily: fonts.sansSemiBold, fontSize: 14 },
+  contactBtn: { alignItems: "center", paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255,255,255,0.18)" },
 });
+
+/** Live location: moves as the person does, until it ends; a tap opens the latest place in Maps. */
+export function LiveLocationCard({ id, lat, lng, mine, onHold }: { id: string; lat: number; lng: number; mine: boolean; onHold?: () => void }) {
+  const { colors } = useTheme();
+  const { row, live } = useLiveRow(id);
+  const sharing = useLiveShare();
+  const fg = mine ? "#fff" : colors.foreground;
+  const sub = mine ? "rgba(255,255,255,0.72)" : colors.mutedForeground;
+  const at = row ? { lat: row.lat, lng: row.lng } : { lat, lng };
+  const open = () => router.push({ pathname: "/live-map", params: { lat: String(at.lat), lng: String(at.lng), id } });
+  const until = row ? new Date(row.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  const ago = row ? Math.max(0, Math.round((Date.now() - Date.parse(row.updated_at)) / 60_000)) : 0;
+  return (
+    <View style={[styles.contact, { backgroundColor: mine ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)" }]}>
+      <PressableScale scaleTo={0.98} onPress={open} onLongPress={onHold} delayLongPress={320} style={{ padding: 6, paddingBottom: 0 }} accessibilityLabel="Live location. Open the map">
+        <MapView lat={at.lat} lng={at.lng} width={238} height={120} zoom={15} live={live} radius={10} />
+      </PressableScale>
+      <PressableScale scaleTo={0.98} onPress={open} onLongPress={onHold} delayLongPress={320} style={styles.contactTop} accessibilityLabel="Live location details">
+        <View style={[styles.fileIcon, { backgroundColor: live ? "#34A853" : mine ? "rgba(255,255,255,0.16)" : colors.secondary }]}>
+          <Icon name="MapPin" size={22} color={live ? "#fff" : sub} solid={live} />
+        </View>
+        <View style={{ flexShrink: 1, gap: 2 }}>
+          <Text style={styles.who} color={fg}>
+            {live ? "Live location" : "Live location ended"}
+          </Text>
+          <Text variant="second" color={sub} style={{ fontSize: 12 }}>
+            {live ? `Until ${until} · ${ago < 1 ? "updated just now" : `updated ${ago} min ago`}` : "Tap to see the last place"}
+          </Text>
+        </View>
+      </PressableScale>
+      {mine && live && sharing?.id === id && (
+        <PressableScale scaleTo={0.97} onPress={() => stopLive()} style={styles.contactBtn}>
+          <Text variant="second" color="#FFB4A8" style={{ fontFamily: "Figtree-SemiBold" }}>
+            Stop sharing
+          </Text>
+        </PressableScale>
+      )}
+    </View>
+  );
+}

@@ -155,6 +155,12 @@ export function ChatSettings({ open, onClose }: { open: boolean; onClose: () => 
           second="On mobile data, photos people send wait for a tap before they download"
           trailing={<Switch label="Photos on Wi-Fi only" value={prefs.chatPhotosWifiOnly} onChange={(v) => setPref("chatPhotosWifiOnly", v)} />}
         />
+        <Row
+          icon="Video"
+          label="Videos on Wi-Fi only"
+          second="In chats and group chats, videos wait for a tap before they download on mobile data"
+          trailing={<Switch label="Videos on Wi-Fi only" value={prefs.chatVideosWifiOnly} onChange={(v) => setPref("chatVideosWifiOnly", v)} />}
+        />
       </ScrollView>
     </Sheet>
   );

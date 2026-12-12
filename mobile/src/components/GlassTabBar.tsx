@@ -1,4 +1,5 @@
 import { BlurView } from "expo-blur";
+import { haptic } from "@/lib/haptics";
 import { router } from "expo-router";
 import { useEffect, useState, type ComponentRef, type RefObject } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -150,6 +151,7 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
   });
 
   const press = (tab: TabName) => {
+    haptic.select();
     if (tab === active) return emitTabReselect(tab);
     const col = COLUMNS.indexOf(tab);
     over.value = col;

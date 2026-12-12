@@ -9,6 +9,10 @@ import { isOnline } from "@/lib/presence";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { albumable, Bubble } from "@/components/chat/Bubble";
+import { takeSharedForChat } from "@/lib/share-in";
+import { LIVE_DURATIONS, startLive, stopLive, useLiveShare } from "@/lib/live-location";
+import { setNoScreenshots, useChatPrivacy } from "@/lib/chat-privacy";
+import { canLock, unlock } from "@/lib/biometrics";
 import { AttachSheet, type AttachItem, type AttachResult, type PickedDoc } from "@/components/chat/AttachPicker";
 import { ChatCamera } from "@/components/chat/ChatCamera";
 import { MediaEditor } from "@/components/chat/MediaEditor";
@@ -33,7 +37,9 @@ import { storyReplyOf } from "@shared/story-reply";
 import { sharedOf } from "@/lib/shared-links";
 import { WallpaperSheet, WallpaperView } from "@/components/chat/Wallpaper";
 import { themeColor, themeLabel, useChatMute, useChatTheme, useWallpaper } from "@/lib/chat-look";
-import { usePrefs } from "@/lib/prefs";
+import { getPrefs, setPref, usePrefs } from "@/lib/prefs";
+import { useNoScreenshots } from "@/lib/no-screenshots";
+import { Button } from "@/components/Button";
 import { useQueryClient } from "@tanstack/react-query";
 import * as ImageManipulator from "expo-image-manipulator";
 import { MediaViewer, OnceLayer, type Viewing } from "@/components/chat/MediaViewer";
@@ -90,7 +96,7 @@ const dayLabel = (d: Date) => {
 
 /** A conversation: bubbles grouped by sender, dates as small pills, a composer that grows. */
 export default function Chat() {
-  const { id, text: preset } = useLocalSearchParams<{ id: string; text?: string }>();
+  const { id, text: preset, shared } = useLocalSearchParams<{ id: string; text?: string; shared?: string }>();
   const me = useUserId()!;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -105,6 +111,37 @@ export default function Chat() {
   };
   const qc = useQueryClient();
   const prefs = usePrefs();
+  // Screenshot blocking for this chat (either person can switch it on, for both phones).
+  const privacy = useChatPrivacy(me, id);
+  useNoScreenshots(privacy.no_screenshots);
+  // A chat you locked asks for your fingerprint before it shows.
+  const chatLocked = prefs.lockedChats.includes(id);
+  const [unlocked, setUnlocked] = useState(() => !getPrefs().lockedChats.includes(id));
+  const openLocked = async () => {
+    if (await unlock("Open this chat")) setUnlocked(true);
+  };
+  useEffect(() => {
+    if (chatLocked && !unlocked) openLocked();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toggleChatLock = async () => {
+    const on = !chatLocked;
+    if (on && !(await canLock())) return toast.show("Set up a fingerprint, face or screen lock on your phone first.", "error");
+    if (!(await unlock(on ? "Lock this chat" : "Unlock this chat"))) return;
+    const list = getPrefs().lockedChats.filter((x) => x !== id);
+    setPref("lockedChats", on ? [...list, id] : list);
+    setUnlocked(true);
+    toast.show(on ? "This chat now asks for your fingerprint" : "Chat lock turned off");
+  };
+  const toggleScreenshots = async () => {
+    const on = !privacy.no_screenshots;
+    try {
+      await setNoScreenshots(me, id, on);
+      toast.show(on ? "Screenshots are blocked in this chat for both of you" : "Screenshots allowed again");
+    } catch {
+      toast.show(privacy.ready ? "Couldn't change that. Try again." : "This needs a small server update first.", "error");
+    }
+  };
   const chatTheme = useChatTheme(me, id);
   const tint = themeColor(chatTheme?.theme);
   const wallpaper = useWallpaper(id);
@@ -225,6 +262,7 @@ export default function Chat() {
   const send = async () => {
     const body = text.trim();
     if (!body) return;
+    haptic.send();
     setText("");
     if (editing) {
       const target = editing;
@@ -291,11 +329,23 @@ export default function Chat() {
   const [editing2, setEditing2] = useState<AttachItem | null>(null);
   const [polling, setPolling] = useState(false);
   // Your location, as the web sends it (a Maps link), after a quick yes.
+  const [locating, setLocating] = useState(false);
+  const sharingLive = useLiveShare();
+  const shareLive = async (minutes: number) => {
+    setLocating(false);
+    try {
+      toast.show("Finding where you are…");
+      const content = await startLive(me, id, shownName || "them", minutes);
+      thread.send({ content, reply_to: replyTo?.id ?? null }).catch((e) => toast.show((e as Error).message, "error"));
+      setReplyTo(null);
+    } catch (e) {
+      toast.show((e as Error).message || "Couldn't share your live location.", "error");
+    }
+  };
   const sendLocation = async () => {
+    setLocating(false);
     const perm = await Location.requestForegroundPermissionsAsync();
     if (!perm.granted) return toast.show("Allow Ember to use your location in your phone's settings, then try again.", "error");
-    const ok = await confirm({ title: "Send your location?", body: `${shownName || "They"} will see where you are now.`, confirm: "Send" });
-    if (!ok) return;
     try {
       toast.show("Finding where you are…");
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -380,6 +430,22 @@ export default function Chat() {
       prev = job;
     });
   };
+
+  // Photos and videos shared into Ember from another app (the "Send to" screen).
+  useEffect(() => {
+    if (shared !== "1") return;
+    const got = takeSharedForChat();
+    if (!got?.items.length) {
+      if (got?.text) setText(got.text);
+      return;
+    }
+    const t = setTimeout(() => {
+      if (got.items.length === 1) setEditing2(got.items[0]);
+      else sendAttach({ items: got.items, caption: got.text, hd: false, once: false });
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Full screen photos and videos, and opening a view-once message you were sent.
   const [viewing, setViewing] = useState<Viewing>(null);
@@ -966,6 +1032,22 @@ export default function Chat() {
           }}
         />
       )}
+      <Sheet open={locating} onClose={() => setLocating(false)} height="fit">
+        <View style={{ paddingHorizontal: space.page, paddingBottom: 8, gap: 2 }}>
+          <Text variant="sectionTitle">Location</Text>
+          <Text variant="second" tone="muted">
+            {shownName || "They"} will see where you are. Live location keeps updating as you move, even with your screen locked.
+          </Text>
+        </View>
+        <View style={{ paddingHorizontal: space.page, paddingBottom: 12 }}>
+          <Action icon="MapPin" label="Send your current location" onPress={sendLocation} />
+          {sharingLive?.other === id ? (
+            <Action icon="X" label="Stop sharing live location" danger onPress={() => (setLocating(false), stopLive())} />
+          ) : (
+            LIVE_DURATIONS.map((d) => <Action key={d.minutes} icon="Radio" label={`Share live location for ${d.label}`} onPress={() => shareLive(d.minutes)} />)
+          )}
+        </View>
+      </Sheet>
       <Sheet open={chatMenu} onClose={() => setChatMenu(false)} height="fit">
         <View style={{ paddingHorizontal: space.page, gap: 2 }}>
           <Action
@@ -992,6 +1074,22 @@ export default function Chat() {
             icon={mute.data ? "Bell" : "BellOff"}
             label={mute.data ? "Notifications muted" : "Mute notifications"}
             onPress={() => openExtra("mute")}
+          />
+          <Action
+            icon="Lock"
+            label={chatLocked ? "Chat lock · On" : "Lock this chat"}
+            onPress={() => {
+              setChatMenu(false);
+              setTimeout(toggleChatLock, 250);
+            }}
+          />
+          <Action
+            icon="EyeOff"
+            label={privacy.no_screenshots ? "Screenshots blocked · On" : "Block screenshots"}
+            onPress={() => {
+              setChatMenu(false);
+              toggleScreenshots();
+            }}
           />
           <Action
             icon="PenLine"
@@ -1067,7 +1165,7 @@ export default function Chat() {
         onSend={(items, caption, hd) => sendAttach({ items, caption, hd, once: false })}
         onDocument={sendDocument}
         onCamera={() => setCamera(true)}
-        onLocation={sendLocation}
+        onLocation={() => setTimeout(() => setLocating(true), 250)}
         onContact={sendContact}
         onPoll={() => setPolling(true)}
         to={shownName || "them"}
@@ -1148,6 +1246,17 @@ export default function Chat() {
           </View>
         </OnceLayer>
       )}
+      {chatLocked && !unlocked && (
+        <View style={[StyleSheet.absoluteFill, styles.lockCover, { backgroundColor: colors.background }]}>
+          <Icon name="Lock" size={40} color={colors.mutedForeground} />
+          <Text variant="body" tone="muted">
+            This chat is locked
+          </Text>
+          <View style={{ width: 200, marginTop: 12 }}>
+            <Button label="Unlock" full onPress={openLocked} />
+          </View>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -1193,6 +1302,7 @@ function Action({
 }
 
 const styles = StyleSheet.create({
+  lockCover: { zIndex: 60, elevation: 60, alignItems: "center", justifyContent: "center", gap: 8 },
   pinBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 12, paddingRight: 6, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   hidden: { height: 0, paddingTop: 0, paddingBottom: 0, overflow: "hidden", borderTopWidth: 0 },
   onceRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12 },

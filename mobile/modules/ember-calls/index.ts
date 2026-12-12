@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { requireOptionalNativeModule, type EventSubscription } from "expo-modules-core";
 
-type Action = { action: "answer" | "open" | "decline" | "hangup" | "hold" | "unhold" | "return"; payload: string };
+type Action = { action: "answer" | "open" | "decline" | "hangup" | "hold" | "unhold" | "return" | "button"; payload: string };
 type Native = {
   takePendingAction(): Action | null;
   showIncomingCall(callerId: string, name: string, isVideo: boolean, payload: string): void;
@@ -9,6 +9,7 @@ type Native = {
   setShowOverLockScreen(on: boolean): void;
   startOngoingCall(name: string, isVideo: boolean): void;
   stopOngoingCall(): void;
+  setHeadsetButtons?(on: boolean): void;
   setAutoPictureInPicture(enabled: boolean, width: number, height: number): void;
   enterPictureInPicture(): void;
   canRingFullScreen(): boolean;
@@ -42,6 +43,7 @@ export const nativeCalls = {
   showOverLockScreen: (on: boolean) => safe(() => native?.setShowOverLockScreen(on), undefined),
   startOngoing: (name: string, isVideo: boolean) => safe(() => native?.startOngoingCall(name, isVideo), undefined),
   stopOngoing: () => safe(() => native?.stopOngoingCall(), undefined),
+  headsetButtons: (on: boolean) => safe(() => native?.setHeadsetButtons?.(on), undefined),
   autoPip: (enabled: boolean, width = 9, height = 16) => safe(() => native?.setAutoPictureInPicture(enabled, width, height), undefined),
   enterPip: () => safe(() => native?.enterPictureInPicture(), undefined),
   canRingFullScreen: () => safe(() => native?.canRingFullScreen() ?? true, true),

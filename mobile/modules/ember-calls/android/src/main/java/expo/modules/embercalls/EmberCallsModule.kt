@@ -81,6 +81,9 @@ class EmberCallsModule : Module() {
       }
     }
 
+    /** Earbud and headset buttons answer or end calls while this is on (ringing or in a call). */
+    Function("setHeadsetButtons") { on: Boolean -> HeadsetButtons.enable(context, on) }
+
     Function("startOngoingCall") { name: String, isVideo: Boolean -> OngoingCallService.start(context, name, isVideo) }
     Function("stopOngoingCall") { OngoingCallService.stop(context) }
 

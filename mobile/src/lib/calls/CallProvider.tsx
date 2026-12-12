@@ -323,9 +323,23 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const sub = nativeCalls.onAction(({ action }) => {
       if (action === "hangup" && state.current.active) endCall("hangup");
       else if (action === "hangup" && state.current.group) leaveGroupCall("left");
+      // An earbud or headset press: answers a ringing call, or ends the one that's on.
+      else if (action === "button") {
+        if (buttons.current.incoming) buttons.current.accept();
+        else if (state.current.active) endCall("hangup");
+        else if (state.current.group) leaveGroupCall("left");
+      }
     });
     return () => sub.remove();
   }, [endCall, leaveGroupCall]);
+
+  const buttons = useRef({ incoming: false, accept: () => {} });
+  buttons.current = { incoming: !!incoming, accept };
+  const listening = !!incoming || !!active || !!group;
+  useEffect(() => {
+    nativeCalls.headsetButtons(listening);
+    return () => nativeCalls.headsetButtons(false);
+  }, [listening]);
 
   const api = useMemo(
     () => ({ startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall, peerRinging }),

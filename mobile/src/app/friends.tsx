@@ -6,6 +6,7 @@ import { Button } from "@/components/Button";
 import { Chips } from "@/components/Chips";
 import { EmptyState } from "@/components/EmptyState";
 import { PersonRow } from "@/components/PersonRow";
+import { IconButton } from "@/components/IconButton";
 import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
@@ -56,7 +57,12 @@ export default function Friends() {
 
   const reqs = requests.data ?? [];
   return (
-    <Screen title="Friends" back padded>
+    <Screen
+      title="Friends"
+      back
+      padded
+      actions={<IconButton icon="ScanLine" label="Scan a friend's code" onPress={() => router.push({ pathname: "/qr", params: { tab: "scan" } })} />}
+    >
       <View style={{ marginHorizontal: -space.page + 14, marginBottom: 8 }}>
         <Chips
           value={filter}

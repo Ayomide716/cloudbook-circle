@@ -19,6 +19,8 @@ type Prefs = {
   typingIndicator: boolean;
   /** Chats: on mobile data, photos from others wait for a tap before they download. */
   chatPhotosWifiOnly: boolean;
+  /** Chats and group chats: on mobile data, videos from others wait for a tap. On for new people. */
+  chatVideosWifiOnly: boolean;
   /** Chats: the wallpaper behind every chat that hasn't its own (a wallpaper id, see chat-wallpaper). */
   chatWallpaper: string;
   /** Chats: a wallpaper of its own for a chat, by the other person's id. */
@@ -37,6 +39,12 @@ type Prefs = {
   memoryReminders: boolean;
   /** Memories you chose not to see again, by post id. */
   hiddenMemories: string[];
+  /** Ask for your fingerprint (or face, or phone PIN) when Ember opens. */
+  appLock: boolean;
+  /** How long Ember can be away before it locks again, in seconds (0: straight away). */
+  appLockAfter: number;
+  /** Chats that ask for your fingerprint before they open, by the other person's id. */
+  lockedChats: string[];
 };
 
 const DEFAULTS: Prefs = {
@@ -48,6 +56,7 @@ const DEFAULTS: Prefs = {
   chatHd: false,
   typingIndicator: true,
   chatPhotosWifiOnly: false,
+  chatVideosWifiOnly: true,
   chatWallpaper: "plain",
   chatWallpapers: {},
   nicknames: {},
@@ -57,6 +66,9 @@ const DEFAULTS: Prefs = {
   birthdayReminders: true,
   memoryReminders: true,
   hiddenMemories: [],
+  appLock: false,
+  appLockAfter: 60,
+  lockedChats: [],
 };
 const KEY = "ember.prefs";
 let state: Prefs = DEFAULTS;

@@ -21,9 +21,9 @@ import { PressableScale } from "../PressableScale";
 import { Text } from "../Text";
 import { useToast } from "../Toast";
 import { ChatVideo } from "./ChatVideo";
-import { contactOf, locationOf, readPoll } from "@/lib/message-votes";
+import { contactOf, liveOf, locationOf, readPoll } from "@/lib/message-votes";
 import { useUserId } from "@/lib/session";
-import { ContactCard, FileCard, LocationCard, MessageQuote, PollCard, openRepliedStory, readFile, SharedCard, StoryQuote } from "./ChatCards";
+import { ContactCard, FileCard, LiveLocationCard, LocationCard, MessageQuote, PollCard, openRepliedStory, readFile, SharedCard, StoryQuote } from "./ChatCards";
 import { Ticks } from "./Ticks";
 import { VoicePlayer } from "./VoicePlayer";
 
@@ -123,7 +123,8 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   const me = useUserId() ?? "";
   const doc = !m.deleted_at ? readFile(m.file) : null;
   const poll = !m.deleted_at ? readPoll(m.poll) : null;
-  const place = !m.deleted_at ? locationOf(m.content) : null;
+  const live = !m.deleted_at ? liveOf(m.content) : null;
+  const place = !m.deleted_at && !live ? locationOf(m.content) : null;
   const person = !m.deleted_at ? contactOf(m.content) : null;
   // Cards inside the bubble (a shared post, a story, a file) open the hold menu too.
   const hold = () => {
@@ -139,7 +140,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   const video = !grid && !!media && isVideoMsg(m);
   const photo = media && !video && !grid ? media : null;
   // "GIF" and the other stand-ins for a picture aren't shown as words under it.
-  const words = (doc && m.content.startsWith("📄")) || poll || place || person ? "" : story ? story.text : shared ? shared.note : media && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
+  const words = (doc && m.content.startsWith("📄")) || poll || place || live || person ? "" : story ? story.text : shared ? shared.note : media && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
   // Who wrote the message this one quotes: you, or the other person.
   const quotedMine = quoted ? (quoted.sender_id === m.sender_id) === mine : false;
   const r = 20;
@@ -263,6 +264,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
             {doc && <FileCard file={doc} mine={mine} onHold={hold} />}
             {poll && <PollCard messageId={m.id} poll={poll} me={me} mine={mine} onHold={hold} />}
             {place && <LocationCard lat={place.lat} lng={place.lng} mine={mine} onHold={hold} />}
+            {live && <LiveLocationCard id={live.id} lat={live.lat} lng={live.lng} mine={mine} onHold={hold} />}
             {person && <ContactCard name={person.name} phone={person.phone} mine={mine} onHold={hold} />}
             {sticker && (
               <Image
@@ -283,7 +285,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 {metaOnPhoto}
               </AlbumGrid>
             )}
-            {video && <ChatVideo uri={media!} progressKey={m._local ? media : null} onHold={hold} onOpen={onOpenMedia ? () => onOpenMedia({ uri: media!, video: true }) : undefined} />}
+            {video && <ChatVideo uri={media!} mine={mine} progressKey={m._local ? media : null} onHold={hold} onOpen={onOpenMedia ? () => onOpenMedia({ uri: media!, video: true }) : undefined} />}
             {once ? (
               <OnceRow kind={once} mine={mine} opened={!!m.view_once_opened_at} fg={fg} />
             ) : m.deleted_at ? (

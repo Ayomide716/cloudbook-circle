@@ -120,9 +120,10 @@ export default function Compose() {
     });
   };
 
-  const { add } = useLocalSearchParams<{ add?: string }>();
+  const { add, text: sharedWords } = useLocalSearchParams<{ add?: string; text?: string }>();
   useEffect(() => {
     const pending = takePendingPhotos();
+    if (typeof sharedWords === "string" && sharedWords) setText(sharedWords);
     if (pending.length) addPhotos(pending);
     else if (add === "video") addVideo();
     else setTimeout(() => input.current?.focus(), 350);

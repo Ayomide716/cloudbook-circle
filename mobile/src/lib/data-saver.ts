@@ -50,3 +50,23 @@ export function useHoldPhoto(uri: string | null, mine: boolean) {
   // Local files (still sending) are already on the phone.
   return !!uri && !mine && wifiOnly && onCellular && !loaded.has(uri) && /^https?:/.test(uri);
 }
+
+/** Whether a video from someone else should wait for a tap (on mobile data, with the setting on). */
+export function useHoldVideo(uri: string | null, mine: boolean) {
+  const wifiOnly = usePrefs().chatVideosWifiOnly;
+  const onCellular = useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => cellular
+  );
+  useSyncExternalStore(
+    (l) => {
+      loadListeners.add(l);
+      return () => loadListeners.delete(l);
+    },
+    () => version
+  );
+  return !!uri && !mine && wifiOnly && onCellular && !loaded.has(uri) && /^https?:/.test(uri);
+}

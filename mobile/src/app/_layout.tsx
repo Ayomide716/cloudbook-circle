@@ -18,10 +18,13 @@ import { SessionProvider, useSession } from "@/lib/session";
 import { initSentry, wrapRoot } from "@/lib/sentry";
 import { usePresence } from "@/lib/presence";
 import { setPushPath, signOut, usePush } from "@/lib/push";
+import { useShareIn } from "@/lib/share-in";
+import { usePhoneExtras } from "@/lib/phone-extras";
 import { useBanCheck } from "@/lib/admin";
 import { WhatsNew } from "@/components/WhatsNew";
 import { NewAppVersion } from "@/components/NewAppVersion";
 import { ReportSheet } from "@/components/ReportSheet";
+import { AppLock } from "@/components/AppLock";
 import { setViewer } from "@/lib/views";
 import { Alert } from "react-native";
 import { preloadSounds } from "@/lib/sounds";
@@ -80,6 +83,8 @@ function Shell() {
   setViewer(session?.user.id ?? null);
   const signedIn = !!session;
   usePush(signedIn);
+  useShareIn(signedIn);
+  usePhoneExtras(session?.user.id ?? null);
   usePresence(session?.user.id ?? null);
   useBanCheck(session?.user.id, () => {
     signOut().finally(() =>
@@ -120,6 +125,9 @@ function Shell() {
             <Stack.Screen name="search" options={{ animation: "fade" }} />
             <Stack.Screen name="explore" />
             <Stack.Screen name="memories" />
+            <Stack.Screen name="share" options={{ animation: "slide_from_bottom" }} />
+            <Stack.Screen name="live-map" />
+            <Stack.Screen name="qr" options={{ animation: "slide_from_bottom", contentStyle: { backgroundColor: "#000" } }} />
             <Stack.Screen
               name="wrapped"
               options={{ animation: "fade_from_bottom", gestureEnabled: false, contentStyle: { backgroundColor: "#141210" } }}
@@ -171,6 +179,7 @@ function Shell() {
       {signedIn && ready && <WhatsNew />}
       {signedIn && ready && <NewAppVersion />}
       <ReportSheet />
+      <AppLock signedIn={signedIn} />
       <StatusBar style="auto" />
       <SplashOverlay />
     </>

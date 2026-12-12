@@ -14,6 +14,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      chat_privacy: {
+        Row: { user_a: string; user_b: string; no_screenshots: boolean; updated_by: string | null; updated_at: string }
+        Insert: { user_a: string; user_b: string; no_screenshots?: boolean; updated_by?: string | null; updated_at?: string }
+        Update: { user_a?: string; user_b?: string; no_screenshots?: boolean; updated_by?: string | null; updated_at?: string }
+        Relationships: []
+      }
+      live_locations: {
+        Row: {
+          id: string
+          user_id: string
+          shared_with: string
+          lat: number
+          lng: number
+          accuracy: number | null
+          started_at: string
+          updated_at: string
+          expires_at: string
+          stopped: boolean
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          shared_with: string
+          lat: number
+          lng: number
+          accuracy?: number | null
+          started_at?: string
+          updated_at?: string
+          expires_at: string
+          stopped?: boolean
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          shared_with?: string
+          lat?: number
+          lng?: number
+          accuracy?: number | null
+          started_at?: string
+          updated_at?: string
+          expires_at?: string
+          stopped?: boolean
+        }
+        Relationships: []
+      }
       ad_campaigns: {
         Row: {
           budget_credits: number

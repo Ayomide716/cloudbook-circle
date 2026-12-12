@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/components/Text";
 import { useUploadStage } from "@/lib/upload-progress";
+import { loadPhoto, useHoldVideo } from "@/lib/data-saver";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Icon } from "@/icons/Icon";
 import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
@@ -12,9 +13,23 @@ import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
  * A video sent in a chat: its first frame with a play button. A tap opens it full screen (as on
  * WhatsApp) when the chat gives an onOpen; otherwise it plays in place.
  */
-export function ChatVideo({ uri, onOpen, onHold, progressKey }: { uri: string; onOpen?: () => void; onHold?: () => void; progressKey?: string | null }) {
+export function ChatVideo({
+  uri,
+  onOpen,
+  onHold,
+  progressKey,
+  mine = false,
+}: {
+  uri: string;
+  onOpen?: () => void;
+  onHold?: () => void;
+  progressKey?: string | null;
+  mine?: boolean;
+}) {
   const stage = useUploadStage(progressKey);
-  const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
+  // Data saver: on mobile data a video from someone else waits for a tap before it downloads.
+  const waiting = useHoldVideo(uri, mine);
+  const player = useVideoPlayer(waiting ? null : { uri, useCaching: true }, (p) => {
     p.loop = false;
   });
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
@@ -41,6 +56,25 @@ export function ChatVideo({ uri, onOpen, onHold, progressKey }: { uri: string; o
     };
   }, [player]);
   const width = ratio >= 1 ? 250 : 210;
+  if (waiting) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Download video"
+        onPress={() => loadPhoto(uri)}
+        onLongPress={onHold}
+        delayLongPress={320}
+        style={[styles.box, styles.waiting, { width, height: width / ratio }]}
+      >
+        <View style={styles.waitBadge}>
+          <Icon name="Download" size={22} color="#fff" />
+        </View>
+        <Text style={styles.badgeText} color="#fff">
+          Video · tap to download
+        </Text>
+      </Pressable>
+    );
+  }
   return (
     <View style={[styles.box, { width, height: width / ratio }]}>
       <VideoView
@@ -97,6 +131,8 @@ export function ChatVideo({ uri, onOpen, onHold, progressKey }: { uri: string; o
 }
 
 const styles = StyleSheet.create({
+  waiting: { backgroundColor: "#2A2724", alignItems: "center", justifyContent: "center", gap: 8 },
+  waitBadge: { width: 48, height: 48, borderRadius: 24, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
   uploading: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.35)" },
   length: {
     position: "absolute",

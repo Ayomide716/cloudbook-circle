@@ -56,6 +56,14 @@ export function locationOf(content: string): { lat: number; lng: number } | null
 }
 export const locationMessage = (lat: number, lng: number) => `📍 My location\nhttps://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
 
+/** Live location: "📍 Live location\nhttps://maps.google.com/?q=lat,lng#ember-live=<id>" (a map link on the web). */
+export function liveOf(content: string): { id: string; lat: number; lng: number } | null {
+  const m = content.match(/^📍 Live location[^\n]*\nhttps:\/\/maps\.google\.com\/\?q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)#ember-live=([0-9a-f-]{36})\s*$/);
+  return m ? { lat: Number(m[1]), lng: Number(m[2]), id: m[3] } : null;
+}
+export const liveMessage = (id: string, lat: number, lng: number) =>
+  `📍 Live location\nhttps://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}#ember-live=${id}`;
+
 /** A phone contact: "👤 Name\n+234 800 000 0000" (shows as text on the web). */
 export function contactOf(content: string): { name: string; phone: string } | null {
   const m = content.match(/^👤 ([^\n]{1,100})\n(\+?[\d ()-]{5,24})\s*$/);

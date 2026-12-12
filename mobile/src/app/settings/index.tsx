@@ -11,6 +11,15 @@ import { Screen } from "@/components/Screen";
 import { Group, Row } from "@/components/settings/Group";
 import { Sheet } from "@/components/Sheet";
 import { Switch } from "@/components/Switch";
+import { canLock, unlock } from "@/lib/biometrics";
+import { scheduleReminders } from "@/lib/reminders";
+
+const LOCK_AFTER = [
+  { value: 0, label: "Straight away" },
+  { value: 60, label: "After 1 minute" },
+  { value: 300, label: "After 5 minutes" },
+  { value: 1800, label: "After 30 minutes" },
+];
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
@@ -31,6 +40,19 @@ import { fonts, radius, space } from "@/theme/tokens";
 
 /** Settings: your profile card, then groups of rows; the one red action is last. */
 export default function Settings() {
+  const toggleLock = async (on: boolean) => {
+    if (!on) {
+      // Turning it off asks too, so someone holding your phone can't.
+      if (await unlock("Turn off fingerprint lock")) setPref("appLock", false);
+      return;
+    }
+    if (!(await canLock())) {
+      toast.show("Set up a fingerprint, face or screen lock in your phone's settings first.", "error");
+      return;
+    }
+    if (await unlock("Turn on fingerprint lock")) setPref("appLock", true);
+  };
+
   const { colors, pref, setPref: setTheme } = useTheme();
   const prefs = usePrefs();
   const profile = useMyProfile().data;
@@ -173,7 +195,61 @@ export default function Settings() {
         />
       </Group>
 
+      <Group title="REMINDERS" index={4}>
+        <Row
+          icon="Cake"
+          label="Friends' birthdays"
+          second="A note at 9 AM when a friend has a birthday"
+          trailing={
+            <Switch
+              label="Friends' birthdays"
+              value={prefs.birthdayReminders}
+              onChange={(v) => {
+                setPref("birthdayReminders", v);
+                if (me) scheduleReminders(me, true).catch(() => {});
+              }}
+            />
+          }
+        />
+        <Row
+          icon="History"
+          label="Memories"
+          second="A note at 9:30 AM on days you have memories"
+          trailing={
+            <Switch
+              label="Memories"
+              value={prefs.memoryReminders}
+              onChange={(v) => {
+                setPref("memoryReminders", v);
+                if (me) scheduleReminders(me, true).catch(() => {});
+              }}
+            />
+          }
+        />
+      </Group>
+
       <Group title="PRIVACY" index={5}>
+        <Row
+          icon="Lock"
+          label="Fingerprint lock"
+          second={
+            prefs.appLock
+              ? `Ember asks for your fingerprint or face when it opens${prefs.appLockAfter ? ` and after ${prefs.appLockAfter >= 60 ? `${prefs.appLockAfter / 60} min` : `${prefs.appLockAfter} s`} away` : ""}`
+              : "Ask for your fingerprint, face or phone PIN to open Ember"
+          }
+          trailing={<Switch label="Fingerprint lock" value={prefs.appLock} onChange={toggleLock} />}
+        />
+        {prefs.appLock && (
+          <Row
+            icon="Timer"
+            label="Lock after"
+            second={LOCK_AFTER.find((o) => o.value === prefs.appLockAfter)?.label ?? "1 minute"}
+            onPress={() => {
+              const i = LOCK_AFTER.findIndex((o) => o.value === prefs.appLockAfter);
+              setPref("appLockAfter", LOCK_AFTER[(i + 1) % LOCK_AFTER.length].value);
+            }}
+          />
+        )}
         <Row
           icon="RefreshCw"
           label="Let others share to their story"

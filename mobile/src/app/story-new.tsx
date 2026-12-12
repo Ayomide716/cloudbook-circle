@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { Image as RNImage, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import {
   GestureDetector,
   useExclusiveGestures,
@@ -16,6 +16,7 @@ import {
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, ZoomIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
+import { takeSharedForStory } from "@/lib/share-in";
 import { POST_BACKGROUNDS } from "@shared/post-backgrounds";
 import { Avatar } from "@/components/Avatar";
 import { StoryGallery } from "@/components/stories/StoryGallery";
@@ -121,6 +122,19 @@ export default function NewStory() {
     setCaption("");
     setMode("edit");
   };
+  // A photo or video shared into Ember from another app opens straight in the editor.
+  useEffect(() => {
+    const shared = takeSharedForStory();
+    if (!shared) return;
+    if (shared.video) startWith({ type: "video", uri: shared.uri, mime: shared.mime, width: 1080, height: 1920, duration: 0 });
+    else
+      RNImage.getSize(
+        shared.uri,
+        (width, height) => startWith({ type: "image", uri: shared.uri, mime: shared.mime, width, height, duration: 0 }),
+        () => startWith({ type: "image", uri: shared.uri, mime: shared.mime, width: 1080, height: 1920, duration: 0 })
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const startOver = () => {
     setMedia(null);
     setItems([]);
