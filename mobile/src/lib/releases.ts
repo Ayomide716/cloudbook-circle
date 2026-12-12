@@ -14,6 +14,7 @@ export const RELEASES: Release[] = [
     highlights: [
       'Under a post you now see which friends reacted, like "Tunde and 99 others". Tap it to see everyone who reacted',
       "Boost your reels, not only your posts: open a reel's ⋯ menu and tap Boost reel",
+      "Joined before Ember asked for your birthday or where you live? A card on Home lets you add what's missing, one thing at a time",
       "Swiping a full screen video away now just closes it. To keep watching in a corner, tap the new mini player button",
       "Only one video plays at a time: starting another one closes the mini player",
       "Ads paid by card or transfer through Flutterwave start running as soon as the payment is confirmed",

@@ -23,6 +23,7 @@ import { LoadError } from "@/components/LoadError";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
 import { StoriesRow } from "@/components/stories/StoriesRow";
 import { AnnouncementCard, BirthdaysCard, MemoriesCard } from "@/components/home/HomeCards";
+import { FinishProfileCard } from "@/components/home/FinishProfile";
 import { scheduleReminders } from "@/lib/reminders";
 import { NewPostsPill } from "@/components/post/NewPostsPill";
 import { VideoFocus } from "@/components/post/FeedVideo";
@@ -107,8 +108,8 @@ export default function Home() {
   const onScreen = useScreenActive("/");
   const [inView, setInView] = useState<string | null>(null);
   const onViewable = useRef(({ viewableItems }: { viewableItems: { item: FeedItem; isViewable: boolean }[] }) => {
-    const v = viewableItems.find((t) =>
-      t.isViewable && t.item && (isAd(t.item) ? t.item.media.some((m) => m.type === "video") : !!t.item.video_url)
+    const v = viewableItems.find(
+      (t) => t.isViewable && t.item && (isAd(t.item) ? t.item.media.some((m) => m.type === "video") : !!t.item.video_url)
     );
     setInView(v ? v.item.id : null);
   }).current;
@@ -181,6 +182,7 @@ export default function Home() {
         />
       </View>
       {userId && <AnnouncementCard />}
+      {userId && <FinishProfileCard me={userId} />}
       {userId && <BirthdaysCard me={userId} />}
       {userId && <MemoriesCard me={userId} />}
     </View>
