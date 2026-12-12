@@ -16,8 +16,10 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Where Flutterwave sends people after paying; the app checks the ad again when they come back.
-const RETURN_URL = "https://ayo-chat-xi.vercel.app/";
+// After paying, Flutterwave sends the browser to flutterwave-webhook's return address: it checks
+// the payment with Flutterwave and hands straight back to the Ember app (ember://pay-return), so
+// the payment window closes into the app instead of landing on Ember's website.
+const returnUrl = (base: string, adId: string) => `${base}/functions/v1/flutterwave-webhook?back=${adId}`;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -102,7 +104,7 @@ Deno.serve(async (req) => {
       tx_ref: txRef,
       amount: ad.price,
       currency: "NGN",
-      redirect_url: RETURN_URL,
+      redirect_url: returnUrl(url, ad.id),
       customer: { email: user.email ?? `${user.id}@users.ember.app` },
       customizations: { title: "Ember ad", description: ad.headline.slice(0, 80) },
       meta: { ad_id: ad.id },

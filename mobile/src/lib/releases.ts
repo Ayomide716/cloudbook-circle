@@ -2,11 +2,20 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 17;
+export const CURRENT_UPDATE = 18;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 18,
+    date: "Dec 12, 2026",
+    title: "Paying for ads comes back to Ember",
+    highlights: [
+      "After paying for an ad by card or transfer on Flutterwave's page, you land back on your ad in Ember, not on the website",
+      "Ember checks the payment as soon as you're back",
+    ],
+  },
   {
     update: 17,
     date: "Dec 12, 2026",

@@ -171,6 +171,7 @@ function Shell() {
             <Stack.Screen name="ads/new" options={{ animation: "slide_from_bottom" }} />
             <Stack.Screen name="ads/[id]" />
             <Stack.Screen name="ads/preview" options={{ animation: "slide_from_bottom" }} />
+            <Stack.Screen name="pay-return" options={{ animation: "none" }} />
             <Stack.Screen name="archive" />
             <Stack.Screen name="hashtag/[tag]" />
             <Stack.Screen name="create/[kind]" />

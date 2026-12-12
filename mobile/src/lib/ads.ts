@@ -260,12 +260,15 @@ export function reachLabel(r: { matched: number; low: number; high: number } | n
  * from the phone) and Flutterwave's page opens. The ad is marked paid only once the server has
  * checked the payment with Flutterwave.
  */
-export async function payByCard(adId: string) {
+export async function payByCard(adId: string): Promise<boolean> {
   const { data, error } = await supabase.functions.invoke("ad-checkout", { body: { ad_id: adId } });
   if (error) throw new Error(await checkoutProblem(error));
   const link = (data as { link?: string } | null)?.link;
   if (!link || !/^https:\/\/([a-z0-9-]+\.)*flutterwave\.com\//i.test(link)) throw new Error("Couldn't start the card payment. Please try again.");
-  await WebBrowser.openBrowserAsync(link);
+  // Flutterwave's page opens over Ember; when the payment's done it hands back to the app
+  // (ember://pay-return), which closes the page and brings you back to your ad.
+  await WebBrowser.openAuthSessionAsync(link, "ember://pay-return");
+  return checkCardPayment(adId);
 }
 
 /** The server's own reason a card payment couldn't start, in words, so it can be fixed. */

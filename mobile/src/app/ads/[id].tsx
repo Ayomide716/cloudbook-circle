@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { AdStats, StatusPill } from "@/components/ads/AdBits";
 import { AdCard } from "@/components/ads/AdCard";
@@ -32,6 +32,22 @@ export default function AdPage() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const a = ad.data;
+
+  // Opening an unpaid ad that a card payment was started for: ask once whether it went through.
+  const checkedOnOpen = useRef(false);
+  useEffect(() => {
+    const cur = ad.data;
+    if (checkedOnOpen.current || !cur || cur.paid_at || cur.admin_free || !settings?.card_payments) return;
+    checkedOnOpen.current = true;
+    checkCardPayment(cur.id)
+      .then((paid) => {
+        if (paid) {
+          toast.show("Payment received. Your ad is now in review.");
+          ad.refetch();
+        }
+      })
+      .catch(() => {});
+  }, [ad, settings?.card_payments, toast]);
 
   // Back from the card payment page: look again (the payment is confirmed by the server).
   useEffect(() => {
@@ -135,7 +151,11 @@ export default function AdPage() {
               icon="Lock"
               full
               loading={busy === "card"}
-              onPress={() => run("card", () => payByCard(a.id))}
+              onPress={() =>
+                run("card", async () => {
+                  if (await payByCard(a.id)) toast.show("Payment received. Your ad is now in review.");
+                })
+              }
             />
           )}
           {settings?.account_number ? (
