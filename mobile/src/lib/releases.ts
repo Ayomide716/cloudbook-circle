@@ -2,11 +2,20 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 18;
+export const CURRENT_UPDATE = 19;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 19,
+    date: "Dec 12, 2026",
+    title: 'No more stuck "Ember is running" notice',
+    highlights: [
+      'Fixed: the "Ember is running" notice could stay after an upload, a call or screen sharing had ended',
+      "Ember now checks each time you open it and stops anything in the background that's no longer happening",
+    ],
+  },
   {
     update: 18,
     date: "Dec 12, 2026",
@@ -17,7 +26,6 @@ export const RELEASES: Release[] = [
       "Joined before Ember asked for your birthday or where you live? A card on Home lets you add what's missing, one thing at a time",
       "Swiping a full screen video away now just closes it. To keep watching in a corner, tap the new mini player button",
       "Only one video plays at a time: starting another one closes the mini player",
-      'Fixed: the "Ember is running" notice could stay after an upload, a call or screen sharing had ended',
       "Ads paid by card or transfer through Flutterwave start running as soon as the payment is confirmed",
       "After paying, you land back on your ad in Ember, not on the website",
       "Help with a payment? Email support from Settings, or from your ad's page",
