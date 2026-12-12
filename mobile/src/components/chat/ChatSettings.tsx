@@ -31,9 +31,13 @@ export function ChatSettings({ open, onClose }: { open: boolean; onClose: () => 
   const qc = useQueryClient();
   const toast = useToast();
   const prefs = usePrefs();
+  // Both are kept on the phone (see query.ts), so the sheet opens with them at once and checks
+  // the server in the background; a switch changes at once and saves behind it.
   const privacy = useQuery({
     queryKey: ["privacy", me],
-    enabled: !!me && open,
+    // Read while the sheet is still closed, so it opens already filled in.
+    enabled: !!me,
+    staleTime: 10 * 60_000,
     queryFn: async (): Promise<Privacy> => {
       const { data } = await supabase.from("profiles").select("hide_last_seen, read_receipts").eq("id", me!).maybeSingle();
       return { hideLastSeen: !!data?.hide_last_seen, readReceipts: data?.read_receipts !== false };
@@ -52,7 +56,9 @@ export function ChatSettings({ open, onClose }: { open: boolean; onClose: () => 
   // Message notifications: the same switch as on the web (notification_preferences.messages).
   const notify = useQuery({
     queryKey: ["notify-messages", me],
-    enabled: !!me && open,
+    // Read while the sheet is still closed, so it opens already filled in.
+    enabled: !!me,
+    staleTime: 10 * 60_000,
     queryFn: async () => {
       const { data } = await supabase.from("notification_preferences").select("messages").eq("user_id", me!).maybeSingle();
       return data?.messages !== false;

@@ -34,6 +34,8 @@ type Props = {
  */
 /** The keyboard's last height, so a sheet can size itself to it before it opens. */
 let lastKeyboard = 0;
+const OPEN_MS = 240;
+const CLOSE_MS = 180;
 export const keyboardHeight = () => lastKeyboard;
 
 export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard = true, keyboard = "lift", header, children }: Props) {
@@ -46,6 +48,14 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
   const full = expandTo ? Math.max(h, Math.round(screenH * expandTo)) : h;
   const rest = full - h;
   const [mounted, setMounted] = useState(open);
+  // A tall sheet starts moving first and draws what's inside a frame later, so a long list or
+  // comments never hold up the slide. (A "fit" sheet needs its content to know its size.)
+  const [body, setBody] = useState(open);
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => setBody(true));
+    return () => cancelAnimationFrame(id);
+  }, [open]);
   const y = useSharedValue(full);
   const start = useSharedValue(0);
   const scrim = useSharedValue(0);
@@ -61,14 +71,18 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
     if (open) {
       setMounted(true);
       y.value = full;
-      if (fit && mounted && measured.value > 0) y.value = withTiming(0, { duration: 380, easing: ease.sheet });
+      // Quick on mid-range phones: about a quarter of a second up, less down.
+      if (fit && mounted && measured.value > 0) y.value = withTiming(0, { duration: OPEN_MS, easing: ease.sheet });
       else if (fit) rising.value = true;
-      else y.value = withTiming(rest, { duration: 420, easing: ease.sheet });
-      scrim.value = withTiming(1, { duration: 300 });
+      else y.value = withTiming(rest, { duration: OPEN_MS, easing: ease.sheet });
+      scrim.value = withTiming(1, { duration: 180 });
     } else if (mounted) {
-      scrim.value = withTiming(0, { duration: 220 });
-      y.value = withTiming(fit ? measured.value + 60 : full, { duration: 260, easing: Easing.in(Easing.quad) }, (done) => {
-        if (done) scheduleOnRN(setMounted, false);
+      scrim.value = withTiming(0, { duration: 160 });
+      y.value = withTiming(fit ? measured.value + 60 : full, { duration: CLOSE_MS, easing: Easing.in(Easing.quad) }, (done) => {
+        if (done) {
+          scheduleOnRN(setMounted, false);
+          scheduleOnRN(setBody, false);
+        }
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -192,7 +206,7 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
                     if (rising.value) {
                       rising.value = false;
                       y.value = measured.value;
-                      y.value = withTiming(0, { duration: 380, easing: ease.sheet });
+                      y.value = withTiming(0, { duration: OPEN_MS, easing: ease.sheet });
                     }
                   }
                 : undefined
@@ -206,7 +220,7 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
                 {header}
               </View>
             </GestureDetector>
-            {children}
+            {fit || body ? children : null}
           </Animated.View>
         </Animated.View>
       </GestureHandlerRootView>

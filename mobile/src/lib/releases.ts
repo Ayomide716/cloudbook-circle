@@ -19,7 +19,7 @@ export const RELEASES: Release[] = [
       "Photos sent together show as one album, with a thin frame and the time on the photo",
       "Each chat has its own theme colour, wallpaper, mute, search, shared photos and links, and a nickname only you see",
       "Chat settings in one place, from the gear on Chats: read receipts, last seen, typing, notifications and media",
-      "Smoother voice recording",
+      "Smoother voice recording, and quicker sheets, menus and settings",
       "Groups: only members can post, and admins can choose who posts and approve posts first",
       "Watch videos and story archive tiles show a picture from the video",
       "This page: what's new and which update you're on",

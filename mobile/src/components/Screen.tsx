@@ -93,7 +93,7 @@ export function Screen({ title, back, actions, tab, padded = false, children }: 
         showsVerticalScrollIndicator={false}
       >
         <Animated.View
-          entering={FadeInUp.duration(420)
+          entering={FadeInUp.duration(240)
             .easing(ease.out)
             .withInitialValues({ transform: [{ translateY: 6 }] })}
           style={[styles.bigTitle, inline && styles.titleRow, bigTitle]}
