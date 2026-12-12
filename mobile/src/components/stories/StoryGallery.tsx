@@ -29,13 +29,14 @@ export function StoryGallery({ onText, onPick, onClose }: { onText: () => void; 
   const [after, setAfter] = useState<string | undefined>();
   const [more, setMore] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
+  const [onlyVideos, setOnlyVideos] = useState(false);
   const cell = (width - GAP * 2) / 3;
 
   const load = async (cursor?: string) => {
     const page = await MediaLibrary.getAssetsAsync({
       first: 60,
       after: cursor,
-      mediaType: [MediaLibrary.MediaType.photo, MediaLibrary.MediaType.video],
+      mediaType: onlyVideos ? [MediaLibrary.MediaType.video] : [MediaLibrary.MediaType.photo, MediaLibrary.MediaType.video],
       sortBy: [[MediaLibrary.SortBy.creationTime, false]],
     });
     setAssets((cur) => (cursor ? [...cur, ...page.assets] : page.assets));
@@ -46,7 +47,7 @@ export function StoryGallery({ onText, onPick, onClose }: { onText: () => void; 
   useEffect(() => {
     if (perm?.granted) load().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [perm?.granted]);
+  }, [perm?.granted, onlyVideos]);
 
   // "Select photos" on Android only shows the ones picked; after choosing more, show them too.
   const limited = perm?.accessPrivileges === "limited";
@@ -90,8 +91,8 @@ export function StoryGallery({ onText, onPick, onClose }: { onText: () => void; 
   };
 
   // The phone's own picker, for albums and anything not in the recent list.
-  const browse = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], quality: 1 });
+  const browse = async (kinds: ImagePicker.MediaType[] = ["images", "videos"]) => {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: kinds, quality: 1 });
     const a = res.canceled ? null : res.assets[0];
     if (!a) return;
     const video = a.type === "video";
@@ -121,28 +122,53 @@ export function StoryGallery({ onText, onPick, onClose }: { onText: () => void; 
         </PressableScale>
         <PressableScale
           accessibilityRole="button"
-          accessibilityLabel="All photos"
+          accessibilityLabel="Photos and videos from your phone"
           scaleTo={0.96}
-          onPress={browse}
+          onPress={() => browse()}
           style={[styles.tile, styles.tileDark]}
         >
           <View style={styles.tileIcon}>
             <Icon name="Images" size={20} color="#fff" />
           </View>
           <Text style={styles.tileLabel} color="#fff">
-            All photos
+            Photos & videos
+          </Text>
+        </PressableScale>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel="A video from your phone"
+          scaleTo={0.96}
+          onPress={() => browse(["videos"])}
+          style={[styles.tile, styles.tileDark]}
+        >
+          <View style={styles.tileIcon}>
+            <Icon name="Video" size={20} color="#fff" />
+          </View>
+          <Text style={styles.tileLabel} color="#fff">
+            Video
           </Text>
         </PressableScale>
       </View>
       <View style={styles.sectionRow}>
         <Text style={styles.section} color="rgba(255,255,255,0.7)">
-          {limited ? "Photos you've shared with Ember" : "Recent"}
+          {limited ? "Shared with Ember" : "Recent"}
         </Text>
-        {limited && (
-          <Text style={styles.section} color="#fff" onPress={chooseMore} accessibilityRole="button">
-            Choose more
+        <View style={{ flexDirection: "row" }}>
+          {limited && (
+            <Text style={styles.section} color="#fff" onPress={chooseMore} accessibilityRole="button">
+              Choose more
+            </Text>
+          )}
+          <Text
+            style={styles.section}
+            color={onlyVideos ? "#fff" : "rgba(255,255,255,0.55)"}
+            onPress={() => setOnlyVideos((v) => !v)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: onlyVideos }}
+          >
+            {onlyVideos ? "Videos only ✓" : "Videos only"}
           </Text>
-        )}
+        </View>
       </View>
     </View>
   );
@@ -169,7 +195,7 @@ export function StoryGallery({ onText, onPick, onClose }: { onText: () => void; 
             {perm.canAskAgain ? (
               <Button label="Show my photos" onPress={() => requestPerm()} />
             ) : (
-              <Button label="Choose from your phone" onPress={browse} />
+              <Button label="Choose from your phone" onPress={() => browse()} />
             )}
           </Animated.View>
         </View>
@@ -205,7 +231,7 @@ const styles = StyleSheet.create({
   top: { height: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   close: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   tiles: { flexDirection: "row", gap: 10, paddingHorizontal: 12, paddingTop: 6 },
-  tile: { width: 108, height: 150, borderRadius: 16, overflow: "hidden", padding: 12, justifyContent: "space-between" },
+  tile: { flex: 1, maxWidth: 120, height: 150, borderRadius: 16, overflow: "hidden", padding: 12, justifyContent: "space-between" },
   tileDark: { backgroundColor: "rgba(255,255,255,0.08)" },
   tileIcon: {
     width: 40,
