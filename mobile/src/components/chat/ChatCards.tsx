@@ -4,7 +4,9 @@
  */
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
+import * as FS from "expo-file-system/legacy";
+import * as IntentLauncher from "expo-intent-launcher";
 import { smallPhoto } from "@shared/photo-sizes";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
@@ -97,6 +99,69 @@ export function MessageQuote({ who, text, mine }: { who: string; text: string; m
   );
 }
 
+/** A document sent in a chat (messages.file, the same as the web sends). */
+export type ChatFile = { url: string; name: string; size: number; type: string };
+export function readFile(v: unknown): ChatFile | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.url !== "string" || !o.url) return null;
+  return { url: o.url, name: String(o.name ?? "File").slice(0, 200), size: Number(o.size) || 0, type: String(o.type ?? "") };
+}
+const sizeOf = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const kindOf = (name: string) => (name.includes(".") ? name.split(".").pop()!.toUpperCase().slice(0, 5) : "FILE");
+
+/** Downloads the file to the phone once, then opens it in an app that reads it (as WhatsApp does). */
+async function openFile(f: ChatFile, toast: ReturnType<typeof useToast>) {
+  try {
+    let local = f.url;
+    if (/^https?:/.test(f.url)) {
+      const safe = f.name.replace(/[^\w.\- ]+/g, "_").slice(-80) || "file";
+      const target = `${FS.cacheDirectory}files/${f.url.split("/").pop()?.split(/[?#]/)[0] ?? Date.now()}-${safe}`;
+      await FS.makeDirectoryAsync(`${FS.cacheDirectory}files/`, { intermediates: true }).catch(() => {});
+      const have = await FS.getInfoAsync(target);
+      if (!have.exists) {
+        toast.show("Opening…");
+        await FS.downloadAsync(f.url, target);
+      }
+      local = target;
+    }
+    const uri = await FS.getContentUriAsync(local);
+    await IntentLauncher.startActivityAsync("android.intent.action.VIEW", { data: uri, flags: 1, type: f.type || undefined });
+  } catch {
+    // No app on the phone reads this kind of file: the browser can still download it.
+    if (/^https?:/.test(f.url)) Linking.openURL(f.url).catch(() => toast.show("No app on your phone can open this file.", "error"));
+    else toast.show("No app on your phone can open this file.", "error");
+  }
+}
+
+export function FileCard({ file, mine }: { file: ChatFile; mine: boolean }) {
+  const { colors } = useTheme();
+  const toast = useToast();
+  const fg = mine ? "#fff" : colors.foreground;
+  const sub = mine ? "rgba(255,255,255,0.72)" : colors.mutedForeground;
+  return (
+    <PressableScale
+      scaleTo={0.98}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${file.name}`}
+      onPress={() => openFile(file, toast)}
+      style={[styles.file, { backgroundColor: mine ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)" }]}
+    >
+      <View style={[styles.fileIcon, { backgroundColor: mine ? "rgba(255,255,255,0.16)" : colors.secondary }]}>
+        <Icon name="FileText" size={22} color={fg} />
+      </View>
+      <View style={{ flexShrink: 1, gap: 2 }}>
+        <Text style={styles.who} color={fg} numberOfLines={2}>
+          {file.name}
+        </Text>
+        <Text variant="second" color={sub} style={{ fontSize: 12 }}>
+          {[kindOf(file.name), file.size ? sizeOf(file.size) : null].filter(Boolean).join(" · ")}
+        </Text>
+      </View>
+    </PressableScale>
+  );
+}
+
 const LABEL = { post: "Post", reel: "Reel", watch: "Watch video" } as const;
 
 export function SharedCard({ item, mine }: { item: SharedRef; mine: boolean }) {
@@ -170,4 +235,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   label: { fontFamily: fonts.sansMedium, fontSize: 12, marginTop: 4 },
+  file: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderRadius: 14, marginBottom: 6, minWidth: 220, maxWidth: 280 },
+  fileIcon: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
 });

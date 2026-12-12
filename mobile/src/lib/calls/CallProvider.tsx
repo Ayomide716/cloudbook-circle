@@ -140,6 +140,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
           }
           if (act?.peer.id === from) setActive(null);
           break;
+        case "call-answered":
+          // Answered on another of your devices: this one stops ringing, quietly.
+          if (inc?.id === from && !act) {
+            nativeCalls.cancelIncoming(from);
+            setIncoming(null);
+          }
+          break;
         case "call-rejected":
           if (act?.peer.id === from) {
             toast.show(`${act.peer.name} declined the call`);

@@ -5,6 +5,7 @@
  * phone's own picker and sends what you choose straight away. No second screen.
  */
 import { Image } from "expo-image";
+import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library/legacy";
 import { useEffect, useMemo, useState } from "react";
@@ -122,10 +123,28 @@ type SheetProps = {
   onClose: () => void;
   /** Send these now. */
   onSend: (items: AttachItem[]) => void;
+  /** A document picked from the phone's files. */
+  onDocument: (doc: PickedDoc) => void;
   onStickers: () => void;
 };
 
-export function AttachSheet({ open, onClose, onSend, onStickers }: SheetProps) {
+export type PickedDoc = { uri: string; name: string; size: number; type: string };
+
+/** What Ember lets you send as a document: office files, PDFs, text and zips, as on the web. */
+const DOC_TYPES = [
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.*",
+  "application/vnd.ms-*",
+  "application/vnd.oasis.opendocument.*",
+  "application/rtf",
+  "application/zip",
+  "application/epub+zip",
+  "text/plain",
+  "text/csv",
+];
+
+export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: SheetProps) {
   const { colors } = useTheme();
   const toast = useToast();
   const { width } = useWindowDimensions();
@@ -175,6 +194,18 @@ export function AttachSheet({ open, onClose, onSend, onStickers }: SheetProps) {
         }),
     },
     { label: "Camera", icon: "Camera", tint: "#EC4899", onPress: () => camera(false) },
+    {
+      label: "Document",
+      icon: "FileText",
+      tint: "#7C6CF2",
+      onPress: async () => {
+        const res = await DocumentPicker.getDocumentAsync({ type: DOC_TYPES, copyToCacheDirectory: true });
+        const a = res.canceled ? null : res.assets?.[0];
+        if (!a) return;
+        onClose();
+        onDocument({ uri: a.uri, name: a.name, size: a.size ?? 0, type: a.mimeType ?? "application/octet-stream" });
+      },
+    },
     { label: "Video", icon: "Video", tint: "#8B5CF6", onPress: () => camera(true) },
     {
       label: "Stickers",
@@ -276,9 +307,9 @@ export function AttachSheet({ open, onClose, onSend, onStickers }: SheetProps) {
 }
 
 const styles = StyleSheet.create({
-  tiles: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 18, paddingBottom: 16 },
-  tileWrap: { alignItems: "center", gap: 7, width: 76 },
-  tile: { width: 72, height: 52, borderRadius: 26, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  tiles: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 12, paddingBottom: 16 },
+  tileWrap: { alignItems: "center", gap: 7, width: 68 },
+  tile: { width: 62, height: 48, borderRadius: 24, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   ask: { padding: 28, gap: 16, alignItems: "center" },
   more: { paddingHorizontal: 14, paddingVertical: 10 },
   duration: {

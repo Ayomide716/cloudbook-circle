@@ -9,7 +9,7 @@ import { isOnline } from "@/lib/presence";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { albumable, Bubble } from "@/components/chat/Bubble";
-import { AttachSheet, type AttachResult } from "@/components/chat/AttachPicker";
+import { AttachSheet, type AttachResult, type PickedDoc } from "@/components/chat/AttachPicker";
 import { MediaSheet, MuteSheet, NicknameSheet, SearchSheet, ThemeSheet } from "@/components/chat/ChatExtras";
 import { HoldMenu, type HoldAction } from "@/components/chat/HoldMenu";
 import { EmberShareSheet } from "@/components/reshare/EmberShareSheet";
@@ -264,6 +264,20 @@ export default function Chat() {
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
     thread.send({ content, image_url, reply_to: reply }).catch((e) => toast.show((e as Error).message, "error"));
+  };
+
+  // A document from the paperclip: up to 100 MB, sent as the web sends it (messages.file).
+  const sendDocument = (d: PickedDoc) => {
+    if (d.size > 100 * 1024 * 1024) return toast.show("Files up to 100 MB can be sent.", "error");
+    const reply = replyTo?.id ?? null;
+    setReplyTo(null);
+    const name = d.name.slice(0, 200);
+    const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) : undefined;
+    thread
+      .send({ content: `📄 ${name}`, reply_to: reply, file: { name, size: d.size, type: d.type, localUri: d.uri } }, () =>
+        uploadMedia("chat-files", d.uri, d.type, undefined, ext)
+      )
+      .catch((e) => toast.show((e as Error).message, "error"));
   };
 
   // The paperclip: the attach sheet, which sends what you pick straight away (see AttachPicker).
@@ -985,6 +999,7 @@ export default function Chat() {
         open={attach}
         onClose={() => setAttach(false)}
         onSend={(items) => sendAttach({ items, caption: "", hd: prefs.chatHd, once: false })}
+        onDocument={sendDocument}
         onStickers={() => setTimeout(() => setPanel(true), 200)}
       />
       <MediaViewer item={viewing} onClose={() => setViewing(null)} />

@@ -21,7 +21,7 @@ import { PressableScale } from "../PressableScale";
 import { Text } from "../Text";
 import { useToast } from "../Toast";
 import { ChatVideo } from "./ChatVideo";
-import { MessageQuote, openRepliedStory, SharedCard, StoryQuote } from "./ChatCards";
+import { FileCard, MessageQuote, openRepliedStory, readFile, SharedCard, StoryQuote } from "./ChatCards";
 import { Ticks } from "./Ticks";
 import { VoicePlayer } from "./VoicePlayer";
 
@@ -118,6 +118,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   // A reply or face sent from a story, and an Ember post, reel or video shared here.
   const story = !m.deleted_at ? storyReplyOf(m) : null;
   const shared = !m.deleted_at && !story ? sharedOf(m.content) : null;
+  const doc = !m.deleted_at ? readFile(m.file) : null;
   const sticker = !m.deleted_at ? stickerOf(m.content) : null;
   const giphySticker = !m.deleted_at && isGiphySticker(m.content) && isGiphyMedia(m.image_url) ? m.image_url : null;
   const bare = !!(sticker || giphySticker);
@@ -126,7 +127,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   const video = !grid && !!media && isVideoMsg(m);
   const photo = media && !video && !grid ? media : null;
   // "GIF" and the other stand-ins for a picture aren't shown as words under it.
-  const words = story ? story.text : shared ? shared.note : media && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
+  const words = doc && m.content.startsWith("📄") ? "" : story ? story.text : shared ? shared.note : media && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
   // Who wrote the message this one quotes: you, or the other person.
   const quotedMine = quoted ? (quoted.sender_id === m.sender_id) === mine : false;
   const r = 20;
@@ -246,6 +247,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               />
             )}
             {shared && <SharedCard item={shared} mine={mine} />}
+            {doc && <FileCard file={doc} mine={mine} />}
             {sticker && (
               <Image
                 source={stickerSource(sticker)}

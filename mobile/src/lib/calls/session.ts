@@ -20,7 +20,7 @@ import { nativeCalls } from "../../../modules/ember-calls";
 import { supabase } from "@/lib/supabase";
 import type { ActiveCall, CallEndReason } from "./CallProvider";
 import { iceServers, loadIceServers } from "./ice";
-import { callRoom, freshChannel } from "./signal";
+import { callRoom, freshChannel, pushRing, ring } from "./signal";
 
 type MediaState = { audio: boolean; video: boolean; screen: boolean };
 type SignalBody =
@@ -71,6 +71,7 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
   const setupDone = useRef(false);
   const remoteReady = useRef(false);
   const offered = useRef(false);
+  const answeredSent = useRef(false);
   const ended = useRef(false);
   const pendingIce = useRef<RTCIceCandidate[]>([]);
   const pendingSignals = useRef<SignalMessage[]>([]);
@@ -244,6 +245,12 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
       if (conn.connectionState === "connected") {
         setStatus("connected");
         stopRingback();
+        // Their other phones and tabs stop ringing: the call was answered.
+        if (!isIncoming && !answeredSent.current) {
+          answeredSent.current = true;
+          ring(peer.id, "call-answered", { from: me });
+          pushRing(peer.id, "cancel");
+        }
         timer.current ??= setInterval(() => setSeconds((x) => x + 1), 1000);
         sendMediaState();
       } else if (conn.connectionState === "disconnected") {

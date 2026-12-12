@@ -259,7 +259,14 @@ export function useThread(me: string, other: string) {
    */
   const send = useCallback(
     async (
-      fields: { content: string; image_url?: string | null; reply_to?: string | null; viewOnce?: ViewOnceKind },
+      fields: {
+        content: string;
+        image_url?: string | null;
+        reply_to?: string | null;
+        viewOnce?: ViewOnceKind;
+        /** A document, as the web sends it: its address goes in messages.file, not image_url. */
+        file?: { name: string; size: number; type: string; localUri: string };
+      },
       upload?: () => Promise<string>,
       /** Wait for this before saving, so photos sent together keep their order. */
       after?: Promise<unknown>
@@ -283,7 +290,7 @@ export function useThread(me: string, other: string) {
         edited: false,
         expires_at: null,
         forwarded: false,
-        file: null,
+        file: fields.file ? { name: fields.file.name, size: fields.file.size, type: fields.file.type, url: fields.file.localUri } : null,
         poll: null,
         event: null,
         quote: null,
@@ -300,9 +307,12 @@ export function useThread(me: string, other: string) {
             sender_id: me,
             receiver_id: other,
             content,
-            image_url: once ? null : image_url,
+            image_url: once || fields.file ? null : image_url,
             reply_to: fields.reply_to ?? null,
             ...(once ? { view_once: true } : {}),
+            ...(fields.file && image_url
+              ? { file: { name: fields.file.name, size: fields.file.size, type: fields.file.type, url: image_url } }
+              : {}),
           })
           .select()
           .single();

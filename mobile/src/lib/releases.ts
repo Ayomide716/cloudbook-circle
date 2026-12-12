@@ -2,11 +2,24 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 8;
+export const CURRENT_UPDATE = 9;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 9,
+    date: "Dec 12, 2026",
+    title: "The new Ember app",
+    highlights: [
+      "Send documents: PDFs, Word, Excel, PowerPoint, text and zip files, from the paperclip",
+      "Tap a document in a chat to open it in an app on your phone",
+      "View once photos, videos, voice messages and texts can't be screenshotted or screen recorded",
+      "Screen sharing in video calls works",
+      "When you answer a call on one device, your other devices stop ringing",
+      "Signed with Ember's own key, so future versions install over this one",
+    ],
+  },
   {
     update: 8,
     date: "Dec 12, 2026",
