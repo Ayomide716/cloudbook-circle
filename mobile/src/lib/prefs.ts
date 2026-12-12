@@ -13,9 +13,33 @@ type Prefs = {
   updatesOnMobileData: boolean;
   /** Reels: when one ends, the next comes up instead of playing it again. Off at first, as on the web. */
   reelsAutoScroll: boolean;
+  /** Chats: send photos and videos at full quality by default. */
+  chatHd: boolean;
+  /** Chats: let people see when you're typing. */
+  typingIndicator: boolean;
+  /** Chats: on mobile data, photos from others wait for a tap before they download. */
+  chatPhotosWifiOnly: boolean;
+  /** Chats: the wallpaper behind every chat that hasn't its own (a wallpaper id, see chat-wallpaper). */
+  chatWallpaper: string;
+  /** Chats: a wallpaper of its own for a chat, by the other person's id. */
+  chatWallpapers: Record<string, string>;
+  /** Chats: your own name for someone, shown only to you, by their id. */
+  nicknames: Record<string, string>;
 };
 
-const DEFAULTS: Prefs = { tapSounds: false, keySounds: true, postedReel: false, updatesOnMobileData: false, reelsAutoScroll: false };
+const DEFAULTS: Prefs = {
+  tapSounds: false,
+  keySounds: true,
+  postedReel: false,
+  updatesOnMobileData: false,
+  reelsAutoScroll: false,
+  chatHd: false,
+  typingIndicator: true,
+  chatPhotosWifiOnly: false,
+  chatWallpaper: "plain",
+  chatWallpapers: {},
+  nicknames: {},
+};
 const KEY = "ember.prefs";
 let state: Prefs = DEFAULTS;
 const listeners = new Set<() => void>();

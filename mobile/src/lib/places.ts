@@ -29,6 +29,10 @@ export type GroupCard = {
   members: number | null;
   member: boolean;
   requested: boolean;
+  /** Who can post: everyone in the group, or only its admins and moderators. */
+  whoCanPost?: "members" | "admins";
+  /** New posts wait for an admin before others see them. */
+  approvePosts?: boolean;
 };
 
 export function useGroups(me: string | null) {
@@ -80,11 +84,14 @@ export function useGroup(id: string, me: string | null, enabled: boolean) {
     queryFn: async (): Promise<GroupCard | null> => {
       const { data, error } = await supabase
         .from("groups")
-        .select("id, name, description, image_url, category, is_private")
+        // "*": the posting rules (who_can_post, approve_posts) arrive with update 7's SQL; until
+        // it's run they're simply missing, and everyone in the group can post.
+        .select("*")
         .eq("id", id)
         .maybeSingle();
       if (error) throw error;
       if (!data) return null;
+      const rules = data as { who_can_post?: string; approve_posts?: boolean };
       const [mine, req, counts] = await Promise.all([
         supabase.from("group_members").select("group_id").eq("group_id", id).eq("user_id", me!).maybeSingle(),
         supabase.from("group_join_requests").select("group_id").eq("group_id", id).eq("user_id", me!).maybeSingle(),
@@ -92,7 +99,14 @@ export function useGroup(id: string, me: string | null, enabled: boolean) {
       ]);
       const c = ((counts.data ?? []) as { group_id: string; member_count: number }[])[0];
       return {
-        ...data,
+        id: data.id,
+        name: data.name,
+        description: data.description,
+        image_url: data.image_url,
+        category: data.category,
+        is_private: data.is_private,
+        whoCanPost: rules.who_can_post === "admins" ? "admins" : "members",
+        approvePosts: !!rules.approve_posts,
         members: counts.error ? null : Number(c?.member_count ?? 0),
         member: !!mine.data,
         requested: !!req.data,
@@ -118,7 +132,16 @@ export async function leaveGroup(me: string, id: string) {
   if (error) throw error;
 }
 
-export type GroupPost = { id: string; content: string; image_url: string | null; created_at: string; user_id: string; profiles: Author };
+export type GroupPost = {
+  id: string;
+  content: string;
+  image_url: string | null;
+  created_at: string;
+  user_id: string;
+  /** "pending": waiting for an admin (only its author and the admins see it). */
+  status?: string;
+  profiles: Author;
+};
 
 export function useGroupPosts(id: string, enabled: boolean) {
   return useQuery({
@@ -127,7 +150,7 @@ export function useGroupPosts(id: string, enabled: boolean) {
     queryFn: async (): Promise<GroupPost[]> => {
       const { data, error } = await supabase
         .from("group_posts")
-        .select("id, content, image_url, created_at, user_id")
+        .select("*")
         .eq("group_id", id)
         .order("created_at", { ascending: false })
         .limit(40);
@@ -148,7 +171,7 @@ export function useGroupsHub(ids: string[]) {
       const [{ data, error }, fresh] = await Promise.all([
         supabase
           .from("group_posts")
-          .select("id, content, image_url, created_at, user_id, group_id")
+          .select("*")
           .in("group_id", ids)
           .order("created_at", { ascending: false })
           .limit(30),
@@ -160,7 +183,9 @@ export function useGroupsHub(ids: string[]) {
       const counts: Record<string, number> = {};
       if (!fresh.error)
         for (const r of (fresh.data ?? []) as { group_id: string; new_posts: number }[]) counts[r.group_id] = Number(r.new_posts);
-      return { posts: (await withAuthors(data ?? [])) as HubPost[], newPosts: fresh.error ? null : counts };
+      // Posts waiting for approval stay on their group's page.
+      const live = (data ?? []).filter((p) => (p as { status?: string }).status !== "pending");
+      return { posts: (await withAuthors(live)) as HubPost[], newPosts: fresh.error ? null : counts };
     },
   });
 }

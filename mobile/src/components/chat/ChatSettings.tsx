@@ -1,7 +1,6 @@
 /**
  * Chat settings, in one sheet: who sees when you were online, read receipts, and the send and
- * arrive sounds. Opened from the gear on Chats and from a chat's ⋯ menu; the same switches are
- * also in Settings.
+ * arrive sounds. Opened from the gear on Chats, a chat's ⋯ menu and the Chats row in Settings.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { View } from "react-native";

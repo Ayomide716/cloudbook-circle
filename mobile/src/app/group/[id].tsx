@@ -24,6 +24,7 @@ import { Field } from "@/components/Field";
 import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
+import { Switch } from "@/components/Switch";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
@@ -96,9 +97,9 @@ export default function GroupPage() {
   useSystemBars({ icons: "light" });
   const groups = useGroups(me);
   const listed = groups.data?.find((x) => x.id === id);
-  // Not in the list (it failed to load, or the group is new): read the group by itself.
-  const single = useGroup(id, me, !listed && (groups.isError || groups.isSuccess));
-  const g = listed ?? single.data ?? undefined;
+  // The group by itself too: it carries the posting rules, which the list doesn't.
+  const single = useGroup(id, me, true);
+  const g = single.data ?? listed ?? undefined;
   const canSee = !!g && (g.member || !g.is_private);
   const people = useGroupPeople(id, !!g && canSee, true);
   const members = people.data?.members ?? [];
@@ -123,11 +124,13 @@ export default function GroupPage() {
       );
   };
   const isStaff = isAdmin || myRole === "moderator";
+  // Only members post (the database checks this too), and only admins and moderators when the group says so.
+  const canPost = !!g?.member && (g.whoCanPost !== "admins" || isStaff);
   const posts = useGroupPosts(id, canSee);
   const [section, setSection] = useState<Section>("posts");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<null | "about" | "menu" | "edit" | "invite">(null);
+  const [sheet, setSheet] = useState<null | "about" | "menu" | "edit" | "invite" | "posting">(null);
   const [person, setPerson] = useState<Member | null>(null);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["groups", me] });
@@ -160,8 +163,17 @@ export default function GroupPage() {
       return toast.show(friendlyError(error), "error");
     }
     playSound("posted");
+    if (g?.approvePosts && !isStaff) toast.show("Sent to the admins. It shows once they approve it.");
     qc.invalidateQueries({ queryKey: ["group-posts", id] });
   };
+
+  const review = (postId: string, approve: boolean) =>
+    run(async () => {
+      const r = await supabase.rpc("review_group_post", { _post: postId, _approve: approve });
+      qc.invalidateQueries({ queryKey: ["group-posts", id] });
+      return r;
+    }, approve ? "Post approved" : "Post declined");
+  const waiting = (posts.data ?? []).filter((p) => p.status === "pending").length;
 
   const removePost = (postId: string) =>
     run(async () => {
@@ -391,13 +403,37 @@ export default function GroupPage() {
           />
         ) : section === "posts" ? (
           <View>
-            {g.member && (
+            {isStaff && waiting > 0 && (
+              <View style={[styles.notice, { backgroundColor: colors.secondary }]}>
+                <Icon name="Clock" size={18} color={colors.foreground} />
+                <Text variant="second" style={{ flex: 1 }}>
+                  {waiting === 1 ? "1 post is" : `${waiting} posts are`} waiting for your approval below.
+                </Text>
+              </View>
+            )}
+            {g.member && !canPost && (
+              <View style={[styles.notice, { backgroundColor: colors.secondary }]}>
+                <Icon name="Lock" size={18} color={colors.mutedForeground} />
+                <Text variant="second" tone="muted" style={{ flex: 1 }}>
+                  Only admins can post in this group.
+                </Text>
+              </View>
+            )}
+            {!g.member && (
+              <View style={[styles.notice, { backgroundColor: colors.secondary }]}>
+                <Icon name="UserPlus" size={18} color={colors.mutedForeground} />
+                <Text variant="second" tone="muted" style={{ flex: 1 }}>
+                  {g.requested ? "Your request is with the admins. Once you're in, you can post here." : "Join the group to post and take part."}
+                </Text>
+              </View>
+            )}
+            {canPost && (
               <View style={[styles.composer, { borderColor: colors.border }]}>
                 <Avatar uri={profile?.avatar_url} name={profile?.full_name} size={36} />
                 <TextInput
                   value={text}
                   onChangeText={setText}
-                  placeholder="Write something to the group"
+                  placeholder={g.approvePosts && !isStaff ? "Write something (an admin approves it first)" : "Write something to the group"}
                   placeholderTextColor={colors.mutedForeground}
                   selectionColor={colors.primary}
                   multiline
@@ -447,8 +483,23 @@ export default function GroupPage() {
                       </PressableScale>
                     )}
                   </View>
+                  {p.status === "pending" && (
+                    <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
+                      {p.user_id === me && !isStaff ? "Waiting for an admin to approve it. Only you can see it." : "Waiting for approval"}
+                    </Text>
+                  )}
                   {!!p.content && <Text variant="body">{p.content}</Text>}
                   {!!p.image_url && <Image source={{ uri: smallPhoto(p.image_url) }} style={styles.photo} contentFit="cover" />}
+                  {p.status === "pending" && isStaff && (
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <View style={{ flex: 1 }}>
+                        <Button label="Approve" icon="Check" full loading={busy} onPress={() => review(p.id, true)} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Button label="Decline" variant="soft" full loading={busy} onPress={() => review(p.id, false)} />
+                      </View>
+                    </View>
+                  )}
                 </View>
               ))
             )}
@@ -557,12 +608,24 @@ export default function GroupPage() {
           {g.member && callsReady && <MenuRow icon="Video" label="Group video call" onPress={() => callGroup(false)} />}
           {g.member && <MenuRow icon="Users" label="Members" onPress={() => (setSheet(null), setSection("members"))} />}
           {isAdmin && <MenuRow icon="Pencil" label="Edit group" onPress={() => setSheet("edit")} />}
+          {isAdmin && <MenuRow icon="SlidersHorizontal" label="Posting rules" onPress={() => setSheet("posting")} />}
           {g.member && (
             <MenuRow icon="LogOut" label={members.length === 1 ? "Leave and delete group" : "Leave group"} danger onPress={leave} />
           )}
           {siteAdmin && <MenuRow icon="Shield" label="Remove group as admin" danger onPress={removeGroup} />}
         </View>
       </Sheet>
+
+      <PostingSheet
+        open={sheet === "posting"}
+        group={g}
+        onClose={() => setSheet(null)}
+        onSaved={() => {
+          setSheet(null);
+          refresh();
+          qc.invalidateQueries({ queryKey: ["group-posts", id] });
+        }}
+      />
 
       <EditGroupSheet
         open={sheet === "edit"}
@@ -857,7 +920,70 @@ function InviteSheet({
   );
 }
 
+/** For admins: who can post, and whether new posts wait for approval. */
+function PostingSheet({
+  open,
+  group,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  group: { id: string; whoCanPost?: "members" | "admins"; approvePosts?: boolean };
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [who, setWho] = useState<"members" | "admins">(group.whoCanPost ?? "members");
+  const [approve, setApprove] = useState(!!group.approvePosts);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setWho(group.whoCanPost ?? "members");
+    setApprove(!!group.approvePosts);
+  }, [open, group.whoCanPost, group.approvePosts]);
+  const save = async () => {
+    setSaving(true);
+    const { error } = await supabase.rpc("set_group_posting", { _group: group.id, _who: who, _approve: approve });
+    setSaving(false);
+    if (error) return toast.show(friendlyError(error), "error");
+    toast.show("Posting rules saved");
+    onSaved();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} height="fit">
+      <View style={{ paddingHorizontal: space.page, gap: 14, paddingBottom: 8 }}>
+        <Text variant="sectionTitle">Posting rules</Text>
+        <View style={{ gap: 8 }}>
+          <Text variant="second" tone="muted">
+            Who can post
+          </Text>
+          <Chips
+            scroll={false}
+            value={who}
+            onChange={(v: "members" | "admins") => setWho(v)}
+            options={[
+              { value: "members", label: "All members" },
+              { value: "admins", label: "Admins only" },
+            ]}
+          />
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text variant="body">Approve posts first</Text>
+            <Text variant="second" tone="muted">
+              New posts from members wait until an admin or moderator approves them.
+            </Text>
+          </View>
+          <Switch label="Approve posts first" value={approve} onChange={setApprove} />
+        </View>
+        <Button label="Save" full loading={saving} onPress={save} />
+      </View>
+    </Sheet>
+  );
+}
+
 const styles = StyleSheet.create({
+  notice: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: space.page, marginTop: 10, padding: 12, borderRadius: radius.card },
   flex: { flex: 1 },
   back: { position: "absolute", left: 12 },
   cover: { width: "100%", height: 190 },

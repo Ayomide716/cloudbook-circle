@@ -4,12 +4,22 @@ import {
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioRecorder,
-  useAudioRecorderState,
+  type AudioRecorder,
 } from "expo-audio";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  FadeOut,
+  SlideInDown,
+  type SharedValue,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
@@ -20,6 +30,10 @@ import { spring } from "@/theme/tokens";
 
 const CANCEL_AT = -90;
 const BARS = 44;
+/** How often the microphone's level is read for the wave, in ms. */
+const SAMPLE = 80;
+/** One bar and its gap, in px. */
+const STEP = 5;
 
 export const voiceLabel = (seconds: number) => `🎤 Voice message (${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")})`;
 
@@ -41,25 +55,17 @@ export type VoiceRecorder = ReturnType<typeof useVoiceRecorder>;
  */
 export function useVoiceRecorder(cb: Callbacks) {
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
-  const state = useAudioRecorderState(recorder, 100);
+  // Only these few change the chat screen. The time and the wave are read by the panel alone
+  // (VoicePanel), so the chat isn't drawn again ten times a second while you record.
   const [active, setActive] = useState(false);
   const [paused, setPaused] = useState(false);
   const [holding, setHolding] = useState(false);
   const [once, setOnce] = useState(false);
-  const [levels, setLevels] = useState<number[]>([]);
   const started = useRef(false);
   const holdingRef = useRef(false);
   const busy = useRef(false);
   const cbRef = useRef(cb);
   cbRef.current = cb;
-
-  // The live wave: one bar per tenth of a second, from the microphone's level.
-  useEffect(() => {
-    if (!active || paused || !state.isRecording) return;
-    const db = state.metering ?? -60;
-    const level = Math.max(0.08, Math.min(1, (db + 55) / 50));
-    setLevels((l) => [...l.slice(-(BARS - 1)), level]);
-  }, [state.durationMillis, state.metering, state.isRecording, active, paused]);
 
   const reset = async () => {
     try {
@@ -94,7 +100,6 @@ export function useVoiceRecorder(cb: Callbacks) {
       recorder.record();
       started.current = true;
       haptic.hold();
-      setLevels([]);
       setOnce(false);
       setPaused(false);
       setActive(true);
@@ -128,7 +133,13 @@ export function useVoiceRecorder(cb: Callbacks) {
 
   const send = async () => {
     if (!started.current) return;
-    const seconds = Math.round((state.durationMillis ?? 0) / 1000);
+    let ms = 0;
+    try {
+      ms = recorder.getStatus().durationMillis ?? 0;
+    } catch {
+      ms = (recorder.currentTime ?? 0) * 1000;
+    }
+    const seconds = Math.round(ms / 1000);
     const sendOnce = once;
     await close();
     if (seconds < 1 || !recorder.uri) return cbRef.current.onHint();
@@ -163,8 +174,7 @@ export function useVoiceRecorder(cb: Callbacks) {
     holding,
     once,
     setOnce,
-    levels,
-    seconds: Math.floor((state.durationMillis ?? 0) / 1000),
+    recorder,
     press,
     release,
     discard,
@@ -217,27 +227,83 @@ export function VoiceButton({ rec }: { rec: VoiceRecorder }) {
   );
 }
 
+/**
+ * Reads the recorder about twelve times a second and feeds the wave on the UI thread: each new
+ * level is pushed into a fixed row of bars that slides left smoothly between readings. Only the
+ * time (once a second) re-renders anything.
+ */
+function useLiveWave(recorder: AudioRecorder, running: boolean) {
+  const levels = useSharedValue<number[]>(Array(BARS).fill(0));
+  const shift = useSharedValue(0);
+  const [seconds, setSeconds] = useState(0);
+  const last = useRef(0);
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => {
+      let st: { durationMillis?: number; metering?: number; isRecording?: boolean } = {};
+      try {
+        st = recorder.getStatus();
+      } catch {
+        return;
+      }
+      const secs = Math.floor((st.durationMillis ?? 0) / 1000);
+      if (secs !== last.current) {
+        last.current = secs;
+        setSeconds(secs);
+      }
+      if (!st.isRecording) return;
+      const db = st.metering ?? -60;
+      const level = Math.max(0.08, Math.min(1, (db + 55) / 50));
+      const next = levels.value.slice(1);
+      next.push(level);
+      levels.value = next;
+      // Start one bar to the right and glide into place over the next reading.
+      shift.value = STEP;
+      shift.value = withTiming(0, { duration: SAMPLE, easing: Easing.linear });
+    }, SAMPLE);
+    return () => clearInterval(id);
+  }, [recorder, running, levels, shift]);
+  return { levels, shift, seconds };
+}
+
+function Bar({ i, levels, on, off }: { i: number; levels: SharedValue<number[]>; on: string; off: string }) {
+  const style = useAnimatedStyle(() => {
+    const v = levels.value[i] ?? 0;
+    return { height: v ? 4 + v * 22 : 3, backgroundColor: v ? on : off, opacity: v ? 0.85 : 0.35 };
+  });
+  return <Animated.View style={[styles.bar, style]} />;
+}
+
 /** The recording panel, as in WhatsApp: time, live wave, the view-once "1", then delete, pause and send. */
 export function VoicePanel({ rec, bottom }: { rec: VoiceRecorder; bottom: number }) {
   const { colors } = useTheme();
-  const time = `${Math.floor(rec.seconds / 60)}:${String(rec.seconds % 60).padStart(2, "0")}`;
-  const bars = [...Array(Math.max(0, BARS - rec.levels.length)).fill(0), ...rec.levels];
+  const wave = useLiveWave(rec.recorder, rec.active && !rec.paused);
+  const time = `${Math.floor(wave.seconds / 60)}:${String(wave.seconds % 60).padStart(2, "0")}`;
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: wave.shift.value }] }));
+  const dot = useSharedValue(1);
+  useEffect(() => {
+    dot.value = rec.paused ? 1 : withRepeat(withTiming(0.25, { duration: 600 }), -1, true);
+  }, [rec.paused, dot]);
+  const dotStyle = useAnimatedStyle(() => ({ opacity: dot.value }));
   return (
-    <View style={[styles.panel, { backgroundColor: colors.background, borderColor: colors.border, paddingBottom: bottom }]}>
+    <Animated.View
+      entering={SlideInDown.duration(220).easing(Easing.out(Easing.cubic))}
+      exiting={FadeOut.duration(140)}
+      style={[styles.panel, { backgroundColor: colors.background, borderColor: colors.border, paddingBottom: bottom }]}
+    >
       <View style={styles.top}>
         <View style={styles.timeRow}>
-          {!rec.paused && <View style={[styles.dot, { backgroundColor: colors.destructive }]} />}
+          <Animated.View style={[styles.dot, { backgroundColor: rec.paused ? colors.mutedForeground : colors.destructive }, dotStyle]} />
           <Text variant="body" style={styles.time}>
             {time}
           </Text>
         </View>
-        <View style={styles.wave}>
-          {bars.map((v, i) => (
-            <View
-              key={i}
-              style={[styles.bar, { height: v ? 4 + v * 22 : 3, backgroundColor: v ? colors.foreground : colors.mutedForeground, opacity: v ? 0.85 : 0.35 }]}
-            />
-          ))}
+        <View style={styles.waveClip}>
+          <Animated.View style={[styles.wave, slide]}>
+            {Array.from({ length: BARS }, (_, i) => (
+              <Bar key={i} i={i} levels={wave.levels} on={colors.foreground} off={colors.mutedForeground} />
+            ))}
+          </Animated.View>
         </View>
         <PressableScale
           scaleTo={0.9}
@@ -294,7 +360,7 @@ export function VoicePanel({ rec, bottom }: { rec: VoiceRecorder; bottom: number
           </PressableScale>
         </View>
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -306,7 +372,8 @@ const styles = StyleSheet.create({
   timeRow: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 58 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   time: { fontVariant: ["tabular-nums"], fontSize: 20 },
-  wave: { flex: 1, height: 28, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  waveClip: { flex: 1, height: 28, overflow: "hidden", justifyContent: "center", alignItems: "flex-end" },
+  wave: { flexDirection: "row", alignItems: "center", gap: STEP - 2.5 },
   bar: { width: 2.5, borderRadius: 2 },
   once: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   onceNum: { fontSize: 13, fontFamily: "Figtree-Bold", lineHeight: 15 },

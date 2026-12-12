@@ -351,6 +351,27 @@ export type Database = {
           },
         ]
       }
+      chat_mutes: {
+        Row: {
+          created_at: string
+          other_id: string
+          until: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          other_id: string
+          until?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          other_id?: string
+          until?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       comments: {
         Row: {
           content: string
@@ -821,6 +842,7 @@ export type Database = {
       }
       group_posts: {
         Row: {
+          status: string
           pinned_at: string | null
           content: string
           created_at: string
@@ -830,6 +852,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          status?: string
           pinned_at?: string | null
           content: string
           created_at?: string
@@ -839,6 +862,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          status?: string
           pinned_at?: string | null
           content?: string
           created_at?: string
@@ -859,6 +883,8 @@ export type Database = {
       }
       groups: {
         Row: {
+          who_can_post: string
+          approve_posts: boolean
           category: string | null
           is_private: boolean
           created_at: string
@@ -871,6 +897,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          who_can_post?: string
+          approve_posts?: boolean
           category?: string | null
           is_private?: boolean
           created_at?: string
@@ -883,6 +911,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          who_can_post?: string
+          approve_posts?: boolean
           category?: string | null
           is_private?: boolean
           created_at?: string
@@ -2783,6 +2813,14 @@ export type Database = {
       }
       set_group_settings: {
         Args: { _group: string; _category: string | null; _is_private: boolean }
+        Returns: undefined
+      }
+      set_group_posting: {
+        Args: { _group: string; _who: string; _approve: boolean }
+        Returns: undefined
+      }
+      review_group_post: {
+        Args: { _post: string; _approve: boolean }
         Returns: undefined
       }
       admin_set_ban: {

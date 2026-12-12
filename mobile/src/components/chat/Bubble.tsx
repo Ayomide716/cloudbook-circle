@@ -1,7 +1,8 @@
 import { smallPhoto } from "@shared/photo-sizes";
 import { Image } from "expo-image";
-import { memo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { memo, useState, type ReactNode } from "react";
+import { Dimensions, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -32,7 +33,28 @@ type Props = {
   onOpenMedia?: (v: { uri: string; video: boolean }) => void;
   /** A tap on a view-once message you received. */
   onOpenOnce?: (m: Message) => void;
+  /** Photos and videos sent together, oldest first; `m` is the last of them and carries the caption and time. */
+  album?: Message[];
 };
+
+/** Chat photos are at most about two thirds of the screen wide, as on WhatsApp. */
+const PHOTO_W = Math.round(Math.min(264, Dimensions.get("window").width * 0.68));
+/** The thin frame of bubble colour around a photo. */
+const FRAME = 3;
+
+const isVideoMsg = (m: Message) => m.content.trim() === "🎥 Video" || /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(m.image_url ?? "");
+
+/**
+ * Whether a message can join an album: a plain photo or video (no view once, voice, sticker or
+ * reply), with no words, or with a caption only when it ends the album.
+ */
+export function albumable(m: Message, last: boolean) {
+  if (!m.image_url || m.deleted_at || viewOnceKind(m)) return false;
+  if (m.content.startsWith("🎤") || /\.(webm|m4a|ogg|mp3|aac|mp4a)(\?|#|$)/i.test(m.image_url)) return false;
+  if (stickerOf(m.content) || isGiphySticker(m.content)) return false;
+  const words = PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content.trim();
+  return !words || last;
+}
 
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
 
@@ -41,7 +63,7 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([],
  * with a tail only on the last of a run. Swipe it right to reply (a tick at the threshold);
  * hold it for reactions and actions. A sent bubble grows out of the composer and settles.
  */
-export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry, onOpenMedia, onOpenOnce }: Props) {
+export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry, onOpenMedia, onOpenOnce, album }: Props) {
   const { colors } = useTheme();
   const x = useSharedValue(0);
   const crossed = useSharedValue(0);
@@ -76,9 +98,10 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   const sticker = !m.deleted_at ? stickerOf(m.content) : null;
   const giphySticker = !m.deleted_at && isGiphySticker(m.content) && isGiphyMedia(m.image_url) ? m.image_url : null;
   const bare = !!(sticker || giphySticker);
+  const grid = album && album.length > 1 && !m.deleted_at ? album : null;
   const media = m.image_url && !isVoice && !m.deleted_at && !bare ? m.image_url : null;
-  const video = !!media && (m.content.trim() === "🎥 Video" || /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(media));
-  const photo = media && !video ? media : null;
+  const video = !grid && !!media && isVideoMsg(m);
+  const photo = media && !video && !grid ? media : null;
   // "GIF" and the other stand-ins for a picture aren't shown as words under it.
   const words = media && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
   const r = 20;
@@ -86,6 +109,30 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
     ? { borderTopRightRadius: first ? r : 6, borderBottomRightRadius: last ? 6 : 6, borderTopLeftRadius: r, borderBottomLeftRadius: r }
     : { borderTopLeftRadius: first ? r : 6, borderBottomLeftRadius: last ? 6 : 6, borderTopRightRadius: r, borderBottomRightRadius: r };
   if (last) Object.assign(shape, mine ? { borderBottomRightRadius: 4 } : { borderBottomLeftRadius: 4 });
+  const framed = !!(photo || grid);
+  // Inside the frame the photo's corners follow the bubble's, a frame's width tighter.
+  const inner = Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, Math.max(3, v - FRAME)]));
+  const bareMedia = !!media && !words.trim();
+  const meta = last ? (
+    <>
+      {m.edited && !m.deleted_at && (
+        <Text style={styles.metaText} color={mine || (framed && bareMedia) ? "rgba(255,255,255,0.75)" : colors.mutedForeground}>
+          edited
+        </Text>
+      )}
+      <Text style={styles.metaText} color={mine || (framed && bareMedia) ? "rgba(255,255,255,0.8)" : colors.mutedForeground}>
+        {m._failed ? "Not sent · tap to retry" : m._local ? "Sending…" : time(m.created_at)}
+      </Text>
+      {mine && !m._local && !m.deleted_at && <Ticks read={!!m.read} delivered={!!m.delivered_at} light />}
+    </>
+  ) : null;
+  // A photo with no words carries its time on the photo itself, over a soft dark fade.
+  const metaOnPhoto = framed && bareMedia && meta ? (
+    <>
+      <LinearGradient colors={["transparent", "rgba(0,0,0,0.45)"]} style={styles.fade} pointerEvents="none" />
+      <View style={styles.metaPhoto}>{meta}</View>
+    </>
+  ) : null;
 
   return (
     <View style={[styles.line, { justifyContent: mine ? "flex-end" : "flex-start", marginBottom: last ? 8 : 2 }]}>
@@ -118,7 +165,12 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 backgroundColor: m.deleted_at || bare ? "transparent" : bg,
                 borderWidth: m.deleted_at ? 1 : 0,
                 borderColor: colors.border,
-                padding: bare ? 0 : media && !words.trim() ? 3 : undefined,
+                // paddingHorizontal/Vertical win over padding, so all are set: a thin frame round a photo.
+                ...(bare
+                  ? { paddingHorizontal: 0, paddingVertical: 0 }
+                  : media
+                    ? { paddingHorizontal: FRAME, paddingTop: FRAME, paddingBottom: words.trim() ? 6 : FRAME }
+                    : null),
               },
             ]}
           >
@@ -143,7 +195,16 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
               />
             )}
             {giphySticker && <Image source={{ uri: giphySticker }} style={styles.sticker} contentFit="contain" autoplay />}
-            {photo && <ChatPhoto uri={photo} />}
+            {photo && (
+              <ChatPhoto uri={photo} radius={inner}>
+                {metaOnPhoto}
+              </ChatPhoto>
+            )}
+            {grid && (
+              <AlbumGrid items={grid} radius={inner} onOpen={onOpenMedia} onHold={onLongPress}>
+                {metaOnPhoto}
+              </AlbumGrid>
+            )}
             {video && <ChatVideo uri={media!} onOpen={onOpenMedia ? () => onOpenMedia({ uri: media!, video: true }) : undefined} />}
             {once ? (
               <OnceRow kind={once} mine={mine} opened={!!m.view_once_opened_at} fg={fg} />
@@ -158,25 +219,14 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 variant="body"
                 color={fg}
                 selectable
-                style={photo ? { paddingHorizontal: 9, paddingTop: 6, paddingBottom: 2 } : undefined}
+                style={framed ? { paddingHorizontal: 9, paddingTop: 6, paddingBottom: 2 } : undefined}
               >
                 {words}
               </Text>
             ) : null}
-            {last && (
-              <View style={[styles.meta, media && !words.trim() ? styles.metaOver : null]}>
-                {m.edited && !m.deleted_at && (
-                  <Text style={styles.metaText} color={mine ? "rgba(255,255,255,0.6)" : colors.mutedForeground}>
-                    edited
-                  </Text>
-                )}
-                <Text
-                  style={styles.metaText}
-                  color={mine || (photo && !m.content.trim()) ? "rgba(255,255,255,0.7)" : colors.mutedForeground}
-                >
-                  {m._failed ? "Not sent · tap to retry" : m._local ? "Sending…" : time(m.created_at)}
-                </Text>
-                {mine && !m._local && !m.deleted_at && <Ticks read={!!m.read} delivered={!!m.delivered_at} light />}
+            {meta && !metaOnPhoto && (
+              <View style={[styles.meta, media && !words.trim() ? styles.metaOver : null, framed && words.trim() ? { paddingRight: 8 } : null]}>
+                {meta}
               </View>
             )}
           </PressableScale>
@@ -186,25 +236,115 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   );
 });
 
-/** A photo in a chat at its own shape (between 3:5 tall and 16:10 wide), as on WhatsApp. */
+/** A photo in a chat at its own shape (between 4:5 tall and 16:10 wide), as on WhatsApp. */
 const shapes = new Map<string, number>();
-function ChatPhoto({ uri }: { uri: string }) {
+type Corners = Record<string, number>;
+function ChatPhoto({ uri, radius, children }: { uri: string; radius: Corners; children?: ReactNode }) {
   const [ratio, setRatio] = useState(() => shapes.get(uri) ?? 0.88);
   return (
-    <Image
-      source={{ uri: smallPhoto(uri) }}
-      style={{ width: 230, height: Math.round(230 / ratio), borderRadius: 16 }}
-      contentFit="cover"
-      transition={160}
-      cachePolicy="memory-disk"
-      onLoad={(e) => {
-        const { width, height } = e.source;
-        if (!width || !height) return;
-        const r = Math.min(1.6, Math.max(0.6, width / height));
-        shapes.set(uri, r);
-        setRatio(r);
-      }}
-    />
+    <View style={[{ width: PHOTO_W, height: Math.round(PHOTO_W / ratio), overflow: "hidden", backgroundColor: "rgba(0,0,0,0.25)" }, radius]}>
+      <Image
+        source={{ uri: smallPhoto(uri) }}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        transition={160}
+        cachePolicy="memory-disk"
+        onLoad={(e) => {
+          const { width, height } = e.source;
+          if (!width || !height) return;
+          const r = Math.min(1.6, Math.max(0.8, width / height));
+          shapes.set(uri, r);
+          setRatio(r);
+        }}
+      />
+      {children}
+    </View>
+  );
+}
+
+/**
+ * Photos and videos sent together, in one bubble: two side by side, three as one wide over two,
+ * four or more as a square of four with "+3" on the last. Tap one to open it; hold one for its actions.
+ */
+function AlbumGrid({
+  items,
+  radius,
+  onOpen,
+  onHold,
+  children,
+}: {
+  items: Message[];
+  radius: Corners;
+  onOpen?: (v: { uri: string; video: boolean }) => void;
+  onHold: (m: Message) => void;
+  children?: ReactNode;
+}) {
+  const half = (PHOTO_W - 2) / 2;
+  const shown = items.slice(0, 4);
+  const extra = items.length - shown.length;
+  const tile = (m: Message, w: number, h: number, plus = 0) => {
+    const video = isVideoMsg(m);
+    return (
+      <PressableScale
+        key={m._key ?? m.id}
+        scaleTo={0.97}
+        delayLongPress={320}
+        accessibilityLabel={video ? "Video" : "Photo"}
+        onPress={onOpen && m.image_url ? () => onOpen({ uri: m.image_url!, video }) : undefined}
+        onLongPress={() => {
+          haptic.hold();
+          onHold(m);
+        }}
+        style={{ width: w, height: h, backgroundColor: "rgba(0,0,0,0.3)" }}
+      >
+        {!!m.image_url && (
+          <Image
+            source={{ uri: video ? m.image_url : smallPhoto(m.image_url) }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={160}
+            cachePolicy="memory-disk"
+          />
+        )}
+        {video && !plus && (
+          <View style={styles.albumPlay}>
+            <Icon name="Play" size={18} color="#fff" />
+          </View>
+        )}
+        {m._local && !m._failed && <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.25)" }]} />}
+        {plus > 0 && (
+          <View style={[StyleSheet.absoluteFill, styles.albumMore]}>
+            <Text style={styles.albumMoreText} color="#fff">
+              +{plus}
+            </Text>
+          </View>
+        )}
+      </PressableScale>
+    );
+  };
+  let body: ReactNode;
+  if (shown.length === 2) {
+    body = <View style={styles.albumRow}>{shown.map((m) => tile(m, half, Math.round(half * 1.3)))}</View>;
+  } else if (shown.length === 3) {
+    body = (
+      <View style={{ gap: 2 }}>
+        {tile(shown[0], PHOTO_W, Math.round(PHOTO_W * 0.6))}
+        <View style={styles.albumRow}>{shown.slice(1).map((m) => tile(m, half, Math.round(half * 0.9)))}</View>
+      </View>
+    );
+  } else {
+    body = (
+      <View style={{ gap: 2 }}>
+        <View style={styles.albumRow}>{shown.slice(0, 2).map((m) => tile(m, half, half))}</View>
+        <View style={styles.albumRow}>{shown.slice(2).map((m, i) => tile(m, half, half, i === 1 ? extra : 0))}</View>
+      </View>
+    );
+  }
+  return (
+    <View style={[{ width: PHOTO_W, overflow: "hidden" }, radius]}>
+      {body}
+      {children}
+    </View>
   );
 }
 
@@ -256,5 +396,22 @@ const styles = StyleSheet.create({
   once: { flexDirection: "row", alignItems: "center", gap: 10, minWidth: 150, paddingVertical: 2 },
   onceMark: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   onceNum: { fontSize: 12, fontFamily: "Figtree-Bold", lineHeight: 14 },
+  fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 44 },
+  metaPhoto: { position: "absolute", right: 9, bottom: 6, flexDirection: "row", alignItems: "center", gap: 4 },
+  albumRow: { flexDirection: "row", gap: 2 },
+  albumPlay: {
+    position: "absolute",
+    alignSelf: "center",
+    top: "50%",
+    marginTop: -18,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  albumMore: { backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
+  albumMoreText: { fontFamily: "Figtree-SemiBold", fontSize: 24 },
   metaText: { fontFamily: "Figtree-Medium", fontSize: 11, lineHeight: 14 },
 });

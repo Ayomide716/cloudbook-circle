@@ -6,6 +6,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Database } from "@webtypes/supabase";
+import { getPrefs } from "./prefs";
 import { playSound } from "./sounds";
 import { supabase } from "./supabase";
 
@@ -32,6 +33,9 @@ export async function openViewOnce(id: string): Promise<string | null> {
   if (error) throw error;
   return data ?? null;
 }
+
+/** Several sends in one tick (an album) each need their own stand-in id. */
+let localSeq = 0;
 
 export type Message = Database["public"]["Tables"]["messages"]["Row"] & {
   _local?: string;
@@ -220,9 +224,11 @@ export function useThread(me: string, other: string) {
   const send = useCallback(
     async (
       fields: { content: string; image_url?: string | null; reply_to?: string | null; viewOnce?: ViewOnceKind },
-      upload?: () => Promise<string>
+      upload?: () => Promise<string>,
+      /** Wait for this before saving, so photos sent together keep their order. */
+      after?: Promise<unknown>
     ) => {
-      const local = `temp-${Date.now()}`;
+      const local = `temp-${Date.now()}-${++localSeq}`;
       const once = fields.viewOnce;
       const content = once ? VIEW_ONCE_MARK[once] : fields.content;
       const draft: Message = {
@@ -251,6 +257,7 @@ export function useThread(me: string, other: string) {
       setMessages((prev) => [...prev, draft]);
       try {
         const image_url = upload ? await upload() : (fields.image_url ?? null);
+        if (after) await after.catch(() => {});
         const { data, error } = await supabase
           .from("messages")
           .insert({
@@ -324,6 +331,8 @@ export function useTyping(me: string, other: string) {
   };
   /** Call on every keystroke: it sends only when typing starts and when it stops. */
   const onType = () => {
+    // "Show when you're typing" off: nothing goes out.
+    if (!getPrefs().typingIndicator) return;
     if (!typing.current) set(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => set(false), 2500);

@@ -1,4 +1,3 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
@@ -6,6 +5,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { Chips } from "@/components/Chips";
+import { ChatSettings } from "@/components/chat/ChatSettings";
 import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { Group, Row } from "@/components/settings/Group";
@@ -17,7 +17,7 @@ import { friendlyError } from "@/lib/errors";
 import { WEB_URL } from "@/lib/links";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { reportProblem } from "@/lib/sentry";
-import { useMyProfile, useSession, useUserId } from "@/lib/session";
+import { useMyProfile, useSession } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { signOut } from "@/lib/push";
 import Constants from "expo-constants";
@@ -32,33 +32,14 @@ import { fonts, radius, space } from "@/theme/tokens";
 export default function Settings() {
   const { colors, pref, setPref: setTheme } = useTheme();
   const prefs = usePrefs();
-  const me = useUserId();
   const profile = useMyProfile().data;
   const email = useSession().session?.user.email ?? "";
   const toast = useToast();
-  const qc = useQueryClient();
   const [deleting, setDeleting] = useState(false);
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+  const [chatSettings, setChatSettings] = useState(false);
 
-  const privacy = useQuery({
-    queryKey: ["privacy", me],
-    enabled: !!me,
-    queryFn: async () => {
-      const { data } = await supabase.from("profiles").select("hide_last_seen, read_receipts").eq("id", me!).maybeSingle();
-      return { hideLastSeen: !!data?.hide_last_seen, readReceipts: data?.read_receipts !== false };
-    },
-  });
-  const setPrivacy = async (patch: { hide_last_seen?: boolean; read_receipts?: boolean }) => {
-    qc.setQueryData(["privacy", me], (p: { hideLastSeen: boolean; readReceipts: boolean } | undefined) =>
-      p ? { hideLastSeen: patch.hide_last_seen ?? p.hideLastSeen, readReceipts: patch.read_receipts ?? p.readReceipts } : p
-    );
-    const { error } = await supabase.from("profiles").update(patch).eq("id", me!);
-    if (error) {
-      toast.show(friendlyError(error), "error");
-      qc.invalidateQueries({ queryKey: ["privacy", me] });
-    }
-  };
 
   const resetPassword = async () => {
     if (!email) return;
@@ -161,26 +142,12 @@ export default function Settings() {
         />
       </Group>
 
-      <Group title="PRIVACY" index={4}>
+      <Group title="CHATS" index={4}>
         <Row
-          icon="Clock"
-          label="Show when you were last online"
-          second="If you hide yours, you won't see other people's either"
-          trailing={
-            <Switch
-              label="Show when you were last online"
-              value={!privacy.data?.hideLastSeen}
-              onChange={(v) => setPrivacy({ hide_last_seen: !v })}
-            />
-          }
-        />
-        <Row
-          icon="CheckCircle2"
-          label="Read receipts"
-          second="Let people see when you've read their messages"
-          trailing={
-            <Switch label="Read receipts" value={!!privacy.data?.readReceipts} onChange={(v) => setPrivacy({ read_receipts: v })} />
-          }
+          icon="MessageCircle"
+          label="Chats"
+          second="Read receipts, last seen and message sounds"
+          onPress={() => setChatSettings(true)}
         />
       </Group>
 
@@ -203,6 +170,8 @@ export default function Settings() {
       </Group>
 
       <AppVersion />
+
+      <ChatSettings open={chatSettings} onClose={() => setChatSettings(false)} />
 
       <Sheet open={deleting} onClose={() => setDeleting(false)} height="fit">
         <View style={{ paddingHorizontal: space.page, gap: 12 }}>

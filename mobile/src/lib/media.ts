@@ -30,12 +30,12 @@ export type PreparedPhoto = {
 };
 
 /** A smaller WebP copy for upload, a feed-size copy, and a tiny blurred preview saved with the post. */
-export async function preparePhoto(uri: string, width: number, height: number, max = 1600): Promise<PreparedPhoto> {
+export async function preparePhoto(uri: string, width: number, height: number, max = 1600, quality = 0.8): Promise<PreparedPhoto> {
   const scale = Math.min(1, max / Math.max(width, height));
   const ctx = ImageManipulator.manipulate(uri);
   if (scale < 1) ctx.resize({ width: Math.round(width * scale) });
   const img = await ctx.renderAsync();
-  const out = await img.saveAsync({ format: SaveFormat.WEBP, compress: 0.8 });
+  const out = await img.saveAsync({ format: SaveFormat.WEBP, compress: quality });
   let small: string | null = null;
   if (Math.max(out.width, out.height) > SMALL_PHOTO * 1.25) {
     try {

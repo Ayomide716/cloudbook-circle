@@ -8,7 +8,7 @@ import { lastSeen } from "@shared/time";
 import { isOnline } from "@/lib/presence";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
-import { Bubble } from "@/components/chat/Bubble";
+import { albumable, Bubble } from "@/components/chat/Bubble";
 import { ChatSettings } from "@/components/chat/ChatSettings";
 import { MediaViewer, type Viewing } from "@/components/chat/MediaViewer";
 import { VoicePlayer } from "@/components/chat/VoicePlayer";
@@ -38,7 +38,7 @@ import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius, space } from "@/theme/tokens";
 
-type Row = { kind: "msg"; m: Message; first: boolean; last: boolean } | { kind: "day"; label: string; key: string };
+type Row = { kind: "msg"; m: Message; first: boolean; last: boolean; album?: Message[] } | { kind: "day"; label: string; key: string };
 
 const dayLabel = (d: Date) => {
   const today = new Date();
@@ -119,19 +119,26 @@ export default function Chat() {
   const rows = useMemo(() => {
     const out: Row[] = [];
     const ms = thread.messages;
+    const at = (x: Message) => new Date(x.created_at ?? Date.now());
+    const close = (a: Message | undefined, b: Message, within: number) =>
+      !!a &&
+      a.sender_id === b.sender_id &&
+      Math.abs(at(a).getTime() - at(b).getTime()) < within &&
+      at(a).toDateString() === at(b).toDateString();
     for (let i = 0; i < ms.length; i++) {
-      const m = ms[i];
+      // Photos and videos sent together (within two minutes, no words until the last) become one album.
+      let j = i;
+      if (albumable(ms[i], true))
+        while (j + 1 < ms.length && albumable(ms[j], false) && albumable(ms[j + 1], true) && !ms[j + 1].reply_to && close(ms[j + 1], ms[j], 120_000))
+          j++;
+      const m = ms[j];
       const prev = ms[i - 1];
-      const next = ms[i + 1];
-      const d = new Date(m.created_at ?? Date.now());
-      if (!prev || new Date(prev.created_at ?? 0).toDateString() !== d.toDateString())
+      const next = ms[j + 1];
+      const d = at(ms[i]);
+      if (!prev || at(prev).toDateString() !== d.toDateString())
         out.push({ kind: "day", label: dayLabel(d), key: `day-${d.toDateString()}` });
-      const near = (a?: Message) =>
-        !!a &&
-        a.sender_id === m.sender_id &&
-        Math.abs(new Date(a.created_at ?? 0).getTime() - d.getTime()) < 5 * 60_000 &&
-        new Date(a.created_at ?? 0).toDateString() === d.toDateString();
-      out.push({ kind: "msg", m, first: !near(prev), last: !near(next) });
+      out.push({ kind: "msg", m, first: !close(prev, ms[i], 5 * 60_000), last: !close(next, m, 5 * 60_000), album: j > i ? ms.slice(i, j + 1) : undefined });
+      i = j;
     }
     return out.reverse();
   }, [thread.messages]);
@@ -279,7 +286,11 @@ export default function Chat() {
         <FlatList
           inverted
           data={rows}
-          keyExtractor={(r) => (r.kind === "day" ? r.key : (r.m._key ?? r.m.id))}
+          keyExtractor={(r) => {
+            if (r.kind === "day") return r.key;
+            const head = r.album?.[0] ?? r.m;
+            return head._key ?? head.id;
+          }}
           onEndReached={thread.loadOlder}
           onEndReachedThreshold={0.4}
           keyboardShouldPersistTaps="handled"
@@ -319,7 +330,8 @@ export default function Chat() {
                 mine={item.m.sender_id === me}
                 first={item.first}
                 last={item.last}
-                quoted={item.m.reply_to ? (byId.get(item.m.reply_to) ?? null) : null}
+                quoted={(item.album?.[0] ?? item.m).reply_to ? (byId.get((item.album?.[0] ?? item.m).reply_to!) ?? null) : null}
+                album={item.album}
                 onLongPress={setHeld}
                 onOpenMedia={setViewing}
                 onOpenOnce={openOnce}
