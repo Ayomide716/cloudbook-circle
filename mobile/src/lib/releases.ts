@@ -11,7 +11,7 @@ export const RELEASES: Release[] = [
     update: 11,
     date: "Dec 12, 2026",
     title: "Continue with Google works",
-    highlights: ["Continue with Google signs you in", "Google's own colourful G on the sign-in button"],
+    highlights: ["Continue with Google signs you in", "Google's own colourful G, on a button shaped like the others"],
   },
   {
     update: 10,

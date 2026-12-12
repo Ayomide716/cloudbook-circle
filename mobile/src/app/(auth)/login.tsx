@@ -18,7 +18,7 @@ import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
-import { ease, fonts, space, spring } from "@/theme/tokens";
+import { ease, fonts, radius, space, spring } from "@/theme/tokens";
 import { GoogleG } from "@/components/GoogleG";
 
 /** Log in, or create an account (the name field folds open). */
@@ -190,7 +190,7 @@ export default function Login() {
                   accessibilityLabel="Continue with Google"
                   onPress={google}
                   disabled={googleBusy}
-                  style={[styles.google, { borderColor: colors.border, backgroundColor: colors.card, opacity: googleBusy ? 0.6 : 1 }]}
+                  style={[styles.google, { borderColor: colors.border, opacity: googleBusy ? 0.6 : 1 }]}
                 >
                   <GoogleG size={20} />
                   <Text variant="name">{googleBusy ? "Signing in…" : "Continue with Google"}</Text>
@@ -303,7 +303,8 @@ function CheckEmail({ email, onBack }: { email: string; onBack: () => void }) {
 const styles = StyleSheet.create({
   orRow: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 2 },
   orLine: { flex: 1, height: StyleSheet.hairlineWidth },
-  google: { height: 52, borderRadius: 26, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  // Same shape as the large outline buttons (Create new account), so the three match.
+  google: { height: 52, borderRadius: radius.field + 2, borderWidth: 1, backgroundColor: "transparent", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   flex: { flex: 1 },
   mailIcon: { width: 72, height: 72, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   page: { paddingHorizontal: space.xl },
