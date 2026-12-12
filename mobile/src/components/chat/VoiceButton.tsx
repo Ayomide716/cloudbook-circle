@@ -28,7 +28,9 @@ import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spring } from "@/theme/tokens";
 
-const CANCEL_AT = -90;
+const CANCEL_AT = -110;
+/** How far up to slide to lock the recording, in px. */
+const LOCK_AT = -80;
 const BARS = 44;
 /** How often the microphone's level is read for the wave, in ms. */
 const SAMPLE = 80;
@@ -40,6 +42,8 @@ export const voiceLabel = (seconds: number) => `🎤 Voice message (${Math.floor
 type Callbacks = {
   onSend: (uri: string, seconds: number, once: boolean) => void;
   onHint: () => void;
+  /** The microphone was just allowed (the press that asked has ended). */
+  onAllowed?: () => void;
   /** The microphone was refused. */
   onDenied?: () => void;
   /** Recording couldn't start. */
@@ -49,9 +53,10 @@ type Callbacks = {
 export type VoiceRecorder = ReturnType<typeof useVoiceRecorder>;
 
 /**
- * A voice message being recorded, as on WhatsApp: hold the mic and it starts, with the panel
- * (timer, live wave, view once, delete, pause and send) over the composer. Let go and the panel
- * stays, so you can listen back to the length, pause, or send. Slide left while holding to drop it.
+ * A voice message, as on WhatsApp. Tap the mic: recording starts with the full panel (timer,
+ * live wave, view once, delete, pause and send). Hold the mic: recording happens right in the
+ * message bar; let go and it's sent, slide left to drop it, or slide up to the lock to keep
+ * recording hands-free in the full panel.
  */
 export function useVoiceRecorder(cb: Callbacks) {
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
@@ -86,7 +91,7 @@ export function useVoiceRecorder(cb: Callbacks) {
       if (!current.granted) {
         const asked = await requestRecordingPermissionsAsync();
         if (!asked.granted) cbRef.current.onDenied?.();
-        else cbRef.current.onHint();
+        else (cbRef.current.onAllowed ?? cbRef.current.onHint)();
         return;
       }
       await reset();
@@ -157,15 +162,32 @@ export function useVoiceRecorder(cb: Callbacks) {
     }
   };
 
+  // Hold: record in the message bar. Tap: record with the full panel.
   const press = () => {
     holdingRef.current = true;
     setHolding(true);
     start();
   };
-  const release = (cancel: boolean) => {
+  const tap = () => {
+    holdingRef.current = true;
+    setHolding(false);
+    start().then(() => {
+      holdingRef.current = false;
+    });
+  };
+  /** Slid up to the lock: keep recording, now in the full panel. */
+  const lock = () => {
+    haptic.tick();
     holdingRef.current = false;
     setHolding(false);
-    if (cancel) discard();
+  };
+  /** Let go while holding: send it, or drop it when slid left. */
+  const release = (cancel: boolean) => {
+    const wasReady = started.current;
+    holdingRef.current = false;
+    setHolding(false);
+    if (cancel) return discard();
+    if (wasReady) send();
   };
 
   return {
@@ -176,6 +198,8 @@ export function useVoiceRecorder(cb: Callbacks) {
     setOnce,
     recorder,
     press,
+    tap,
+    lock,
     release,
     discard,
     send,
@@ -184,10 +208,15 @@ export function useVoiceRecorder(cb: Callbacks) {
   };
 }
 
-/** The mic: hold it to start recording. A quick tap shows how. Slide left while holding to drop it. */
+/**
+ * The mic. Tap: record with the full panel. Hold: record in the bar, let go to send, slide left
+ * to drop it, slide up to the lock to keep going hands-free. All on the UI thread.
+ */
 export function VoiceButton({ rec }: { rec: VoiceRecorder }) {
   const { colors } = useTheme();
   const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const locked = useSharedValue(0);
   const pulse = useSharedValue(0);
   useEffect(() => {
     pulse.value = rec.holding ? withRepeat(withTiming(1, { duration: 900 }), -1, true) : 0;
@@ -197,33 +226,98 @@ export function VoiceButton({ rec }: { rec: VoiceRecorder }) {
     activateAfterLongPress: 220,
     onActivate: () => {
       x.value = 0;
+      y.value = 0;
+      locked.value = 0;
       scheduleOnRN(rec.press);
     },
     onUpdate: (e) => {
-      x.value = Math.min(0, e.translationX);
+      if (locked.value) return;
+      // One way at a time: sideways to cancel, or up to lock.
+      if (Math.abs(e.translationX) > Math.abs(e.translationY)) {
+        x.value = Math.min(0, e.translationX);
+        y.value = withSpring(0, spring.snappy);
+      } else {
+        y.value = Math.max(LOCK_AT - 10, Math.min(0, e.translationY));
+        x.value = withSpring(0, spring.snappy);
+      }
+      if (y.value <= LOCK_AT) {
+        locked.value = 1;
+        x.value = withSpring(0, spring.snappy);
+        y.value = withSpring(0, spring.snappy);
+        scheduleOnRN(rec.lock);
+      }
     },
     onDeactivate: () => {
+      if (locked.value) return;
       const cancel = x.value < CANCEL_AT;
       x.value = withSpring(0, spring.snappy);
+      y.value = withSpring(0, spring.snappy);
       scheduleOnRN(rec.release, cancel);
     },
   });
-  const tap = useTapGesture({ onActivate: () => scheduleOnRN(rec.hint) });
-  // Holding wins over the tap; a quick tap only shows how.
+  const tap = useTapGesture({ onActivate: () => scheduleOnRN(rec.tap) });
+  // Holding wins over the tap.
   const gesture = useExclusiveGestures(pan, tap);
 
-  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { scale: rec.holding ? 1.25 : 1 }] }), [rec.holding]);
+  const knob = useAnimatedStyle(
+    () => ({ transform: [{ translateX: x.value }, { translateY: y.value }, { scale: rec.holding ? 1.35 : 1 }] }),
+    [rec.holding]
+  );
   const halo = useAnimatedStyle(() => ({ opacity: 0.25 + 0.25 * pulse.value, transform: [{ scale: 1.4 + 0.25 * pulse.value }] }));
+  const lockStyle = useAnimatedStyle(() => ({
+    opacity: 1 - Math.min(0.6, Math.abs(x.value) / 120),
+    transform: [{ translateY: Math.max(-30, y.value * 0.4) }],
+  }));
+  const chevron = useAnimatedStyle(() => ({ opacity: 0.4 + 0.6 * pulse.value, transform: [{ translateY: -3 * pulse.value }] }));
 
   return (
-    <GestureDetector gesture={gesture}>
-      <Animated.View style={knob} accessibilityRole="button" accessibilityLabel="Hold to record a voice message">
-        {rec.holding && <Animated.View style={[styles.halo, { backgroundColor: colors.destructive }, halo]} />}
-        <View style={[styles.btn, { backgroundColor: rec.holding ? colors.destructive : colors.foreground }]}>
-          <Icon name="Mic" size={19} color={colors.background} />
-        </View>
+    <View>
+      {rec.holding && (
+        <Animated.View style={[styles.lock, { backgroundColor: colors.background, borderColor: colors.border }, lockStyle]} pointerEvents="none">
+          <Icon name="Lock" size={18} color={colors.foreground} />
+          <Animated.View style={chevron}>
+            <Icon name="ChevronUp" size={16} color={colors.mutedForeground} />
+          </Animated.View>
+        </Animated.View>
+      )}
+      <GestureDetector gesture={gesture}>
+        <Animated.View style={knob} accessibilityRole="button" accessibilityLabel="Record a voice message" accessibilityHint="Tap to record, or hold and let go to send">
+          {rec.holding && <Animated.View style={[styles.halo, { backgroundColor: colors.destructive }, halo]} />}
+          <View style={[styles.btn, { backgroundColor: rec.holding ? colors.destructive : colors.foreground }]}>
+            <Icon name="Mic" size={19} color={colors.background} />
+          </View>
+        </Animated.View>
+      </GestureDetector>
+    </View>
+  );
+}
+
+/** While holding the mic: in the message bar, a red dot, the time and "‹ Slide to cancel". */
+export function VoiceHoldStrip({ rec }: { rec: VoiceRecorder }) {
+  const { colors } = useTheme();
+  const wave = useLiveWave(rec.recorder, rec.active);
+  const time = `${Math.floor(wave.seconds / 60)}:${String(wave.seconds % 60).padStart(2, "0")}`;
+  const dot = useSharedValue(1);
+  const nudge = useSharedValue(0);
+  useEffect(() => {
+    dot.value = withRepeat(withTiming(0.25, { duration: 600 }), -1, true);
+    nudge.value = withRepeat(withTiming(1, { duration: 800, easing: Easing.inOut(Easing.quad) }), -1, true);
+  }, [dot, nudge]);
+  const dotStyle = useAnimatedStyle(() => ({ opacity: dot.value }));
+  const hint = useAnimatedStyle(() => ({ transform: [{ translateX: -6 * nudge.value }] }));
+  return (
+    <View style={styles.strip}>
+      <Animated.View style={[styles.dot, { backgroundColor: colors.destructive }, dotStyle]} />
+      <Text variant="body" style={styles.stripTime}>
+        {time}
+      </Text>
+      <Animated.View style={[styles.slideHint, hint]}>
+        <Icon name="ChevronLeft" size={16} color={colors.mutedForeground} />
+        <Text variant="second" tone="muted">
+          Slide to cancel
+        </Text>
       </Animated.View>
-    </GestureDetector>
+    </View>
   );
 }
 
@@ -365,6 +459,21 @@ export function VoicePanel({ rec, bottom }: { rec: VoiceRecorder; bottom: number
 }
 
 const styles = StyleSheet.create({
+  lock: {
+    position: "absolute",
+    bottom: 58,
+    alignSelf: "center",
+    width: 38,
+    paddingVertical: 8,
+    borderRadius: 19,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    gap: 2,
+    elevation: 3,
+  },
+  strip: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, height: 44, paddingLeft: 10 },
+  stripTime: { fontVariant: ["tabular-nums"], minWidth: 44 },
+  slideHint: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 2 },
   btn: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
   halo: { position: "absolute", width: 42, height: 42, borderRadius: 21 },
   panel: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingTop: 12, borderTopLeftRadius: 22, borderTopRightRadius: 22 },

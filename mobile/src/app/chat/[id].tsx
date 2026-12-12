@@ -39,7 +39,7 @@ import { friendlyError } from "@/lib/errors";
 import { openProfile } from "@/lib/nav";
 import { supabase } from "@/lib/supabase";
 import { MediaPanel } from "@/components/chat/MediaPanel";
-import { useVoiceRecorder, VoiceButton, VoicePanel, voiceLabel } from "@/components/chat/VoiceButton";
+import { useVoiceRecorder, VoiceButton, VoiceHoldStrip, VoicePanel, voiceLabel } from "@/components/chat/VoiceButton";
 import { IconButton } from "@/components/IconButton";
 import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
@@ -239,7 +239,8 @@ export default function Chat() {
 
   const rec = useVoiceRecorder({
     onSend: (uri, seconds, once) => sendVoice(uri, seconds, once),
-    onHint: () => toast.show("Hold the mic to record"),
+    onHint: () => toast.show("Too short to send. Tap the mic, or hold it and let go to send"),
+    onAllowed: () => toast.show("Microphone on. Tap the mic to record"),
     onDenied: () => toast.show("Ember needs the microphone for voice messages. You can allow it in your phone's settings."),
     onFailed: () => toast.show("Couldn't start recording. Please try again.", "error"),
   });
@@ -692,7 +693,7 @@ export default function Chat() {
         </Animated.View>
       )}
 
-      {rec.active && <VoicePanel rec={rec} bottom={rec.holding ? 0 : Math.max(insets.bottom, 8)} />}
+      {rec.active && !rec.holding && <VoicePanel rec={rec} bottom={Math.max(insets.bottom, 8)} />}
       <View
         style={[
           styles.composer,
@@ -700,6 +701,10 @@ export default function Chat() {
           rec.active && !rec.holding && styles.hidden,
         ]}
       >
+        {rec.holding ? (
+          <VoiceHoldStrip rec={rec} />
+        ) : (
+          <>
         <IconButton
           icon="Paperclip"
           label="Photos, videos, camera and stickers"
@@ -730,6 +735,8 @@ export default function Chat() {
           multiline
           style={[styles.input, { backgroundColor: colors.secondary, color: colors.foreground }]}
         />
+          </>
+        )}
         {text.trim() ? (
           <PressableScale
             accessibilityRole="button"
