@@ -2,11 +2,17 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 11;
+export const CURRENT_UPDATE = 12;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 12,
+    date: "Dec 12, 2026",
+    title: "Music for Ember Wrapped",
+    highlights: ["Ember Wrapped plays a soft lofi track while you look back", "Tap the speaker on Wrapped to turn the music off or on"],
+  },
   {
     update: 11,
     date: "Dec 12, 2026",

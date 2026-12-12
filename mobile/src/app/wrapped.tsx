@@ -29,6 +29,8 @@ import { haptic } from "@/lib/haptics";
 import { saveLocalToPhone, shareLocalFile } from "@/lib/share-file";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
+import { setPref, usePrefs } from "@/lib/prefs";
+import { useWrappedMusic } from "@/lib/wrapped-music";
 import { periodRange, useWrapped, WEEKDAYS, WrappedNotReady, type Period, type Wrapped } from "@/lib/wrapped";
 import { Icon } from "@/icons/Icon";
 import { fonts } from "@/theme/tokens";
@@ -259,6 +261,8 @@ function SummaryCard({ w, label, name, avatar }: { w: Wrapped; label: string; na
 }
 
 export default function WrappedScreen() {
+  const music = usePrefs().wrappedMusic;
+  useWrappedMusic(music);
   useSystemBars({ icons: "light" });
   const params = useLocalSearchParams<{ period?: Period }>();
   const [period, setPeriod] = useState<Period>(
@@ -358,6 +362,17 @@ export default function WrappedScreen() {
               </PressableScale>
             ))}
           </View>
+          <PressableScale
+            accessibilityLabel={music ? "Turn the music off" : "Turn the music on"}
+            hitSlop={12}
+            onPress={() => {
+              haptic.select();
+              setPref("wrappedMusic", !music);
+            }}
+            style={{ marginRight: 14 }}
+          >
+            <Icon name={music ? "Volume2" : "VolumeX"} size={22} color={INK} />
+          </PressableScale>
           <PressableScale accessibilityLabel="Close" hitSlop={12} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
             <Icon name="X" size={24} color={INK} />
           </PressableScale>
