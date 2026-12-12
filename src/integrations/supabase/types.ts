@@ -372,6 +372,63 @@ export type Database = {
         }
         Relationships: []
       }
+      media_views: {
+        Row: {
+          completed: boolean
+          created_at: string
+          id: number
+          item_id: string
+          kind: string
+          rewatched: boolean
+          seconds: number
+          skipped: boolean
+          user_id: string
+        }
+        Insert: {
+          completed?: boolean
+          created_at?: string
+          id?: number
+          item_id: string
+          kind: string
+          rewatched?: boolean
+          seconds?: number
+          skipped?: boolean
+          user_id: string
+        }
+        Update: {
+          completed?: boolean
+          created_at?: string
+          id?: number
+          item_id?: string
+          kind?: string
+          rewatched?: boolean
+          seconds?: number
+          skipped?: boolean
+          user_id?: string
+        }
+        Relationships: []
+      }
+      not_interested: {
+        Row: {
+          created_at: string
+          kind: string
+          user_id: string
+          value: string
+        }
+        Insert: {
+          created_at?: string
+          kind: string
+          user_id: string
+          value: string
+        }
+        Update: {
+          created_at?: string
+          kind?: string
+          user_id?: string
+          value?: string
+        }
+        Relationships: []
+      }
       comments: {
         Row: {
           content: string
@@ -2822,6 +2879,18 @@ export type Database = {
       review_group_post: {
         Args: { _post: string; _approve: boolean }
         Returns: undefined
+      }
+      for_you_reels: {
+        Args: { _limit?: number; _exclude?: string[] }
+        Returns: { id: string; score: number; explore: boolean }[]
+      }
+      for_you_watch: {
+        Args: { _limit?: number; _exclude?: string[] }
+        Returns: { id: string; score: number; explore: boolean }[]
+      }
+      related_watch: {
+        Args: { _video: string; _limit?: number }
+        Returns: { id: string; score: number }[]
       }
       admin_set_ban: {
         Args: { _user: string; _banned: boolean }
