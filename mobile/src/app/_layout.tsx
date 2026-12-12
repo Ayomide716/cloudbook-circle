@@ -95,6 +95,9 @@ function Shell() {
             animationDuration: 220,
             gestureEnabled: true,
             fullScreenGestureEnabled: true,
+            // Screens underneath stop redrawing (live updates wait until you're back), so the one
+            // you're looking at gets the phone's full attention.
+            freezeOnBlur: true,
           }}
         >
           <Stack.Protected guard={signedIn}>

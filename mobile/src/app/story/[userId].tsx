@@ -3,6 +3,7 @@ import { useEvent, useEventListener } from "expo";
 import { Image } from "expo-image";
 import { smallPhoto } from "@shared/photo-sizes";
 import { localOf } from "@/lib/media";
+import { onMobileData } from "@/lib/data-saver";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -230,7 +231,8 @@ function StoryPage({
   });
   // The next video starts loading now (muted, paused), so it's ready when you get to it.
   const nextStory = group.stories[index + 1];
-  const nextVideo = nextStory?.type === "video" && !localOf(nextStory.url) ? nextStory.url : null;
+  // (On mobile data it waits, so data isn't spent on a video you may skip.)
+  const nextVideo = nextStory?.type === "video" && !localOf(nextStory.url) && !onMobileData() ? nextStory.url : null;
   useVideoPlayer(nextVideo ? { uri: nextVideo, useCaching: true } : null, (p) => {
     p.muted = true;
   });

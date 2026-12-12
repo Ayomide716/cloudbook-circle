@@ -17,6 +17,9 @@ const set = (s: { type?: Network.NetworkStateType }) => {
 Network.getNetworkStateAsync().then(set).catch(() => {});
 Network.addNetworkStateListener(set);
 
+/** On mobile data right now: things fetched ahead (like the next story's video) wait. */
+export const onMobileData = () => cellular;
+
 /** Photos you tapped to load on mobile data, so they stay loaded. */
 const loaded = new Set<string>();
 const loadListeners = new Set<() => void>();

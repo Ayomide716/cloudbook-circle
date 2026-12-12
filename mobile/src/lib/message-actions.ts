@@ -4,7 +4,7 @@
  * edits (messages.edited) and reports. One live connection per chat for reactions and pins.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { supabase } from "./supabase";
 
 /** The six quick faces, as the web saves them (like, heart, …) and shows them. */
@@ -27,36 +27,48 @@ export function useMessageReactions(me: string, other: string, ids: string[]) {
   const key = useMemo(() => ["msg-reactions", ...pairOf(me, other)], [me, other]);
   const wanted = ids.filter((id) => !id.startsWith("local-")).slice(-300);
   const sig = wanted.join(",");
+  // A new message only asks about its own faces; everything is read again only when a face
+  // changes somewhere (the live update below).
+  const last = useRef<{ data: Map<string, Reaction[]>; ids: Set<string> } | null>(null);
+  const full = useRef(true);
   const q = useQuery({
     queryKey: [...key, sig],
     enabled: wanted.length > 0,
     staleTime: 60_000,
     placeholderData: (prev) => prev,
     queryFn: async () => {
-      const out = new Map<string, Reaction[]>();
-      for (let i = 0; i < wanted.length; i += 100) {
+      const reuse = !full.current && last.current;
+      const out = reuse ? new Map(last.current!.data) : new Map<string, Reaction[]>();
+      const ask = reuse ? wanted.filter((id) => !last.current!.ids.has(id)) : wanted;
+      full.current = false;
+      for (let i = 0; i < ask.length; i += 100) {
         const { data } = await supabase
           .from("message_reactions")
           .select("message_id, user_id, reaction_type")
-          .in("message_id", wanted.slice(i, i + 100));
+          .in("message_id", ask.slice(i, i + 100));
         for (const r of data ?? []) out.set(r.message_id, [...(out.get(r.message_id) ?? []), r]);
       }
+      last.current = { data: out, ids: new Set(wanted) };
       return out;
     },
   });
+  const wantedNow = useRef(wanted);
+  wantedNow.current = wanted;
   useEffect(() => {
-    const set = new Set(wanted);
     const ch = supabase
       .channel(`native-reactions-${pairOf(me, other).join("-")}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, (p) => {
         const id = ((p.new as Reaction)?.message_id ?? (p.old as Reaction)?.message_id) as string | undefined;
-        if (!id || set.has(id)) qc.invalidateQueries({ queryKey: key });
+        if (!id || wantedNow.current.includes(id)) {
+          full.current = true;
+          qc.invalidateQueries({ queryKey: key });
+        }
       })
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
     };
-    // The set changes with every message; the connection stays for the chat.
+    // The messages change all the time (read through the ref); the connection stays for the chat.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, other]);
 
@@ -70,6 +82,7 @@ export function useMessageReactions(me: string, other: string, ids: string[]) {
         const m = new Map(old ?? []);
         const list = (m.get(messageId) ?? []).filter((r) => r.user_id !== me);
         m.set(messageId, next ? [...list, { message_id: messageId, user_id: me, reaction_type: next }] : list);
+        if (last.current) last.current = { ...last.current, data: m };
         return m;
       });
       if (mine) await supabase.from("message_reactions").delete().eq("message_id", messageId).eq("user_id", me);
