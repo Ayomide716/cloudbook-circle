@@ -5,6 +5,7 @@
  * phone's own picker and sends what you choose straight away. No second screen.
  */
 import { Image } from "expo-image";
+import * as FS from "expo-file-system/legacy";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library/legacy";
@@ -150,18 +151,6 @@ type SheetProps = {
 export type PickedDoc = { uri: string; name: string; size: number; type: string };
 
 /** What Ember lets you send as a document: office files, PDFs, text and zips, as on the web. */
-const DOC_TYPES = [
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.*",
-  "application/vnd.ms-*",
-  "application/vnd.oasis.opendocument.*",
-  "application/rtf",
-  "application/zip",
-  "application/epub+zip",
-  "text/plain",
-  "text/csv",
-];
 
 export function AttachSheet({ open, onClose, onSend, onDocument, onCamera, onLocation, onContact, onPoll, to }: SheetProps) {
   const { colors } = useTheme();
@@ -225,11 +214,18 @@ export function AttachSheet({ open, onClose, onSend, onDocument, onCamera, onLoc
       icon: "FileText",
       tint: "#7C6CF2",
       onPress: async () => {
-        const res = await DocumentPicker.getDocumentAsync({ type: DOC_TYPES, copyToCacheDirectory: true });
+        // Every file shows (Android greys out kinds it can't match to a filter, and phones
+        // label documents differently); what can be sent is checked once it's picked.
+        const res = await DocumentPicker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: true, multiple: false });
         const a = res.canceled ? null : res.assets?.[0];
         if (!a) return;
+        let size = a.size ?? 0;
+        if (!size) {
+          const info = await FS.getInfoAsync(a.uri).catch(() => null);
+          if (info?.exists) size = info.size ?? 0;
+        }
         onClose();
-        onDocument({ uri: a.uri, name: a.name, size: a.size ?? 0, type: a.mimeType ?? "application/octet-stream" });
+        onDocument({ uri: a.uri, name: a.name || "File", size, type: a.mimeType ?? "" });
       },
     },
     { label: "Poll", icon: "BarChart3", tint: "#F59E0B", onPress: () => close(onPoll) },

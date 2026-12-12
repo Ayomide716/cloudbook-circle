@@ -102,7 +102,17 @@ export async function uploadMedia(
     const { data, error } = await supabase.functions.invoke<Ticket>("media-upload", {
       body: { folder, contentType, size: blob.size, ext },
     });
-    if (error || !data?.uploadUrl) throw new Error("Couldn't start the upload. Please try again.");
+    if (error || !data?.uploadUrl) {
+      // The server's own reason when it refuses the file (too big, a kind it doesn't take), which a retry won't change.
+      const res = (error as { context?: Response } | null)?.context;
+      if (res && (res.status === 413 || res.status === 415)) {
+        const body = await res.json().catch(() => null);
+        const err = new Error(body?.error ? `${body.error}.` : "That file can't be sent.") as Error & { final?: boolean };
+        err.final = true;
+        throw err;
+      }
+      throw new Error("Couldn't start the upload. Please try again.");
+    }
     await new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", data.uploadUrl);

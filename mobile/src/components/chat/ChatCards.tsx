@@ -16,6 +16,8 @@ import { VideoFrame } from "@/components/video/VideoFrame";
 import { openShared, useSharedPreview, type SharedRef } from "@/lib/shared-links";
 import { useMessageVotes, type ChatPoll } from "@/lib/message-votes";
 import { supabase } from "@/lib/supabase";
+import { openType, safeFileName } from "@/lib/documents";
+import { useUploadStage } from "@/lib/upload-progress";
 import { stopLive, useLiveRow, useLiveShare } from "@/lib/live-location";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -120,25 +122,45 @@ const kindOf = (name: string) => (name.includes(".") ? name.split(".").pop()!.to
 
 /** Downloads the file to the phone once, then opens it in an app that reads it (as WhatsApp does). */
 async function openFile(f: ChatFile, toast: ReturnType<typeof useToast>) {
+  const type = openType(f.name, f.type);
+  let local = f.url;
   try {
-    let local = f.url;
     if (/^https?:/.test(f.url)) {
-      const safe = f.name.replace(/[^\w.\- ]+/g, "_").slice(-80) || "file";
-      const target = `${FS.cacheDirectory}files/${f.url.split("/").pop()?.split(/[?#]/)[0] ?? Date.now()}-${safe}`;
-      await FS.makeDirectoryAsync(`${FS.cacheDirectory}files/`, { intermediates: true }).catch(() => {});
+      const dir = `${FS.cacheDirectory}files/`;
+      const id = (f.url.split("/").pop()?.split(/[?#]/)[0] ?? String(Date.now())).replace(/[^\w.-]/g, "").slice(0, 60);
+      const target = `${dir}${id}-${safeFileName(f.name)}`;
+      await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
       const have = await FS.getInfoAsync(target);
-      if (!have.exists) {
-        toast.show("Opening…");
-        await FS.downloadAsync(f.url, target);
+      if (!have.exists || !have.size) {
+        toast.show("Downloading…");
+        // Into a temporary file first, so a download cut off halfway is never opened as the file.
+        const part = `${target}.part`;
+        const got = await FS.downloadAsync(f.url, part);
+        if (got.status >= 400) {
+          await FS.deleteAsync(part, { idempotent: true }).catch(() => {});
+          toast.show(got.status === 404 ? "This file isn't available any more." : "Couldn't download this file. Try again.", "error");
+          return;
+        }
+        await FS.moveAsync({ from: part, to: target });
       }
       local = target;
     }
-    const uri = await FS.getContentUriAsync(local);
-    await IntentLauncher.startActivityAsync("android.intent.action.VIEW", { data: uri, flags: 1, type: f.type || undefined });
   } catch {
-    // No app on the phone reads this kind of file: the browser can still download it.
-    if (/^https?:/.test(f.url)) Linking.openURL(f.url).catch(() => toast.show("No app on your phone can open this file.", "error"));
-    else toast.show("No app on your phone can open this file.", "error");
+    toast.show("Couldn't download this file. Check your connection and try again.", "error");
+    return;
+  }
+  try {
+    const uri = await FS.getContentUriAsync(local);
+    await IntentLauncher.startActivityAsync("android.intent.action.VIEW", { data: uri, flags: 1, type });
+  } catch {
+    try {
+      // No app for this exact kind: let Android offer any app that opens files.
+      const uri = await FS.getContentUriAsync(local);
+      await IntentLauncher.startActivityAsync("android.intent.action.VIEW", { data: uri, flags: 1, type: "*/*" });
+    } catch {
+      const kind = kindOf(f.name);
+      toast.show(`No app on your phone opens ${kind === "FILE" ? "this kind of file" : `${kind} files`}. Install one from the Play Store, then try again.`, "error");
+    }
   }
 }
 
@@ -147,6 +169,8 @@ export function FileCard({ file, mine, onHold }: { file: ChatFile; mine: boolean
   const toast = useToast();
   const fg = mine ? "#fff" : colors.foreground;
   const sub = mine ? "rgba(255,255,255,0.72)" : colors.mutedForeground;
+  // While it's still uploading (the address is the file on this phone): how far along.
+  const stage = useUploadStage(/^https?:/.test(file.url) ? null : file.url);
   return (
     <PressableScale
       scaleTo={0.98}
@@ -165,7 +189,9 @@ export function FileCard({ file, mine, onHold }: { file: ChatFile; mine: boolean
           {file.name}
         </Text>
         <Text variant="second" color={sub} style={{ fontSize: 12 }}>
-          {[kindOf(file.name), file.size ? sizeOf(file.size) : null].filter(Boolean).join(" · ")}
+          {stage
+            ? `Sending… ${Math.round((stage.pct > 1 ? stage.pct / 100 : stage.pct) * 100)}%`
+            : [kindOf(file.name), file.size ? sizeOf(file.size) : null].filter(Boolean).join(" · ")}
         </Text>
       </View>
     </PressableScale>

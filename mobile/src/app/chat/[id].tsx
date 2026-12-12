@@ -10,6 +10,7 @@ import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { albumable, Bubble } from "@/components/chat/Bubble";
 import { takeSharedForChat } from "@/lib/share-in";
+import { checkDocument } from "@/lib/documents";
 import { LIVE_DURATIONS, startLive, stopLive, useLiveShare } from "@/lib/live-location";
 import { setNoScreenshots, useChatPrivacy } from "@/lib/chat-privacy";
 import { canLock, unlock } from "@/lib/biometrics";
@@ -312,14 +313,16 @@ export default function Chat() {
 
   // A document from the paperclip: up to 100 MB, sent as the web sends it (messages.file).
   const sendDocument = (d: PickedDoc) => {
-    if (d.size > 100 * 1024 * 1024) return toast.show("Files up to 100 MB can be sent.", "error");
+    const check = checkDocument(d.name, d.type, d.size);
+    if (!check.ok) return toast.show(check.reason, "error");
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
-    const name = d.name.slice(0, 200);
-    const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) : undefined;
+    const name = d.name.normalize("NFC").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, 200) || "File";
     thread
-      .send({ content: `📄 ${name}`, reply_to: reply, file: { name, size: d.size, type: d.type, localUri: d.uri } }, () =>
-        uploadMedia("chat-files", d.uri, d.type, undefined, ext)
+      .send({ content: `📄 ${name}`, reply_to: reply, file: { name, size: d.size, type: check.type, localUri: d.uri } }, () =>
+        uploadMedia("chat-files", d.uri, check.type, (p) => setUploadStage(d.uri, { phase: "sending", pct: p }), check.ext || undefined).finally(() =>
+          setUploadStage(d.uri, null)
+        )
       )
       .catch((e) => toast.show((e as Error).message, "error"));
   };
@@ -630,6 +633,7 @@ export default function Chat() {
       },
       retry: (m: Message) => {
         const { thread: t, toast: tt } = latest.current;
+        if (t.retry(m.id)) return;
         t.setMessages((prev) => prev.filter((x) => x.id !== m.id));
         t.send({ content: m.content, reply_to: m.reply_to }).catch((e) => tt.show((e as Error).message, "error"));
       },

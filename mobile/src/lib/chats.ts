@@ -257,6 +257,9 @@ export function useThread(me: string, other: string) {
    * A view-once message carries no picture or words of its own: those are kept apart (in
    * view_once_media) and handed over once, to the receiver, by open_view_once.
    */
+  // What each message being sent needs to be sent again, so Retry re-sends a document or a
+  // photo with its file, not just its words.
+  const jobs = useRef(new Map<string, { fields: Parameters<typeof send>[0]; upload?: () => Promise<string> }>());
   const send = useCallback(
     async (
       fields: {
@@ -274,6 +277,7 @@ export function useThread(me: string, other: string) {
       after?: Promise<unknown>
     ) => {
       const local = `temp-${Date.now()}-${++localSeq}`;
+      jobs.current.set(local, { fields, upload });
       const once = fields.viewOnce;
       const content = once ? VIEW_ONCE_MARK[once] : fields.content;
       const draft: Message = {
@@ -330,6 +334,7 @@ export function useThread(me: string, other: string) {
           }
         }
         playSound("send");
+        jobs.current.delete(local);
         setMessages((prev) =>
           prev.some((x) => x.id === data.id) ? prev.filter((x) => x.id !== local) : prev.map((x) => (x.id === local ? { ...data, _key: local } : x))
         );
@@ -350,7 +355,20 @@ export function useThread(me: string, other: string) {
     if (error) throw error;
   }, []);
 
-  return { messages, setMessages, loading, more, loadOlder, send, remove };
+  /** Sends a failed message again, file and all. False when this message wasn't sent from here. */
+  const retry = useCallback(
+    (localId: string) => {
+      const job = jobs.current.get(localId);
+      if (!job) return false;
+      jobs.current.delete(localId);
+      setMessages((prev) => prev.filter((x) => x.id !== localId));
+      send(job.fields, job.upload).catch(() => {});
+      return true;
+    },
+    [send]
+  );
+
+  return { messages, setMessages, loading, more, loadOlder, send, remove, retry };
 }
 
 /** "typing…": presence in this pair's room (the same room the web uses), and a note to their inbox. */
