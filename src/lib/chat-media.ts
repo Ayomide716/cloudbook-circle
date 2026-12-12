@@ -6,7 +6,12 @@ import type { ChatMessage } from "@/components/ChatBubble";
  */
 export function withMediaSize(url: string, w: number, h: number): string {
   if (!w || !h) return url;
-  return `${url.split("#")[0]}#w=${Math.round(w)}&h=${Math.round(h)}`;
+  // Keep anything else saved after # (the feed-size copy, see photo-sizes).
+  const [base, hash = ""] = url.split("#");
+  const params = new URLSearchParams(hash);
+  params.set("w", String(Math.round(w)));
+  params.set("h", String(Math.round(h)));
+  return `${base}#${params.toString()}`;
 }
 
 /** The size saved with a photo's address, if there is one. */

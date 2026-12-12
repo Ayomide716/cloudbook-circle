@@ -7,6 +7,7 @@ import Animated, { useAnimatedStyle, withTiming, useSharedValue } from "react-na
 import { GlassTabBar, type TabName } from "@/components/GlassTabBar";
 import { TabBarContext } from "@/components/TabBarContext";
 import { useMyProfile } from "@/lib/session";
+import { usePipMode } from "@/lib/pip";
 import { useTheme } from "@/theme/ThemeProvider";
 import { duration } from "@/theme/tokens";
 
@@ -47,6 +48,8 @@ function Bar({
   const active = names.find((n) => getTrigger(n)?.isFocused) ?? "home";
   usePathname(); // re-render when the tab changes
   const me = useMyProfile().data;
+  // In the small floating window only the video shows.
+  if (usePipMode()) return null;
   return (
     <GlassTabBar
       active={active}

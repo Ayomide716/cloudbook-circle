@@ -7,10 +7,10 @@
 
 /** How big each kind of picture needs to be (longest side, in pixels). */
 export const IMAGE_SIZES = {
-  /** Posts, chat photos, stories, listings, covers. */
-  photo: 1920,
+  /** Posts, stories, listings, covers: sharp full screen on any phone. Feeds show a 720 px copy. */
+  photo: 1600,
   /** Profile and group pictures, never shown bigger than about 160px. */
-  avatar: 512,
+  avatar: 384,
 } as const;
 
 /** Photos sent in chats: sharp full screen on any phone, and much less data (WhatsApp sends about this). */

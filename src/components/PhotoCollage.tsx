@@ -1,3 +1,4 @@
+import { smallPhoto } from "@/lib/photo-sizes";
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { softImage } from "@/lib/soft-image";
@@ -68,7 +69,7 @@ const PhotoCollage = ({ images, onOpen, onDoubleTap, previews, className }: Phot
         aria-label={hidden > 0 ? `Open photo ${index + 1} of ${count}, ${hidden} more` : `Open photo ${index + 1} of ${count}`}
       >
         <Blur src={previews?.[index]} />
-        <img src={images[index]} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "relative h-full w-full object-cover hover:scale-[1.02]")} />
+        <img src={smallPhoto(images[index])} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "relative h-full w-full object-cover hover:scale-[1.02]")} />
         {hidden > 0 && (
           <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-3xl font-medium text-white font-display">
             +{hidden}
@@ -93,10 +94,10 @@ const PhotoCollage = ({ images, onOpen, onDoubleTap, previews, className }: Phot
           // The preview holds the photo's shape, so nothing jumps when it arrives.
           <>
             <Blur src={previews[0]} inFlow />
-            <img src={images[0]} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "absolute inset-0 h-full w-full object-cover")} />
+            <img src={smallPhoto(images[0])} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "absolute inset-0 h-full w-full object-cover")} />
           </>
         ) : (
-          <img src={images[0]} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "block w-full max-h-[min(125cqw,600px)] object-cover")} />
+          <img src={smallPhoto(images[0])} alt="" loading="lazy" {...softImage} className={cn(softImage.className, "block w-full max-h-[min(125cqw,600px)] object-cover")} />
         )}
       </button>
     );

@@ -7,11 +7,31 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 import InCallManager from "react-native-incall-manager";
-import { mediaDevices, MediaStream, RTCIceCandidate, RTCPeerConnection, RTCSessionDescription } from "react-native-webrtc";
+import { startRingback, stopRingback } from "./ring";
+import {
+  mediaDevices,
+  MediaStream,
+  MediaStreamTrack,
+  RTCIceCandidate,
+  RTCPeerConnection,
+  RTCSessionDescription,
+} from "react-native-webrtc";
+import { nativeCalls } from "../../../modules/ember-calls";
 import { supabase } from "@/lib/supabase";
 import type { ActiveCall, CallEndReason } from "./CallProvider";
 import { iceServers, loadIceServers } from "./ice";
-import { callRoom, freshChannel } from "./signal";
+import { callRoom, freshChannel, pushRing, ring } from "./signal";
+
+/** Stops a track and lets the phone go of it (a stopped screen track still keeps Android sharing). */
+function releaseTrack(t: MediaStreamTrack | null | undefined) {
+  if (!t) return;
+  try {
+    t.stop();
+    (t as unknown as { release?: () => void }).release?.();
+  } catch {
+    // Already let go.
+  }
+}
 
 type MediaState = { audio: boolean; video: boolean; screen: boolean };
 type SignalBody =
@@ -23,7 +43,7 @@ type SignalMessage = SignalBody & { from: string; to: string };
 
 export type CallStatus = "ringing" | "connecting" | "connected" | "reconnecting";
 
-async function askPermissions(video: boolean) {
+export async function askPermissions(video: boolean) {
   if (Platform.OS !== "android") return true;
   const want = [PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, ...(video ? [PermissionsAndroid.PERMISSIONS.CAMERA] : [])];
   const res = await PermissionsAndroid.requestMultiple(want);
@@ -41,6 +61,19 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
   const [speaker, setSpeaker] = useState(!isVoiceOnly);
   const [front, setFront] = useState(true);
   const [remoteMedia, setRemoteMedia] = useState<MediaState>({ audio: true, video: !isVoiceOnly, screen: false });
+  // A normal phone call took the line: Ember's call waits, muted, until it ends.
+  const [onHold, setOnHold] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  // Sharing needs Android's foreground-service permission, which APKs before the next one left
+  // out (starting it there closed Ember). The button shows only where the permission is in.
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    PermissionsAndroid.check("android.permission.FOREGROUND_SERVICE" as never)
+      .then(setCanShare)
+      .catch(() => setCanShare(false));
+  }, []);
+  const screenTrack = useRef<MediaStreamTrack | null>(null);
 
   const pc = useRef<RTCPeerConnection | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -49,6 +82,7 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
   const setupDone = useRef(false);
   const remoteReady = useRef(false);
   const offered = useRef(false);
+  const answeredSent = useRef(false);
   const ended = useRef(false);
   const pendingIce = useRef<RTCIceCandidate[]>([]);
   const pendingSignals = useRef<SignalMessage[]>([]);
@@ -68,6 +102,9 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
   const cleanup = useCallback(() => {
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
+    // Released, not only stopped: releasing is what stops Android's screen sharing service.
+    releaseTrack(screenTrack.current);
+    screenTrack.current = null;
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current?.release();
     stream.current = null;
@@ -76,6 +113,7 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
     if (channel.current) supabase.removeChannel(channel.current);
     channel.current = null;
     channelReady.current = false;
+    stopRingback();
     try {
       InCallManager.stop();
     } catch {
@@ -193,7 +231,8 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
     stream.current = s;
     setLocal(s);
     try {
-      InCallManager.start({ media: isVoiceOnly ? "audio" : "video", auto: true, ...(isIncoming ? {} : { ringback: "_DTMF_" }) });
+      InCallManager.start({ media: isVoiceOnly ? "audio" : "video", auto: true });
+      if (!isIncoming) startRingback();
       InCallManager.setKeepScreenOn(true);
       InCallManager.setForceSpeakerphoneOn(!isVoiceOnly);
     } catch {
@@ -217,10 +256,12 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
     conn.addEventListener("connectionstatechange", () => {
       if (conn.connectionState === "connected") {
         setStatus("connected");
-        try {
-          InCallManager.stopRingback();
-        } catch {
-          /* fine */
+        stopRingback();
+        // Their other phones and tabs stop ringing: the call was answered.
+        if (!isIncoming && !answeredSent.current) {
+          answeredSent.current = true;
+          ring(peer.id, "call-answered", { from: me });
+          pushRing(peer.id, "cancel");
         }
         timer.current ??= setInterval(() => setSeconds((x) => x + 1), 1000);
         sendMediaState();
@@ -309,5 +350,83 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
     });
   };
 
-  return { status, seconds, local, remote, remoteMedia, mic, camera, speaker, front, toggleMic, toggleCamera, flip, toggleSpeaker, end };
+  // On hold while a phone call has the line: the mic goes quiet, then comes back as it was.
+  const micBeforeHold = useRef(true);
+  useEffect(() => {
+    const sub = nativeCalls.onAction(({ action }) => {
+      const t = stream.current?.getAudioTracks()[0];
+      if (action === "hold") {
+        setOnHold((was) => {
+          if (!was && t) {
+            micBeforeHold.current = t.enabled;
+            t.enabled = false;
+            sendMediaState({ audio: false });
+          }
+          return true;
+        });
+      } else if (action === "unhold") {
+        setOnHold((was) => {
+          if (was && t) {
+            t.enabled = micBeforeHold.current;
+            sendMediaState({ audio: t.enabled });
+          }
+          return false;
+        });
+      }
+    });
+    return () => sub.remove();
+  }, [sendMediaState]);
+
+  // Screen sharing: your screen goes out instead of your camera, as on the web, until you stop
+  // (here or from Android's own "sharing your screen" notice).
+  const videoSender = () => pc.current?.getSenders().find((x) => x.track?.kind === "video" || x.track === null);
+  const stopSharing = useCallback(async () => {
+    const st = screenTrack.current;
+    screenTrack.current = null;
+    releaseTrack(st);
+    setSharing(false);
+    const cam = stream.current?.getVideoTracks()[0] ?? null;
+    await videoSender()
+      ?.replaceTrack(cam)
+      .catch(() => {});
+    sendMediaState({ screen: false, video: !!cam?.enabled });
+  }, [sendMediaState]);
+  const toggleScreen = async () => {
+    if (sharing) return stopSharing();
+    try {
+      const display = await mediaDevices.getDisplayMedia({});
+      const t = display.getVideoTracks()[0];
+      if (!t) return;
+      screenTrack.current = t as unknown as MediaStreamTrack;
+      t.addEventListener("ended", () => {
+        if (screenTrack.current === (t as unknown as MediaStreamTrack)) stopSharing();
+      });
+      await videoSender()?.replaceTrack(t);
+      setSharing(true);
+      sendMediaState({ screen: true, video: true });
+    } catch {
+      // They said no to Android's "start sharing" question.
+    }
+  };
+
+  return {
+    status,
+    seconds,
+    local,
+    remote,
+    remoteMedia,
+    mic,
+    camera,
+    speaker,
+    front,
+    onHold,
+    sharing,
+    canShare,
+    toggleMic,
+    toggleCamera,
+    flip,
+    toggleSpeaker,
+    toggleScreen,
+    end,
+  };
 }

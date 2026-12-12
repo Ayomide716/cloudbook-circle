@@ -6,10 +6,47 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Database } from "@webtypes/supabase";
+import { getPrefs } from "./prefs";
 import { playSound } from "./sounds";
+import { sharedOf } from "./shared-links";
+import { isNetworkError, isOnline, queueMessage, queuedFor, type QueuedMessage } from "./outbox";
 import { supabase } from "./supabase";
 
-export type Message = Database["public"]["Tables"]["messages"]["Row"] & { _local?: string; _failed?: boolean };
+/** What a view-once message carries. The photo marker is the web app's, so both read it. */
+export type ViewOnceKind = "photo" | "video" | "voice" | "text";
+export const VIEW_ONCE_MARK: Record<ViewOnceKind, string> = {
+  photo: "[view-once]",
+  video: "[view-once:video]",
+  voice: "[view-once:voice]",
+  text: "[view-once:text]",
+};
+export function viewOnceKind(m: { content?: string | null; view_once?: boolean | null }): ViewOnceKind | null {
+  const c = m.content ?? "";
+  if (c === VIEW_ONCE_MARK.video) return "video";
+  if (c === VIEW_ONCE_MARK.voice) return "voice";
+  if (c === VIEW_ONCE_MARK.text) return "text";
+  if (c === VIEW_ONCE_MARK.photo || m.view_once) return "photo";
+  return null;
+}
+
+/** Opens a view-once message you received: its link (or its words), once. Null if it was opened already. */
+export async function openViewOnce(id: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc("open_view_once", { _message: id });
+  if (error) throw error;
+  return data ?? null;
+}
+
+/** Several sends in one tick (an album) each need their own stand-in id. */
+let localSeq = 0;
+
+export type Message = Database["public"]["Tables"]["messages"]["Row"] & {
+  _local?: string;
+  _failed?: boolean;
+  /** Made with no signal: waiting in the outbox to go once Ember is back online. */
+  _queued?: boolean;
+  /** The placeholder's id, kept once the saved message replaces it, so its bubble isn't redrawn. */
+  _key?: string;
+};
 export type Person = { id: string; full_name: string | null; avatar_url: string | null };
 export type Conversation = { person: Person; last: Message; unread: number };
 
@@ -20,9 +57,13 @@ const between = (me: string, other: string) =>
 export function preview(m: Message, me: string) {
   const who = m.sender_id === me ? "You: " : "";
   if (m.deleted_at) return "This message was deleted";
+  if (m.content?.startsWith("[sticker]:")) return `${who}Sticker`;
+  if (m.content === "GIF") return `${who}GIF`;
   if (m.image_url && /\.(webm|m4a|ogg|mp3|aac)(\?|$)/i.test(m.image_url)) return `${who}Voice message`;
   if (m.image_url && !m.content.trim()) return `${who}Photo`;
   if (m.file) return `${who}File`;
+  const shared = sharedOf(m.content);
+  if (shared) return `${who}${shared.note || (shared.kind === "post" ? "Shared a post" : shared.kind === "reel" ? "Shared a reel" : "Shared a video")}`;
   return who + (m.content || "Photo");
 }
 
@@ -101,11 +142,69 @@ export function usePerson(id: string) {
 const PAGE = 50;
 
 /** A conversation, oldest first, kept live. */
+/** The last messages of each chat are kept on the phone, so a chat opens at once with what you saw last. */
+const THREAD_KEEP = 40;
+const threadKey = (me: string, other: string) => ["thread", me, other];
+
+/** Fetches the newest messages of a few chats ahead of time, so the first open is instant too. */
+export async function prefetchThreads(qc: ReturnType<typeof useQueryClient>, me: string, others: string[]) {
+  for (const other of others) {
+    if (qc.getQueryData(threadKey(me, other))) continue;
+    const { data } = await supabase
+      .from("messages")
+      .select("*")
+      .or(between(me, other))
+      .order("created_at", { ascending: false })
+      .limit(THREAD_KEEP);
+    if (data && !qc.getQueryData(threadKey(me, other))) qc.setQueryData(threadKey(me, other), (data as Message[]).reverse());
+  }
+}
+
+const queuedAsMessage = (q: QueuedMessage): Message =>
+  ({
+    id: q.id,
+    _local: q.id,
+    _queued: true,
+    sender_id: q.me,
+    receiver_id: q.other,
+    content: q.content,
+    image_url: null,
+    reply_to: q.reply_to,
+    created_at: q.created_at,
+    read: false,
+    read_at: null,
+    delivered_at: null,
+    deleted_at: null,
+    edited: false,
+    expires_at: null,
+    forwarded: false,
+    file: null,
+    poll: null,
+    event: null,
+    quote: null,
+    view_once: false,
+    view_once_opened_at: null,
+  }) as Message;
+
 export function useThread(me: string, other: string) {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [more, setMore] = useState(false);
+  const qc = useQueryClient();
+  const [messages, setMessages] = useState<Message[]>(() => [
+    ...(qc.getQueryData<Message[]>(threadKey(me, other)) ?? []),
+    ...queuedFor(me, other).map(queuedAsMessage),
+  ]);
+  const [loading, setLoading] = useState(() => !qc.getQueryData(threadKey(me, other)));
+  const [more, setMore] = useState(true);
   const loadingOlder = useRef(false);
+  const fetched = useRef(false);
+
+  // Keep the newest messages for next time (not ones still sending).
+  useEffect(() => {
+    if (loading) return;
+    const t = setTimeout(() => {
+      qc.setQueryData(threadKey(me, other), messages.filter((m) => !m._local).slice(-THREAD_KEEP));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [qc, me, other, messages, loading]);
 
   const markRead = useCallback(async () => {
     await supabase.from("messages").update({ read: true }).eq("sender_id", other).eq("receiver_id", me).eq("read", false);
@@ -113,7 +212,7 @@ export function useThread(me: string, other: string) {
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
+    if (!qc.getQueryData(threadKey(me, other))) setLoading(true);
     supabase
       .from("messages")
       .select("*")
@@ -122,7 +221,16 @@ export function useThread(me: string, other: string) {
       .limit(PAGE)
       .then(({ data }) => {
         if (!alive) return;
-        setMessages((data ?? []).reverse());
+        fetched.current = true;
+        const fresh = (data ?? []).reverse() as Message[];
+        // Anything you started sending while this loaded stays at the bottom.
+        setMessages((prev) => {
+          const local = prev.filter((m) => m._local);
+          const waiting = queuedFor(me, other)
+            .filter((q) => !local.some((m) => m.id === q.id))
+            .map(queuedAsMessage);
+          return [...fresh, ...local, ...waiting];
+        });
         setMore((data ?? []).length >= PAGE);
         setLoading(false);
         markRead();
@@ -144,7 +252,7 @@ export function useThread(me: string, other: string) {
             );
             if (i >= 0) {
               const next = [...prev];
-              next[i] = { ...m, _local: undefined };
+              next[i] = { ...m, _local: undefined, _key: prev[i]._local };
               return next;
             }
             return [...prev, m];
@@ -164,10 +272,11 @@ export function useThread(me: string, other: string) {
       alive = false;
       supabase.removeChannel(ch);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, other, markRead]);
 
   const loadOlder = useCallback(async () => {
-    if (!more || loadingOlder.current || !messages.length) return;
+    if (!fetched.current || !more || loadingOlder.current || !messages.length) return;
     loadingOlder.current = true;
     const { data } = await supabase
       .from("messages")
@@ -181,17 +290,41 @@ export function useThread(me: string, other: string) {
     loadingOlder.current = false;
   }, [me, other, messages, more]);
 
-  /** Shows the message at once, then saves it; a failed one stays with a retry mark. */
+  /**
+   * Shows the message at once, then saves it; a failed one stays with a retry mark.
+   * A view-once message carries no picture or words of its own: those are kept apart (in
+   * view_once_media) and handed over once, to the receiver, by open_view_once.
+   */
+  // What each message being sent needs to be sent again, so Retry re-sends a document or a
+  // photo with its file, not just its words.
+  const jobs = useRef(new Map<string, { fields: Parameters<typeof send>[0]; upload?: () => Promise<string> }>());
   const send = useCallback(
-    async (fields: { content: string; image_url?: string | null; reply_to?: string | null }, upload?: () => Promise<string>) => {
-      const local = `temp-${Date.now()}`;
+    async (
+      fields: {
+        content: string;
+        image_url?: string | null;
+        reply_to?: string | null;
+        viewOnce?: ViewOnceKind;
+        /** A document, as the web sends it: its address goes in messages.file, not image_url. */
+        file?: { name: string; size: number; type: string; localUri: string };
+        /** A poll (messages.poll, as the web sends it). */
+        poll?: { question: string; options: string[]; multiple: boolean };
+      },
+      upload?: () => Promise<string>,
+      /** Wait for this before saving, so photos sent together keep their order. */
+      after?: Promise<unknown>
+    ) => {
+      const local = `temp-${Date.now()}-${++localSeq}`;
+      jobs.current.set(local, { fields, upload });
+      const once = fields.viewOnce;
+      const content = once ? VIEW_ONCE_MARK[once] : fields.content;
       const draft: Message = {
         id: local,
         _local: local,
         sender_id: me,
         receiver_id: other,
-        content: fields.content,
-        image_url: fields.image_url ?? null,
+        content,
+        image_url: once ? null : (fields.image_url ?? null),
         reply_to: fields.reply_to ?? null,
         created_at: new Date().toISOString(),
         read: false,
@@ -201,27 +334,58 @@ export function useThread(me: string, other: string) {
         edited: false,
         expires_at: null,
         forwarded: false,
-        file: null,
-        poll: null,
+        file: fields.file ? { name: fields.file.name, size: fields.file.size, type: fields.file.type, url: fields.file.localUri } : null,
+        poll: fields.poll ?? null,
         event: null,
         quote: null,
-        view_once: false,
+        view_once: !!once,
         view_once_opened_at: null,
       };
       setMessages((prev) => [...prev, draft]);
+      // Words alone can wait for a connection; photos, files and view-once need one now.
+      const plain = !upload && !once && !fields.file && !fields.poll && !fields.image_url;
+      const waitForSignal = async () => {
+        await queueMessage({ id: local, me, other, content, reply_to: fields.reply_to ?? null, created_at: draft.created_at! });
+        jobs.current.delete(local);
+        setMessages((prev) => prev.map((x) => (x.id === local ? { ...x, _queued: true } : x)));
+      };
+      if (plain && !(await isOnline())) return waitForSignal();
       try {
         const image_url = upload ? await upload() : (fields.image_url ?? null);
+        if (after) await after.catch(() => {});
         const { data, error } = await supabase
           .from("messages")
-          .insert({ sender_id: me, receiver_id: other, content: fields.content, image_url, reply_to: fields.reply_to ?? null })
+          .insert({
+            sender_id: me,
+            receiver_id: other,
+            content,
+            image_url: once || fields.file ? null : image_url,
+            reply_to: fields.reply_to ?? null,
+            ...(once ? { view_once: true } : {}),
+            ...(fields.poll ? { poll: fields.poll } : {}),
+            ...(fields.file && image_url
+              ? { file: { name: fields.file.name, size: fields.file.size, type: fields.file.type, url: image_url } }
+              : {}),
+          })
           .select()
           .single();
         if (error) throw error;
+        if (once) {
+          const kept = once === "text" ? fields.content : image_url;
+          const { error: keepError } = await supabase.from("view_once_media").insert({ message_id: data.id, url: kept ?? "" });
+          if (keepError) {
+            // Without what it carries the message is empty: take it back.
+            await supabase.from("messages").update({ deleted_at: new Date().toISOString() }).eq("id", data.id);
+            throw keepError;
+          }
+        }
         playSound("send");
+        jobs.current.delete(local);
         setMessages((prev) =>
-          prev.some((x) => x.id === data.id) ? prev.filter((x) => x.id !== local) : prev.map((x) => (x.id === local ? data : x))
+          prev.some((x) => x.id === data.id) ? prev.filter((x) => x.id !== local) : prev.map((x) => (x.id === local ? { ...data, _key: local } : x))
         );
-      } catch {
+      } catch (e) {
+        if (plain && isNetworkError(e)) return waitForSignal();
         setMessages((prev) => prev.map((x) => (x.id === local ? { ...x, _failed: true } : x)));
         throw new Error("Couldn't send. Check your connection and try again.");
       }
@@ -229,12 +393,29 @@ export function useThread(me: string, other: string) {
     [me, other]
   );
 
-  const remove = useCallback(async (id: string) => {
-    setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, deleted_at: new Date().toISOString() } : x)));
-    await supabase.from("messages").update({ deleted_at: new Date().toISOString() }).eq("id", id);
+  /** Deletes for everyone, all at once (an album goes in one go). */
+  const remove = useCallback(async (ids: string | string[]) => {
+    const list = Array.isArray(ids) ? ids : [ids];
+    const at = new Date().toISOString();
+    setMessages((prev) => prev.map((x) => (list.includes(x.id) ? { ...x, deleted_at: at } : x)));
+    const { error } = await supabase.from("messages").update({ deleted_at: at }).in("id", list);
+    if (error) throw error;
   }, []);
 
-  return { messages, setMessages, loading, more, loadOlder, send, remove };
+  /** Sends a failed message again, file and all. False when this message wasn't sent from here. */
+  const retry = useCallback(
+    (localId: string) => {
+      const job = jobs.current.get(localId);
+      if (!job) return false;
+      jobs.current.delete(localId);
+      setMessages((prev) => prev.filter((x) => x.id !== localId));
+      send(job.fields, job.upload).catch(() => {});
+      return true;
+    },
+    [send]
+  );
+
+  return { messages, setMessages, loading, more, loadOlder, send, remove, retry };
 }
 
 /** "typing…": presence in this pair's room (the same room the web uses), and a note to their inbox. */
@@ -268,6 +449,8 @@ export function useTyping(me: string, other: string) {
   };
   /** Call on every keystroke: it sends only when typing starts and when it stops. */
   const onType = () => {
+    // "Show when you're typing" off: nothing goes out.
+    if (!getPrefs().typingIndicator) return;
     if (!typing.current) set(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => set(false), 2500);

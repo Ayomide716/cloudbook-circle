@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import Animated, { FadeOutUp, SlideInUp } from "react-native-reanimated";
-import { haptic } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -35,7 +34,6 @@ export function NewPostsPill({ userId, top, onShow }: { userId: string; top: num
       <PressableScale
         accessibilityRole="button"
         onPress={() => {
-          haptic.tick();
           setCount(0);
           onShow();
         }}

@@ -28,6 +28,8 @@ type Props = {
   actions?: ReactNode;
   /** The tab this page belongs to: tapping that tab again scrolls back to the top. */
   tab?: string;
+  /** Keep the content off the screen's edges (the page margin). Leave off for edge-to-edge content. */
+  padded?: boolean;
   children: ReactNode;
 };
 
@@ -36,13 +38,15 @@ type Props = {
  * 40 px, folds into a small centred title in the bar, One UI style. The page runs edge to edge,
  * under the status bar, with its bar turning solid as content passes beneath it.
  */
-export function Screen({ title, back, actions, tab, children }: Props) {
+export function Screen({ title, back, actions, tab, padded = false, children }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const bottom = useBottomSpace();
   const tabBar = useTabBar();
   useSystemBars();
   const y = useSharedValue(0);
+  // A tab's own page has no back button: its actions sit beside the big title, not up in the bar.
+  const inline = !back && !!actions;
   const ref = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
 
   useEffect(() => {
@@ -89,16 +93,17 @@ export function Screen({ title, back, actions, tab, children }: Props) {
         showsVerticalScrollIndicator={false}
       >
         <Animated.View
-          entering={FadeInUp.duration(420)
+          entering={FadeInUp.duration(240)
             .easing(ease.out)
             .withInitialValues({ transform: [{ translateY: 6 }] })}
-          style={[styles.bigTitle, bigTitle]}
+          style={[styles.bigTitle, inline && styles.titleRow, bigTitle]}
         >
-          <Text variant="pageTitle" accessibilityRole="header">
+          <Text variant="pageTitle" accessibilityRole="header" style={inline ? { flex: 1 } : undefined}>
             {title}
           </Text>
+          {inline && <View style={styles.inlineActions}>{actions}</View>}
         </Animated.View>
-        {children}
+        {padded ? <View style={{ paddingHorizontal: space.page }}>{children}</View> : children}
       </Animated.ScrollView>
 
       <View pointerEvents="box-none" style={[styles.bar, { paddingTop: insets.top, height: insets.top + HEADER_HEIGHT }]}>
@@ -116,7 +121,7 @@ export function Screen({ title, back, actions, tab, children }: Props) {
             {title}
           </Text>
         </Animated.View>
-        <View style={[styles.side, styles.right]}>{actions}</View>
+        <View style={[styles.side, styles.right]}>{inline ? null : actions}</View>
       </View>
     </View>
   );
@@ -129,4 +134,6 @@ const styles = StyleSheet.create({
   right: { justifyContent: "flex-end" },
   center: { flex: 1, alignItems: "center" },
   bigTitle: { paddingHorizontal: space.page, paddingTop: 4, paddingBottom: 12 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  inlineActions: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

@@ -1,5 +1,4 @@
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { haptic } from "@/lib/haptics";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius } from "@/theme/tokens";
@@ -41,7 +40,6 @@ export function Button({ label, onPress, variant = "ink", size = "md", icon, loa
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
       onPress={() => {
-        haptic.tick();
         onPress?.();
       }}
       style={[

@@ -83,10 +83,9 @@ export default function Parts() {
           ))}
         </View>
         <View style={styles.wrap}>
-          <Button label="Tick" variant="outline" onPress={haptic.tick} />
-          <Button label="Light" variant="outline" onPress={haptic.light} />
-          <Button label="Medium" variant="outline" onPress={haptic.medium} />
-          <Button label="Success" variant="outline" onPress={haptic.success} />
+          <Button label="Like" variant="outline" onPress={haptic.like} />
+          <Button label="Hold" variant="outline" onPress={haptic.hold} />
+          <Button label="Refresh" variant="outline" onPress={haptic.refresh} />
         </View>
       </Section>
 

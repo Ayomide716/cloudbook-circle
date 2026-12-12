@@ -8,8 +8,10 @@ import { supabase } from "@/lib/supabase";
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL!;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
 
-export type RingEvent = "call-request" | "call-ended" | "call-rejected" | "call-busy";
-export const RING_EVENTS: RingEvent[] = ["call-request", "call-ended", "call-rejected", "call-busy"];
+/** call-ringing: the callee's phone is ringing (the native app sends it; the web ignores it). */
+/** call-answered: the caller tells the callee's other devices to stop ringing. */
+export type RingEvent = "call-request" | "call-ringing" | "call-ended" | "call-rejected" | "call-busy" | "call-answered";
+export const RING_EVENTS: RingEvent[] = ["call-request", "call-ringing", "call-ended", "call-rejected", "call-busy", "call-answered"];
 export const userCallTopic = (userId: string) => `calls-${userId}`;
 /** The two people's ids, sorted and joined: the same room name the web app uses. */
 export const callRoom = (a: string, b: string) => `video-call-${[a, b].sort().join("-")}`;
@@ -33,8 +35,29 @@ export function pushRing(to: string, action: "ring" | "cancel", isVoiceOnly = fa
 }
 
 /** supabase.channel() hands back an existing channel with the same name; a call needs a fresh one. */
-export async function freshChannel(name: string) {
+export async function freshChannel(name: string, opts?: Parameters<typeof supabase.channel>[1]) {
   const stale = supabase.getChannels().filter((c) => c.topic === `realtime:${name}`);
   await Promise.all(stale.map((c) => supabase.removeChannel(c)));
-  return supabase.channel(name);
+  return supabase.channel(name, opts);
+}
+
+/** The event that tells a group's members a call started, as on the web. */
+export async function ringGroup(memberIds: string[], payload: Record<string, unknown>) {
+  const token = (await supabase.auth.getSession()).data.session?.access_token;
+  try {
+    await fetch(`${URL}/realtime/v1/api/broadcast`, {
+      method: "POST",
+      headers: { apikey: KEY, Authorization: `Bearer ${token ?? KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: memberIds.map((to) => ({
+          topic: userCallTopic(to),
+          event: "group-call-started",
+          payload: { ...payload, to },
+          private: false,
+        })),
+      }),
+    });
+  } catch {
+    // Offline: people can still join from the group.
+  }
 }

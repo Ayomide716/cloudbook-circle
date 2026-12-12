@@ -23,8 +23,96 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
+      ],
+      "permissions": [
         "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/post/"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/profile/"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/reels"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/watch"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/groups/"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/explore"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/auth/confirm"
+            },
+            {
+              "scheme": "https",
+              "host": "ayo-chat-xi.vercel.app",
+              "pathPrefix": "/reset-password"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        },
+        {
+          "action": "SEND",
+          "category": [
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "mimeType": "image/*"
+            },
+            {
+              "mimeType": "video/*"
+            },
+            {
+              "mimeType": "text/plain"
+            }
+          ]
+        },
+        {
+          "action": "SEND_MULTIPLE",
+          "category": [
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "mimeType": "image/*"
+            },
+            {
+              "mimeType": "video/*"
+            }
+          ]
+        }
       ]
     },
     "web": {
@@ -45,8 +133,9 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
-          "enableBackgroundPlayback": false
+          "microphonePermission": "Ember uses the microphone for voice messages and calls.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": true
         }
       ],
       [
@@ -80,10 +169,84 @@
           "cameraPermission": "Ember uses the camera for video calls.",
           "microphonePermission": "Ember uses the microphone for calls."
         }
+      ],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": false,
+          "supportsPictureInPicture": true
+        }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://de.sentry.io/",
+          "organization": "ayomidedev",
+          "project": "ember-mobile"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#B5593A",
+          "defaultChannel": "ember_v2"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "useLegacyPackaging": true,
+            "extraProguardRules": "# Calls: WebRTC is reached from native code by name.\n-keep class org.webrtc.** { *; }\n-keep class com.oney.WebRTCModule.** { *; }\n-keep class com.zxcpoiu.incallmanager.** { *; }\n# Ember's own media module.\n-keep class expo.modules.embermedia.** { *; }"
+          }
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Ember shows your recent photos and videos so you can pick one for a story.",
+          "savePhotosPermission": "Ember saves photos and videos you choose to keep.",
+          "granularPermissions": [
+            "photo",
+            "video"
+          ]
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Ember uses the camera to take photos and videos for your chats.",
+          "microphonePermission": "Ember uses the microphone to record videos with sound.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Ember uses your location only when you choose to send it in a chat.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Ember opens your contacts only when you choose one to send in a chat."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Ember can use Face ID to lock the app."
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "runtimeVersion": "2"
   }
 }

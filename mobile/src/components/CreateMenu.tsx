@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -10,13 +11,11 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { haptic } from "@/lib/haptics";
 import { Icon, type SolarName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, radius } from "@/theme/tokens";
 import { PressableScale } from "./PressableScale";
 import { Text } from "./Text";
-import { useToast } from "./Toast";
 
 const ITEMS: { label: string; icon: SolarName }[] = [
   { label: "Post", icon: "Pencil" },
@@ -35,7 +34,6 @@ const RISE = { stiffness: 520, damping: 44, mass: 0.9 };
  */
 export function CreateMenu({ open, onClose, bottom }: { open: boolean; onClose: () => void; bottom: number }) {
   const { colors } = useTheme();
-  const toast = useToast();
   const reduce = useReducedMotion();
   const p = useSharedValue(0);
   // Hidden from touch and from screen readers once it has finished closing.
@@ -87,9 +85,10 @@ export function CreateMenu({ open, onClose, bottom }: { open: boolean; onClose: 
             scaleTo={0.98}
             style={styles.item}
             onPress={() => {
-              haptic.tick();
               onClose();
-              toast.show(`${it.label} composer comes in a later stage`);
+              if (it.label === "Post") router.push("/compose");
+              else if (it.label === "Reel") router.push("/reel-new");
+              else router.push("/story-new");
             }}
           >
             <Icon name={it.icon} size={20} color={colors.foreground} />

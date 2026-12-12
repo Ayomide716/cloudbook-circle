@@ -1,44 +1,56 @@
+import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
+import { AccountSwitcher } from "@/components/AccountSwitcher";
 import { Avatar } from "@/components/Avatar";
-import { Chips } from "@/components/Chips";
 import { IconButton } from "@/components/IconButton";
 import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { Group, Row } from "@/components/settings/Group";
-import { Switch } from "@/components/Switch";
+import { reportProblem } from "@/lib/sentry";
+import { useStaff } from "@/lib/admin";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { Icon, type SolarName } from "@/icons/Icon";
-import { setPref, usePrefs } from "@/lib/prefs";
 import { useMyProfile } from "@/lib/session";
+import { signOut } from "@/lib/push";
 import { supabase } from "@/lib/supabase";
-import { playSound } from "@/lib/sounds";
-import { useTheme, type ThemePref } from "@/theme/ThemeProvider";
+import { useTheme } from "@/theme/ThemeProvider";
 import { ease, radius, space, stagger } from "@/theme/tokens";
 
-const PLACES: { label: string; icon: SolarName }[] = [
-  { label: "Friends", icon: "Users" },
-  { label: "Groups", icon: "UsersRound" },
-  { label: "Events", icon: "CalendarDays" },
-  { label: "Saved", icon: "Bookmark" },
-  { label: "Marketplace", icon: "ShoppingBag" },
-  { label: "Pages", icon: "Flag" },
-  { label: "Watch", icon: "MonitorPlay" },
-  { label: "Explore", icon: "Compass" },
+const PLACES: { label: string; icon: SolarName; href?: string }[] = [
+  { label: "Friends", icon: "Users", href: "/friends" },
+  { label: "Groups", icon: "UsersRound", href: "/groups" },
+  { label: "Events", icon: "CalendarDays", href: "/events" },
+  { label: "Saved", icon: "Bookmark", href: "/saved" },
+  { label: "Marketplace", icon: "ShoppingBag", href: "/marketplace" },
+  // Pages is hidden for now (Dec 11): the screens and the data stay, ready to come back.
+  { label: "Watch", icon: "MonitorPlay", href: "/watch" },
+  { label: "Offline videos", icon: "Download", href: "/offline" },
+  { label: "Explore", icon: "Compass", href: "/explore" },
+  { label: "Memories", icon: "History", href: "/memories" },
+  { label: "Ember Wrapped", icon: "Sparkles", href: "/wrapped" },
+  { label: "Ads Manager", icon: "Megaphone", href: "/ads" },
 ];
 
 /** Menu: your profile, one grid of places, then Settings. */
 export default function Menu() {
-  const { colors, pref, setPref: setTheme } = useTheme();
-  const prefs = usePrefs();
+  const { colors } = useTheme();
   const me = useMyProfile().data;
+  const staff = useStaff();
+  const isAdmin = staff.staff;
   const toast = useToast();
-  const soon = (what: string) => toast.show(`${what} comes in a later stage`);
+  const soon = (what: string) => toast.show(`${what} isn't ready yet`);
+  const [switching, setSwitching] = useState(false);
   return (
-    <Screen title="Menu" tab="menu" actions={<IconButton icon="Settings" label="Settings" onPress={() => soon("Settings")} />}>
-      <PressableScale scaleTo={0.985} onPress={() => soon("Your profile page")} style={[styles.profile, { borderColor: colors.border }]}>
+    <Screen title="Menu" tab="menu" actions={<IconButton icon="Settings" label="Settings" onPress={() => router.push("/settings")} />}>
+      <PressableScale
+        scaleTo={0.985}
+        onPress={() => me && router.push({ pathname: "/profile/[id]", params: { id: me.id } })}
+        style={[styles.profile, { borderColor: colors.border }]}
+      >
         <Avatar uri={me?.avatar_url} name={me?.full_name} size={48} />
         <View style={{ flex: 1 }}>
           <Text variant="name">{me?.full_name ?? "Your profile"}</Text>
@@ -52,7 +64,11 @@ export default function Menu() {
       <View style={styles.grid}>
         {PLACES.map((p, i) => (
           <Animated.View key={p.label} entering={FadeInDown.delay(stagger(i)).duration(360).easing(ease.out)} style={styles.cell}>
-            <PressableScale scaleTo={0.95} onPress={() => soon(p.label)} style={[styles.place, { borderColor: colors.border }]}>
+            <PressableScale
+              scaleTo={0.95}
+              onPress={() => (p.href ? router.push(p.href as never) : soon(p.label))}
+              style={[styles.place, { borderColor: colors.border }]}
+            >
               <Icon name={p.icon} size={22} color={colors.foreground} />
               <Text variant="second" numberOfLines={1} style={{ fontFamily: "Figtree-Medium" }}>
                 {p.label}
@@ -62,67 +78,30 @@ export default function Menu() {
         ))}
       </View>
 
-      <Group title="APPEARANCE" index={1}>
-        <View style={styles.chipsRow}>
-          <Chips
-            scroll={false}
-            value={pref}
-            onChange={(v: ThemePref) => setTheme(v)}
-            options={[
-              { value: "system", label: "Phone setting" },
-              { value: "light", label: "Light" },
-              { value: "dark", label: "Dark" },
-            ]}
+      <Group index={2}>
+        <Row
+          icon="History"
+          label="Story archive"
+          second="Stories you've shared, after their 24 hours"
+          onPress={() => router.push("/archive")}
+        />
+        {isAdmin && (
+          <Row
+            icon="LayoutDashboard"
+            label="Admin"
+            second={staff.admin ? "Reports, people, announcements and the admin log" : "Reports, people and posts waiting for review"}
+            onPress={() => router.push("/admin")}
           />
-        </View>
+        )}
+        <Row icon="Flag" label="Report a problem" second="Or shake your phone, on any screen" onPress={reportProblem} />
+        <Row icon="UserRound" label="Switch account" second="Add another account, or move between yours" onPress={() => setSwitching(true)} />
+        <Row icon="LogOut" label="Log out" danger onPress={() => signOut()} />
       </Group>
 
-      <Group title="SOUNDS" index={2}>
-        <Row
-          icon="Volume2"
-          label="Send and posted sounds"
-          second="A soft swoosh when you send, a chime when you post"
-          trailing={
-            <Switch
-              label="Send and posted sounds"
-              value={prefs.keySounds}
-              onChange={(v) => {
-                setPref("keySounds", v);
-                if (v) playSound("send");
-              }}
-            />
-          }
-        />
-        <Row
-          icon="Sparkles"
-          label="Sounds on taps"
-          second="Likes, refreshing and messages arriving"
-          trailing={
-            <Switch
-              label="Sounds on taps"
-              value={prefs.tapSounds}
-              onChange={(v) => {
-                setPref("tapSounds", v);
-                if (v) setTimeout(() => playSound("like"), 60);
-              }}
-            />
-          }
-        />
-      </Group>
-
-      {(__DEV__ || process.env.EXPO_PUBLIC_REVIEW === "1") && (
-        <Group title="FOR REVIEW" index={3}>
-          <Row icon="LayoutDashboard" label="Shared parts" second="Every shared part on one page" onPress={() => router.push("/parts")} />
-        </Group>
-      )}
-
-      <Group index={4}>
-        <Row icon="LogOut" label="Log out" danger onPress={() => supabase.auth.signOut()} />
-      </Group>
-
-      <Group title="ABOUT" index={5}>
+      <Group title="ABOUT" index={3}>
         <Row icon="Info" label="Ember" second="Icons: Solar (CC BY 4.0) and Phosphor (MIT). Fonts: Figtree and Newsreader (OFL)." />
       </Group>
+    <AccountSwitcher open={switching} onClose={() => setSwitching(false)} />
     </Screen>
   );
 }
@@ -148,5 +127,4 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     paddingHorizontal: 4,
   },
-  chipsRow: { paddingVertical: 12, marginHorizontal: -space.page + 14 },
 });

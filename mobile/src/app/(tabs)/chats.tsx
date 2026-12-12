@@ -1,11 +1,15 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { shortTime } from "@shared/time";
+import { openProfile, prefetchProfile } from "@/lib/nav";
+import { queryClient } from "@/lib/query";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
+import { ChatSettings } from "@/components/chat/ChatSettings";
 import { LoadError } from "@/components/LoadError";
 import { PersonRow } from "@/components/PersonRow";
 import { PressableScale } from "@/components/PressableScale";
@@ -14,9 +18,10 @@ import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { Ticks } from "@/components/chat/Ticks";
-import { preview, useConversations, useFriends, useInboxTyping, type Conversation } from "@/lib/chats";
-import { haptic } from "@/lib/haptics";
+import { prefetchThreads, preview, useConversations, useFriends, useInboxTyping, type Conversation } from "@/lib/chats";
+import { usePrefs } from "@/lib/prefs";
 import { useUserId } from "@/lib/session";
+import { useDrafts } from "@/lib/drafts";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, fonts, radius, space, stagger } from "@/theme/tokens";
@@ -25,16 +30,35 @@ import { ease, fonts, radius, space, stagger } from "@/theme/tokens";
 export default function Chats() {
   const { colors } = useTheme();
   const me = useUserId();
+  const drafts = useDrafts(me);
   const chats = useConversations(me);
+  const qc = useQueryClient();
+  // Your top chats are fetched ahead, so opening one shows its messages straight away.
+  const top = (chats.data ?? []).slice(0, 6).map((c) => c.person.id).join(",");
+  useEffect(() => {
+    if (!me || !top) return;
+    const t = setTimeout(() => prefetchThreads(qc, me, top.split(",")).catch(() => {}), 1200);
+    return () => clearTimeout(t);
+  }, [qc, me, top]);
   const typing = useInboxTyping(me);
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);
+  const [settings, setSettings] = useState(false);
   const list = (chats.data ?? []).filter(
     (c) => !query.trim() || (c.person.full_name ?? "").toLowerCase().includes(query.trim().toLowerCase())
   );
 
   return (
-    <Screen title="Chats" tab="chats" actions={<IconButton icon="PenLine" label="New chat" onPress={() => setPicking(true)} />}>
+    <Screen
+      title="Chats"
+      tab="chats"
+      actions={
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <IconButton icon="Settings" label="Chat settings" onPress={() => setSettings(true)} />
+          <IconButton icon="PenLine" label="New chat" onPress={() => setPicking(true)} />
+        </View>
+      }
+    >
       <View style={[styles.search, { backgroundColor: colors.secondary }]}>
         <Icon name="Search" size={17} color={colors.mutedForeground} />
         <TextInput
@@ -70,35 +94,62 @@ export default function Chats() {
           action={query ? undefined : { label: "Start a chat", onPress: () => setPicking(true) }}
         />
       ) : (
-        list.map((c, i) => <Row key={c.person.id} c={c} me={me!} index={i} typing={!!typing[c.person.id]} />)
+        list.map((c, i) => <Row
+            key={c.person.id}
+            c={c}
+            me={me!}
+            index={i}
+            typing={!!typing[c.person.id]}
+            draft={drafts[c.person.id]?.text?.trim() || (drafts[c.person.id]?.voice ? "🎤 Voice message" : undefined)}
+          />)
       )}
       <NewChat open={picking} onClose={() => setPicking(false)} />
+      <ChatSettings open={settings} onClose={() => setSettings(false)} />
     </Screen>
   );
 }
 
-function Row({ c, me, index, typing }: { c: Conversation; me: string; index: number; typing: boolean }) {
+function Row({ c, me, index, typing, draft }: { c: Conversation; me: string; index: number; typing: boolean; draft?: string }) {
   const { colors } = useTheme();
   const unread = c.unread > 0;
   const mine = c.last.sender_id === me;
+  // Your own name for them, if you gave them one in the chat's menu.
+  const name = usePrefs().nicknames[c.person.id] || c.person.full_name;
   return (
     <Animated.View entering={FadeInDown.delay(stagger(index)).duration(340).easing(ease.out)}>
       <PressableScale
         scaleTo={0.985}
         accessibilityRole="button"
         accessibilityLabel={`${c.person.full_name}${unread ? `, ${c.unread} unread` : ""}`}
+        // The chat starts loading as your finger touches it.
+        onPressIn={() => prefetchThreads(queryClient, me, [c.person.id]).catch(() => {})}
         onPress={() => {
-          haptic.tick();
           router.push({ pathname: "/chat/[id]", params: { id: c.person.id } });
         }}
         style={styles.row}
       >
-        <Avatar uri={c.person.avatar_url} name={c.person.full_name} size={52} />
+        <PressableScale
+          scaleTo={0.94}
+          accessibilityLabel={`${c.person.full_name}'s profile`}
+          onPressIn={() => prefetchProfile(c.person.id)}
+          onPress={() => openProfile(c.person.id)}
+        >
+          <Avatar uri={c.person.avatar_url} name={c.person.full_name} size={52} />
+        </PressableScale>
         <View style={styles.middle}>
           <Text variant="name" numberOfLines={1} style={unread ? { fontFamily: fonts.sansBold } : undefined}>
-            {c.person.full_name}
+            {name}
           </Text>
           <View style={styles.lastRow}>
+            {!typing && draft ? (
+              <Text variant="second" numberOfLines={1} style={{ flexShrink: 1 }} tone="muted">
+                <Text variant="second" style={{ fontFamily: fonts.sansSemiBold }} color={colors.primary}>
+                  Draft:{" "}
+                </Text>
+                {draft.replace(/\s+/g, " ")}
+              </Text>
+            ) : (
+              <>
             {mine && !c.last.deleted_at && <Ticks read={!!c.last.read} delivered={!!c.last.delivered_at} />}
             <Text
               variant="second"
@@ -112,6 +163,8 @@ function Row({ c, me, index, typing }: { c: Conversation; me: string; index: num
             >
               {typing ? "typing…" : preview(c.last, me)}
             </Text>
+              </>
+            )}
           </View>
         </View>
         <View style={styles.right}>

@@ -5804,5 +5804,3510 @@ REVOKE ALL ON FUNCTION public.delete_group_as_last_member(uuid) FROM PUBLIC, ano
 GRANT EXECUTE ON FUNCTION public.delete_group_as_last_member(uuid) TO authenticated;
 
 
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261211150000_comment_reactions.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Reactions on comments, as on posts: a comment like can now be any of the six faces
+-- (like, love, haha, wow, sad, angry). Existing likes stay likes. Safe to run more than once.
+ALTER TABLE public.comment_likes
+  ADD COLUMN IF NOT EXISTS reaction_type TEXT NOT NULL DEFAULT 'like';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'comment_likes_reaction_type_check') THEN
+    ALTER TABLE public.comment_likes
+      ADD CONSTRAINT comment_likes_reaction_type_check
+      CHECK (reaction_type IN ('like', 'love', 'haha', 'wow', 'sad', 'angry'));
+  END IF;
+END $$;
+
+-- Changing your reaction (Like to Love) updates your own row.
+DROP POLICY IF EXISTS "People change their own comment reactions" ON public.comment_likes;
+CREATE POLICY "People change their own comment reactions"
+  ON public.comment_likes FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+-- The author's notification says "liked" for a like and "reacted to" for the others.
+CREATE OR REPLACE FUNCTION public.notify_comment_like()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  author uuid;
+  post uuid;
+  liker_name text;
+BEGIN
+  SELECT c.user_id, c.post_id INTO author, post FROM comments c WHERE c.id = NEW.comment_id;
+  IF author IS NULL OR author = NEW.user_id THEN RETURN NEW; END IF;
+  SELECT full_name INTO liker_name FROM profiles WHERE id = NEW.user_id;
+  INSERT INTO notifications (user_id, type, content, related_id, actor_id)
+  VALUES (
+    author,
+    'like',
+    COALESCE(liker_name, 'Someone') ||
+      CASE WHEN COALESCE(NEW.reaction_type, 'like') = 'like' THEN ' liked your comment' ELSE ' reacted to your comment' END,
+    post,
+    NEW.user_id
+  );
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RETURN NEW; -- A notification problem never stops the reaction.
+END;
+$$;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261211180000_admin_takedown.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Admins can take down reported reels, comments and stories, as they already can posts.
+-- Safe to run more than once.
+DROP POLICY IF EXISTS "Admins can delete any reel" ON public.reels;
+CREATE POLICY "Admins can delete any reel" ON public.reels
+  FOR DELETE USING (public.has_role(auth.uid(), 'admin'));
+
+DROP POLICY IF EXISTS "Admins can delete any comment" ON public.comments;
+CREATE POLICY "Admins can delete any comment" ON public.comments
+  FOR DELETE USING (public.has_role(auth.uid(), 'admin'));
+
+DROP POLICY IF EXISTS "Admins can delete any reel comment" ON public.reel_comments;
+CREATE POLICY "Admins can delete any reel comment" ON public.reel_comments
+  FOR DELETE USING (public.has_role(auth.uid(), 'admin'));
+
+DROP POLICY IF EXISTS "Admins can delete any story" ON public.stories;
+CREATE POLICY "Admins can delete any story" ON public.stories
+  FOR DELETE USING (public.has_role(auth.uid(), 'admin'));
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212040000_admin_powers.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Admin powers: ban a person, remove anything, turn the verified badge on or off.
+-- Run once in the Supabase SQL editor. Safe to run more than once.
+-- It also includes the takedown rules from 20261211180000_admin_takedown.sql, so running this
+-- file alone is enough.
+
+-- 1. Banned people ---------------------------------------------------------------------------
+
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS banned_at timestamptz;
+
+CREATE OR REPLACE FUNCTION public.is_banned(_user uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (SELECT 1 FROM profiles WHERE id = _user AND banned_at IS NOT NULL);
+$$;
+
+-- Ban or unban someone. Banning also stops them signing in (auth.users.banned_until) and ends
+-- their open sessions; their posts stay unless an admin removes them.
+CREATE OR REPLACE FUNCTION public.admin_set_ban(_user uuid, _banned boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN
+    RAISE EXCEPTION 'Only admins can do this';
+  END IF;
+  IF _user = auth.uid() THEN
+    RAISE EXCEPTION 'You can''t ban yourself';
+  END IF;
+  UPDATE public.profiles SET banned_at = CASE WHEN _banned THEN now() ELSE NULL END WHERE id = _user;
+  UPDATE auth.users SET banned_until = CASE WHEN _banned THEN 'infinity'::timestamptz ELSE NULL END WHERE id = _user;
+  IF _banned THEN
+    DELETE FROM auth.sessions WHERE user_id = _user;
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_set_ban(uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_set_ban(uuid, boolean) TO authenticated;
+
+-- A banned person can't add anything new, even with a session that hasn't run out yet.
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['posts', 'comments', 'reels', 'reel_comments', 'stories', 'messages', 'group_posts',
+                           'marketplace_listings', 'events', 'groups']
+  LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS "Banned people can''t post" ON public.%I', t);
+      EXECUTE format(
+        'CREATE POLICY "Banned people can''t post" ON public.%I AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (NOT public.is_banned(auth.uid()))',
+        t
+      );
+    END IF;
+  END LOOP;
+END;
+$$;
+
+-- 2. Admins can remove anything --------------------------------------------------------------
+
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['posts', 'comments', 'reels', 'reel_comments', 'stories', 'group_posts',
+                           'marketplace_listings', 'events', 'groups', 'watch_videos']
+  LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS "Admins can remove anything" ON public.%I', t);
+      EXECUTE format(
+        'CREATE POLICY "Admins can remove anything" ON public.%I FOR DELETE TO authenticated USING (public.has_role(auth.uid(), ''admin''))',
+        t
+      );
+    END IF;
+  END LOOP;
+END;
+$$;
+
+-- 3. The verified badge ----------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.admin_set_verified(_user uuid, _verified boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN
+    RAISE EXCEPTION 'Only admins can do this';
+  END IF;
+  UPDATE public.profiles SET is_verified = _verified WHERE id = _user;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_set_verified(uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_set_verified(uuid, boolean) TO authenticated;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212050000_post_audience.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Who can see a post, as on Facebook: Public (everyone on Ember) or Friends (only your friends).
+-- Old posts stay public. The author can change it any time from the post's ⋯ menu.
+
+ALTER TABLE public.posts ADD COLUMN IF NOT EXISTS audience text NOT NULL DEFAULT 'public';
+ALTER TABLE public.posts DROP CONSTRAINT IF EXISTS posts_audience_check;
+ALTER TABLE public.posts ADD CONSTRAINT posts_audience_check CHECK (audience IN ('public', 'friends'));
+
+-- A Friends post is hidden from everyone but the author and their friends, wherever it's read.
+DROP POLICY IF EXISTS "Friends-only posts stay with friends" ON public.posts;
+CREATE POLICY "Friends-only posts stay with friends" ON public.posts
+  AS RESTRICTIVE FOR SELECT
+  USING (audience = 'public' OR user_id = auth.uid() OR public.is_friend_of(user_id));
+
+-- The ranked feed reads posts as the database owner, so it applies the same rule itself
+-- (by who is signed in, not by the id the app passes).
+CREATE OR REPLACE FUNCTION public.get_ranked_posts(
+  _user_id uuid,
+  _feed_filter text DEFAULT 'all',
+  _cursor_score numeric DEFAULT NULL,
+  _cursor_id uuid DEFAULT NULL,
+  _page_size int DEFAULT 10
+)
+RETURNS TABLE (
+  id uuid,
+  content text,
+  image_url text,
+  video_url text,
+  created_at timestamptz,
+  user_id uuid,
+  profile_id uuid,
+  profile_full_name text,
+  profile_avatar_url text,
+  profile_is_verified boolean,
+  engagement_score numeric,
+  reaction_count bigint,
+  comment_count bigint,
+  background text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH friend_ids AS (
+    SELECT CASE WHEN f.user_id = _user_id THEN f.friend_id ELSE f.user_id END AS fid
+    FROM friendships f
+    WHERE (f.user_id = _user_id OR f.friend_id = _user_id)
+      AND f.status = 'accepted'
+  ),
+  blocked_ids AS (
+    SELECT CASE WHEN b.blocker_id = _user_id THEN b.blocked_id ELSE b.blocker_id END AS bid
+    FROM blocks b
+    WHERE b.blocker_id = _user_id OR b.blocked_id = _user_id
+  ),
+  -- How close you are to each person, as Facebook ranks it: what you've liked, commented on and
+  -- messaged in the last 60 days. Their posts rise in For you.
+  closeness AS (
+    SELECT author, COUNT(*) AS n FROM (
+      SELECT p.user_id AS author FROM reactions r JOIN posts p ON p.id = r.post_id
+        WHERE r.user_id = _user_id AND r.created_at > now() - interval '60 days'
+      UNION ALL
+      SELECT p.user_id FROM comments c JOIN posts p ON p.id = c.post_id
+        WHERE c.user_id = _user_id AND c.created_at > now() - interval '60 days'
+      UNION ALL
+      SELECT m.receiver_id FROM messages m
+        WHERE m.sender_id = _user_id AND m.created_at > now() - interval '60 days'
+    ) x
+    WHERE author <> _user_id
+    GROUP BY author
+  ),
+  post_stats AS (
+    SELECT
+      p.id, p.content, p.image_url, p.video_url, p.created_at, p.user_id, p.background,
+      pr.id AS profile_id,
+      pr.full_name AS profile_full_name,
+      pr.avatar_url AS profile_avatar_url,
+      pr.is_verified AS profile_is_verified,
+      COALESCE(r.cnt, 0) AS reaction_count,
+      COALESCE(c.cnt, 0) AS comment_count,
+      CASE
+        WHEN _feed_filter = 'digest'
+          THEN (COALESCE(r.cnt, 0) * 2 + COALESCE(c.cnt, 0) * 3)::numeric
+        WHEN _feed_filter = 'foryou'
+          THEN round((
+            (1 + COALESCE(r.cnt, 0) + COALESCE(c.cnt, 0) * 2
+               + CASE WHEN p.user_id = _user_id OR p.user_id IN (SELECT fid FROM friend_ids) THEN 4 ELSE 0 END
+               + 3 * ln(1 + COALESCE((SELECT cl.n FROM closeness cl WHERE cl.author = p.user_id), 0)))
+            / power(GREATEST(EXTRACT(EPOCH FROM (now() - p.created_at)) / 3600, 0) + 2, 1.3)
+          )::numeric, 12)
+        ELSE EXTRACT(EPOCH FROM p.created_at)::numeric
+      END AS engagement_score
+    FROM posts p
+    JOIN profiles pr ON pr.id = p.user_id
+    LEFT JOIN (SELECT post_id, COUNT(*) AS cnt FROM reactions GROUP BY post_id) r ON r.post_id = p.id
+    LEFT JOIN (SELECT post_id, COUNT(*) AS cnt FROM comments GROUP BY post_id) c ON c.post_id = p.id
+    WHERE (p.expires_at IS NULL OR p.expires_at > now())
+      AND p.user_id NOT IN (SELECT bid FROM blocked_ids)
+      AND (p.audience = 'public' OR p.user_id = auth.uid() OR public.is_friend_of(p.user_id))
+      AND (
+        _feed_filter IN ('all', 'digest', 'foryou')
+        OR p.user_id = _user_id
+        OR p.user_id IN (SELECT fid FROM friend_ids)
+      )
+      AND (_feed_filter <> 'digest' OR p.created_at > now() - interval '7 days')
+  )
+  SELECT
+    ps.id, ps.content, ps.image_url, ps.video_url, ps.created_at, ps.user_id,
+    ps.profile_id, ps.profile_full_name, ps.profile_avatar_url, ps.profile_is_verified,
+    ps.engagement_score, ps.reaction_count, ps.comment_count, ps.background
+  FROM post_stats ps
+  WHERE _cursor_score IS NULL
+     OR (ps.engagement_score, ps.id) < (_cursor_score, _cursor_id)
+  ORDER BY ps.engagement_score DESC, ps.created_at DESC, ps.id DESC
+  LIMIT _page_size;
+$$;
+
+NOTIFY pgrst, 'reload schema';
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212060000_view_once_kinds.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- View once for videos, voice notes and words too, not only photos. The message keeps a marker
+-- ('[view-once:video]' and so on); what it carries waits in view_once_media until opened once.
+-- The alert says what kind it is, never what's in it.
+CREATE OR REPLACE FUNCTION private.message_preview(_content TEXT, _image TEXT)
+RETURNS TEXT
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT CASE
+    WHEN coalesce(_content, '') ~ '^\[sticker\]' THEN 'Sent a sticker'
+    WHEN coalesce(_content, '') = '[view-once]' THEN 'Sent a view-once photo'
+    WHEN coalesce(_content, '') = '[view-once:video]' THEN 'Sent a view-once video'
+    WHEN coalesce(_content, '') = '[view-once:voice]' THEN 'Sent a view-once voice message'
+    WHEN coalesce(_content, '') = '[view-once:text]' THEN 'Sent a view-once message'
+    WHEN coalesce(_content, '') <> '' THEN _content
+    WHEN _image IS NOT NULL THEN 'Sent a photo'
+    ELSE 'Sent a message'
+  END;
+$$;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212070000_chat_mutes_group_posting.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Update 7: mute one chat, and group posting rules. Safe to run more than once.
+
+-- ─── Chats: mute one person's messages for 8 hours, a week, or always ───────────────────────
+CREATE TABLE IF NOT EXISTS public.chat_mutes (
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  other_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  until timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, other_id)
+);
+ALTER TABLE public.chat_mutes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "You manage your own chat mutes" ON public.chat_mutes;
+CREATE POLICY "You manage your own chat mutes" ON public.chat_mutes
+  FOR ALL TO authenticated
+  USING (user_id = auth.uid())
+  WITH CHECK (user_id = auth.uid());
+
+-- A message's push, skipped while the person it's for has muted that chat.
+CREATE OR REPLACE FUNCTION private.push_on_message()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  sender_name TEXT;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.chat_mutes
+    WHERE user_id = NEW.receiver_id AND other_id = NEW.sender_id AND (until IS NULL OR until > now())
+  ) THEN
+    RETURN NEW;
+  END IF;
+  SELECT coalesce(full_name, 'Someone') INTO sender_name FROM public.profiles WHERE id = NEW.sender_id;
+  PERFORM private.queue_push(
+    NEW.receiver_id, 'message', sender_name,
+    private.message_preview(NEW.content, NEW.image_url),
+    '/messages?user=' || NEW.sender_id, 'dm-' || NEW.sender_id
+  );
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RETURN NEW;
+END;
+$$;
+
+-- ─── Groups: only members post; admins choose who can post and whether posts wait ──────────
+ALTER TABLE public.groups ADD COLUMN IF NOT EXISTS who_can_post text NOT NULL DEFAULT 'members';
+ALTER TABLE public.groups ADD COLUMN IF NOT EXISTS approve_posts boolean NOT NULL DEFAULT false;
+DO $$
+BEGIN
+  ALTER TABLE public.groups ADD CONSTRAINT groups_who_can_post_check CHECK (who_can_post IN ('members', 'admins'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END;
+$$;
+
+ALTER TABLE public.group_posts ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'live';
+DO $$
+BEGIN
+  ALTER TABLE public.group_posts ADD CONSTRAINT group_posts_status_check CHECK (status IN ('live', 'pending'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END;
+$$;
+
+-- A new post waits for an admin when the group asks for that (admins' and moderators' own posts don't).
+CREATE OR REPLACE FUNCTION private.group_post_status()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  NEW.status := CASE
+    WHEN EXISTS (SELECT 1 FROM public.groups g WHERE g.id = NEW.group_id AND g.approve_posts)
+      AND NOT public.is_group_moderator(NEW.user_id, NEW.group_id) THEN 'pending'
+    ELSE 'live'
+  END;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS group_post_status ON public.group_posts;
+CREATE TRIGGER group_post_status BEFORE INSERT ON public.group_posts
+  FOR EACH ROW EXECUTE FUNCTION private.group_post_status();
+
+-- Posting: a member, not muted, and an admin or moderator when the group says admins only.
+DROP POLICY IF EXISTS "Group members can create posts" ON public.group_posts;
+CREATE POLICY "Group members can create posts"
+ON public.group_posts
+FOR INSERT
+TO authenticated
+WITH CHECK (
+  auth.uid() = user_id
+  AND public.is_group_member(auth.uid(), group_id)
+  AND NOT EXISTS (
+    SELECT 1 FROM public.group_members m
+    WHERE m.group_id = group_posts.group_id AND m.user_id = auth.uid() AND m.muted_until > now()
+  )
+  AND (
+    public.is_group_moderator(auth.uid(), group_id)
+    OR EXISTS (SELECT 1 FROM public.groups g WHERE g.id = group_posts.group_id AND g.who_can_post = 'members')
+  )
+);
+-- The same rule as a must-pass check, so no older, looser policy can let a non-member post.
+DROP POLICY IF EXISTS "Only members post in a group" ON public.group_posts;
+CREATE POLICY "Only members post in a group"
+ON public.group_posts
+AS RESTRICTIVE
+FOR INSERT
+TO authenticated
+WITH CHECK (
+  auth.uid() = user_id
+  AND public.is_group_member(auth.uid(), group_id)
+  AND (
+    public.is_group_moderator(auth.uid(), group_id)
+    OR EXISTS (SELECT 1 FROM public.groups g WHERE g.id = group_posts.group_id AND g.who_can_post = 'members')
+  )
+);
+
+-- Reading: members, and anyone in a public group (as on Facebook). A waiting post shows only
+-- to its author and the group's admins and moderators.
+DROP POLICY IF EXISTS "Group posts are viewable by group members" ON public.group_posts;
+DROP POLICY IF EXISTS "Group posts: members, or anyone in a public group" ON public.group_posts;
+CREATE POLICY "Group posts: members, or anyone in a public group"
+ON public.group_posts
+FOR SELECT
+TO authenticated
+USING (
+  public.is_group_member(auth.uid(), group_id)
+  OR EXISTS (SELECT 1 FROM public.groups g WHERE g.id = group_posts.group_id AND NOT g.is_private)
+);
+DROP POLICY IF EXISTS "Waiting group posts stay with the author and admins" ON public.group_posts;
+CREATE POLICY "Waiting group posts stay with the author and admins"
+ON public.group_posts
+AS RESTRICTIVE
+FOR SELECT
+TO authenticated
+USING (status = 'live' OR user_id = auth.uid() OR public.is_group_moderator(auth.uid(), group_id));
+
+CREATE OR REPLACE FUNCTION public.set_group_posting(_group uuid, _who text, _approve boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_group_admin(auth.uid(), _group) THEN
+    RAISE EXCEPTION 'Only group admins can change who can post' USING ERRCODE = '42501';
+  END IF;
+  IF _who NOT IN ('members', 'admins') THEN
+    RAISE EXCEPTION 'Choose members or admins' USING ERRCODE = '22023';
+  END IF;
+  UPDATE groups SET who_can_post = _who, approve_posts = _approve WHERE id = _group;
+  -- Turning approval off lets everything that was waiting through.
+  IF NOT _approve THEN
+    UPDATE group_posts SET status = 'live' WHERE group_id = _group AND status = 'pending';
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.set_group_posting(uuid, text, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.set_group_posting(uuid, text, boolean) TO authenticated;
+
+-- Approve a waiting post (it goes live) or decline it (it's removed).
+CREATE OR REPLACE FUNCTION public.review_group_post(_post uuid, _approve boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  gid uuid;
+BEGIN
+  SELECT group_id INTO gid FROM group_posts WHERE id = _post;
+  IF gid IS NULL THEN RAISE EXCEPTION 'That post no longer exists' USING ERRCODE = 'P0002'; END IF;
+  IF NOT public.is_group_moderator(auth.uid(), gid) THEN
+    RAISE EXCEPTION 'Only admins and moderators can review posts' USING ERRCODE = '42501';
+  END IF;
+  IF _approve THEN
+    UPDATE group_posts SET status = 'live', created_at = now() WHERE id = _post;
+  ELSE
+    DELETE FROM group_posts WHERE id = _post;
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.review_group_post(uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.review_group_post(uuid, boolean) TO authenticated;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212080000_for_you.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Update 8: For You for Reels and Watch. Safe to run more than once.
+--
+-- What you watch (how long, whether you finished, rewatched or skipped) is saved in small
+-- batches from the app. Each feed is ranked in the database, per person:
+--   your interest in the video's hashtags and creator (likes, comments, saves and finished
+--   watches over the last 30 days) + how well the video holds people (finish rate, likes for
+--   its views) + how new it is + a boost for friends,
+-- minus what you've already seen and creators or hashtags you said you're not interested in.
+-- About one in five is a newer or less-seen video, so new videos get a chance. With no history
+-- yet, it comes down to recent and popular.
+
+-- ─── What people watch ────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.media_views (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('reel', 'watch')),
+  item_id uuid NOT NULL,
+  seconds real NOT NULL DEFAULT 0 CHECK (seconds >= 0 AND seconds <= 36000),
+  completed boolean NOT NULL DEFAULT false,
+  rewatched boolean NOT NULL DEFAULT false,
+  skipped boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS media_views_user_idx ON public.media_views (user_id, kind, created_at DESC);
+CREATE INDEX IF NOT EXISTS media_views_item_idx ON public.media_views (kind, item_id, created_at DESC);
+ALTER TABLE public.media_views ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Save your own views" ON public.media_views;
+CREATE POLICY "Save your own views" ON public.media_views
+  FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid());
+DROP POLICY IF EXISTS "See your own views" ON public.media_views;
+CREATE POLICY "See your own views" ON public.media_views
+  FOR SELECT TO authenticated USING (user_id = auth.uid());
+
+-- ─── "Not interested": fewer from a creator, or a hashtag ─────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.not_interested (
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('creator', 'tag')),
+  value text NOT NULL CHECK (length(value) BETWEEN 1 AND 100),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, kind, value)
+);
+ALTER TABLE public.not_interested ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "You manage your own not interested list" ON public.not_interested;
+CREATE POLICY "You manage your own not interested list" ON public.not_interested
+  FOR ALL TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+
+-- ─── Helpers ──────────────────────────────────────────────────────────────────────────────────
+CREATE SCHEMA IF NOT EXISTS private;
+
+-- The hashtags in a text, lower case, without the #.
+CREATE OR REPLACE FUNCTION private.hashtags(_t text)
+RETURNS text[]
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT coalesce(array_agg(DISTINCT lower(m[1])), '{}')
+  FROM regexp_matches(coalesce(_t, ''), '#(\w{1,60})', 'g') AS m
+  WHERE m[1] !~ '^\d+$';
+$$;
+
+-- What a person has shown interest in over the last 30 days: hashtags and creators, weighted.
+CREATE OR REPLACE FUNCTION private.my_interests(_uid uuid)
+RETURNS TABLE (kind text, key text, w double precision)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH signals AS (
+    SELECT r.caption AS words, r.user_id AS creator, 3.0 AS w
+      FROM reel_likes l JOIN reels r ON r.id = l.reel_id
+      WHERE l.user_id = _uid AND l.created_at > now() - interval '30 days'
+    UNION ALL
+    SELECT r.caption, r.user_id, 4.0
+      FROM reel_comments c JOIN reels r ON r.id = c.reel_id
+      WHERE c.user_id = _uid AND c.created_at > now() - interval '30 days'
+    UNION ALL
+    SELECT v.title || ' ' || coalesce(v.description, ''), v.user_id, 3.0
+      FROM watch_likes l JOIN watch_videos v ON v.id = l.video_id
+      WHERE l.user_id = _uid AND l.created_at > now() - interval '30 days'
+    UNION ALL
+    SELECT v.title || ' ' || coalesce(v.description, ''), v.user_id, 4.0
+      FROM watch_saves s JOIN watch_videos v ON v.id = s.video_id
+      WHERE s.user_id = _uid AND s.created_at > now() - interval '30 days'
+    UNION ALL
+    SELECT v.title || ' ' || coalesce(v.description, ''), v.user_id, 4.0
+      FROM watch_comments c JOIN watch_videos v ON v.id = c.video_id
+      WHERE c.user_id = _uid AND c.created_at > now() - interval '30 days'
+    UNION ALL
+    SELECT r.caption, r.user_id,
+           CASE WHEN m.skipped THEN -2.0 ELSE (CASE WHEN m.completed THEN 2.0 ELSE 0.5 END) + (CASE WHEN m.rewatched THEN 2.0 ELSE 0 END) END
+      FROM media_views m JOIN reels r ON r.id = m.item_id
+      WHERE m.user_id = _uid AND m.kind = 'reel' AND m.created_at > now() - interval '30 days'
+    UNION ALL
+    SELECT v.title || ' ' || coalesce(v.description, ''), v.user_id,
+           CASE WHEN m.skipped THEN -2.0 ELSE (CASE WHEN m.completed THEN 2.0 ELSE 0.5 END) + (CASE WHEN m.rewatched THEN 2.0 ELSE 0 END) END
+      FROM media_views m JOIN watch_videos v ON v.id = m.item_id
+      WHERE m.user_id = _uid AND m.kind = 'watch' AND m.created_at > now() - interval '30 days'
+  )
+  SELECT 'tag', t, sum(s.w) FROM signals s, unnest(private.hashtags(s.words)) AS t GROUP BY t
+  UNION ALL
+  SELECT 'creator', s.creator::text, sum(s.w) FROM signals s GROUP BY s.creator;
+$$;
+REVOKE ALL ON FUNCTION private.my_interests(uuid) FROM PUBLIC, anon, authenticated;
+
+-- ─── The ranked feeds ─────────────────────────────────────────────────────────────────────────
+-- Both take the ids already shown in this session (to page without repeats) and return ids in
+-- order, about every fifth an "explore" pick: newer or less-seen videos.
+
+CREATE OR REPLACE FUNCTION public.for_you_reels(_limit integer DEFAULT 10, _exclude uuid[] DEFAULT '{}')
+RETURNS TABLE (id uuid, score double precision, explore boolean)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH interest AS (SELECT * FROM private.my_interests(auth.uid())),
+  nope AS (SELECT n.kind, n.value FROM not_interested n WHERE n.user_id = auth.uid()),
+  seen AS (
+    SELECT DISTINCT m.item_id FROM media_views m
+    WHERE m.user_id = auth.uid() AND m.kind = 'reel' AND m.created_at > now() - interval '21 days'
+  ),
+  pool AS (
+    SELECT r.id, r.user_id, r.created_at, coalesce(r.likes_count, 0) AS likes, coalesce(r.views_count, 0) AS views,
+           private.hashtags(r.caption) AS tags
+    FROM reels r
+    WHERE r.user_id <> auth.uid()
+      AND NOT (r.id = ANY (coalesce(_exclude, '{}')))
+      AND NOT public.is_blocked_with(r.user_id)
+    ORDER BY r.created_at DESC
+    LIMIT 400
+  ),
+  stats AS (
+    SELECT m.item_id, count(*) AS n, avg(m.completed::int) AS done, avg(m.skipped::int) AS skip
+    FROM media_views m
+    WHERE m.kind = 'reel' AND m.item_id IN (SELECT pool.id FROM pool) AND m.created_at > now() - interval '30 days'
+    GROUP BY m.item_id
+  ),
+  scored AS (
+    SELECT p.id,
+      coalesce((SELECT sum(i.w) FROM interest i WHERE i.kind = 'tag' AND i.key = ANY (p.tags)), 0)
+      + 1.5 * coalesce((SELECT sum(i.w) FROM interest i WHERE i.kind = 'creator' AND i.key = p.user_id::text), 0)
+      + 4 * coalesce(s.done, 0.3) - 3 * coalesce(s.skip, 0)
+      + 6 * ln(1 + p.likes) / ln(10 + greatest(p.views, coalesce(s.n, 0)))
+      + 4 * exp(-extract(epoch FROM now() - p.created_at) / (3600 * 72))
+      + CASE WHEN public.is_friend_of(p.user_id) THEN 3 ELSE 0 END
+      - CASE WHEN p.id IN (SELECT seen.item_id FROM seen) THEN 100 ELSE 0 END AS score,
+      coalesce(s.n, 0) AS n,
+      p.id IN (SELECT seen.item_id FROM seen) AS was_seen
+    FROM pool p LEFT JOIN stats s ON s.item_id = p.id
+    WHERE NOT EXISTS (
+      SELECT 1 FROM nope
+      WHERE (nope.kind = 'creator' AND nope.value = p.user_id::text) OR (nope.kind = 'tag' AND nope.value = ANY (p.tags))
+    )
+  ),
+  top AS (
+    SELECT sc.id, sc.score, row_number() OVER (ORDER BY sc.score DESC) AS rn
+    FROM scored sc ORDER BY sc.score DESC LIMIT greatest(1, ceil(_limit * 0.8)::int)
+  ),
+  pick AS (
+    SELECT sc.id, sc.score, row_number() OVER (ORDER BY sc.was_seen, sc.n, random()) AS rn
+    FROM scored sc WHERE sc.id NOT IN (SELECT top.id FROM top)
+    ORDER BY sc.was_seen, sc.n, random()
+    LIMIT greatest(0, least(_limit, 50) - (SELECT count(*) FROM top))
+  )
+  SELECT u.id, u.score, u.explore FROM (
+    SELECT top.id, top.score, false AS explore, top.rn::numeric AS pos FROM top
+    UNION ALL
+    SELECT pick.id, pick.score, true, pick.rn * 5 - 0.5 FROM pick
+  ) u
+  ORDER BY u.pos;
+$$;
+REVOKE ALL ON FUNCTION public.for_you_reels(integer, uuid[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.for_you_reels(integer, uuid[]) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.for_you_watch(_limit integer DEFAULT 10, _exclude uuid[] DEFAULT '{}')
+RETURNS TABLE (id uuid, score double precision, explore boolean)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH interest AS (SELECT * FROM private.my_interests(auth.uid())),
+  nope AS (SELECT n.kind, n.value FROM not_interested n WHERE n.user_id = auth.uid()),
+  seen AS (
+    SELECT DISTINCT m.item_id FROM media_views m
+    WHERE m.user_id = auth.uid() AND m.kind = 'watch' AND m.completed AND m.created_at > now() - interval '30 days'
+  ),
+  pool AS (
+    SELECT v.id, v.user_id, v.created_at, coalesce(v.likes_count, 0) AS likes, coalesce(v.views_count, 0) AS views,
+           private.hashtags(v.title || ' ' || coalesce(v.description, '')) AS tags
+    FROM watch_videos v
+    WHERE NOT (v.id = ANY (coalesce(_exclude, '{}')))
+      AND NOT public.is_blocked_with(v.user_id)
+    ORDER BY v.created_at DESC
+    LIMIT 400
+  ),
+  stats AS (
+    SELECT m.item_id, count(*) AS n, avg(m.completed::int) AS done, avg(m.skipped::int) AS skip
+    FROM media_views m
+    WHERE m.kind = 'watch' AND m.item_id IN (SELECT pool.id FROM pool) AND m.created_at > now() - interval '30 days'
+    GROUP BY m.item_id
+  ),
+  scored AS (
+    SELECT p.id,
+      coalesce((SELECT sum(i.w) FROM interest i WHERE i.kind = 'tag' AND i.key = ANY (p.tags)), 0)
+      + 1.5 * coalesce((SELECT sum(i.w) FROM interest i WHERE i.kind = 'creator' AND i.key = p.user_id::text), 0)
+      + 4 * coalesce(s.done, 0.3) - 3 * coalesce(s.skip, 0)
+      + 6 * ln(1 + p.likes) / ln(10 + greatest(p.views, coalesce(s.n, 0)))
+      + 4 * exp(-extract(epoch FROM now() - p.created_at) / (3600 * 24 * 7))
+      + CASE WHEN public.is_friend_of(p.user_id) THEN 3 ELSE 0 END
+      -- Your own videos stay in the list, lower down.
+      - CASE WHEN p.user_id = auth.uid() THEN 5 ELSE 0 END
+      - CASE WHEN p.id IN (SELECT seen.item_id FROM seen) THEN 50 ELSE 0 END AS score,
+      coalesce(s.n, 0) AS n,
+      p.id IN (SELECT seen.item_id FROM seen) AS was_seen
+    FROM pool p LEFT JOIN stats s ON s.item_id = p.id
+    WHERE NOT EXISTS (
+      SELECT 1 FROM nope
+      WHERE (nope.kind = 'creator' AND nope.value = p.user_id::text) OR (nope.kind = 'tag' AND nope.value = ANY (p.tags))
+    )
+  ),
+  top AS (
+    SELECT sc.id, sc.score, row_number() OVER (ORDER BY sc.score DESC) AS rn
+    FROM scored sc ORDER BY sc.score DESC LIMIT greatest(1, ceil(_limit * 0.8)::int)
+  ),
+  pick AS (
+    SELECT sc.id, sc.score, row_number() OVER (ORDER BY sc.was_seen, sc.n, random()) AS rn
+    FROM scored sc WHERE sc.id NOT IN (SELECT top.id FROM top)
+    ORDER BY sc.was_seen, sc.n, random()
+    LIMIT greatest(0, least(_limit, 50) - (SELECT count(*) FROM top))
+  )
+  SELECT u.id, u.score, u.explore FROM (
+    SELECT top.id, top.score, false AS explore, top.rn::numeric AS pos FROM top
+    UNION ALL
+    SELECT pick.id, pick.score, true, pick.rn * 5 - 0.5 FROM pick
+  ) u
+  ORDER BY u.pos;
+$$;
+REVOKE ALL ON FUNCTION public.for_you_watch(integer, uuid[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.for_you_watch(integer, uuid[]) TO authenticated;
+
+-- "Up next" on a Watch video: others that share its hashtags or creator, then popular and new.
+CREATE OR REPLACE FUNCTION public.related_watch(_video uuid, _limit integer DEFAULT 10)
+RETURNS TABLE (id uuid, score double precision)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH this AS (
+    SELECT v.user_id, private.hashtags(v.title || ' ' || coalesce(v.description, '')) AS tags
+    FROM watch_videos v WHERE v.id = _video
+  ),
+  nope AS (SELECT n.kind, n.value FROM not_interested n WHERE n.user_id = auth.uid())
+  SELECT v.id,
+    3.0 * coalesce(cardinality(ARRAY(
+      SELECT unnest(private.hashtags(v.title || ' ' || coalesce(v.description, ''))) INTERSECT SELECT unnest((SELECT tags FROM this))
+    )), 0)
+    + CASE WHEN v.user_id = (SELECT user_id FROM this) THEN 2 ELSE 0 END
+    + ln(1 + coalesce(v.views_count, 0)) * 0.5 + ln(1 + coalesce(v.likes_count, 0))
+    + 2 * exp(-extract(epoch FROM now() - v.created_at) / (3600 * 24 * 14)) AS score
+  FROM watch_videos v
+  WHERE v.id <> _video
+    AND NOT public.is_blocked_with(v.user_id)
+    AND NOT EXISTS (
+      SELECT 1 FROM nope
+      WHERE (nope.kind = 'creator' AND nope.value = v.user_id::text)
+         OR (nope.kind = 'tag' AND nope.value = ANY (private.hashtags(v.title || ' ' || coalesce(v.description, ''))))
+    )
+  ORDER BY score DESC
+  LIMIT least(_limit, 30);
+$$;
+REVOKE ALL ON FUNCTION public.related_watch(uuid, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.related_watch(uuid, integer) TO authenticated;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212090000_reshare_to_story.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Sharing someone's post or story to your own story, and a setting to say no to it.
+-- Safe to run more than once.
+
+-- "Let others share my posts and stories to their story", on unless you turn it off.
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS allow_reshare boolean NOT NULL DEFAULT true;
+
+-- A story that shares a post carries overlay.post_id; one that shares someone's story carries
+-- overlay.from.story_id. Either is refused when its owner has turned sharing off (and a friends-only
+-- post or close friends story is never shared on), and a shared story always names its real owner.
+CREATE OR REPLACE FUNCTION private.check_story_reshare()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  owner uuid;
+  allowed boolean;
+  src text;
+  close boolean := false;
+BEGIN
+  IF NEW.overlay IS NULL OR jsonb_typeof(NEW.overlay) <> 'object' THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.overlay ? 'post_id' THEN
+    SELECT p.user_id, p.audience = 'friends' INTO owner, close FROM public.posts p WHERE p.id::text = NEW.overlay->>'post_id';
+    IF owner IS NULL THEN
+      RAISE EXCEPTION 'That post isn''t available' USING ERRCODE = 'P0001';
+    END IF;
+  ELSIF NEW.overlay ? 'from' THEN
+    src := NEW.overlay->'from'->>'story_id';
+    SELECT s.user_id, s.audience = 'close_friends' INTO owner, close FROM public.stories s WHERE s.id::text = src;
+    IF owner IS NULL THEN
+      RAISE EXCEPTION 'That story isn''t available' USING ERRCODE = 'P0001';
+    END IF;
+    NEW.overlay := jsonb_set(NEW.overlay, '{from,user_id}', to_jsonb(owner::text));
+  ELSE
+    RETURN NEW;
+  END IF;
+
+  IF owner <> NEW.user_id AND close THEN
+    RAISE EXCEPTION 'Only public posts and stories can be shared to your story' USING ERRCODE = 'P0001';
+  END IF;
+  IF owner <> NEW.user_id THEN
+    SELECT pr.allow_reshare INTO allowed FROM public.profiles pr WHERE pr.id = owner;
+    IF allowed IS FALSE THEN
+      RAISE EXCEPTION 'They don''t allow sharing to stories' USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS check_story_reshare ON public.stories;
+CREATE TRIGGER check_story_reshare BEFORE INSERT ON public.stories
+  FOR EACH ROW EXECUTE FUNCTION private.check_story_reshare();
+
+NOTIFY pgrst, 'reload schema';
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212100000_speed_indexes.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Update 8: indexes for the questions the apps ask most, so they're answered from an index
+-- instead of reading whole tables. Each is safe to run more than once and changes no data.
+
+-- Opening a chat: the newest messages between two people.
+CREATE INDEX IF NOT EXISTS messages_pair_time_idx ON public.messages (sender_id, receiver_id, created_at DESC);
+-- Unread counts on the chat list.
+CREATE INDEX IF NOT EXISTS messages_unread_idx ON public.messages (receiver_id, sender_id) WHERE read = false;
+
+-- Comments under a post or a reel.
+CREATE INDEX IF NOT EXISTS comments_post_time_idx ON public.comments (post_id, created_at);
+CREATE INDEX IF NOT EXISTS reel_comments_reel_time_idx ON public.reel_comments (reel_id, created_at);
+
+-- Someone's posts, reels and stories (profiles, the stories row, your own reels).
+CREATE INDEX IF NOT EXISTS posts_user_time_idx ON public.posts (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS reels_user_time_idx ON public.reels (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS reels_time_idx ON public.reels (created_at DESC);
+CREATE INDEX IF NOT EXISTS stories_user_time_idx ON public.stories (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS stories_expires_idx ON public.stories (expires_at);
+CREATE INDEX IF NOT EXISTS watch_videos_time_idx ON public.watch_videos (created_at DESC);
+
+-- Friends: friendships are looked up from both sides.
+CREATE INDEX IF NOT EXISTS friendships_friend_idx ON public.friendships (friend_id, status);
+
+-- Your notifications, newest first.
+CREATE INDEX IF NOT EXISTS notifications_user_time_idx ON public.notifications (user_id, created_at DESC);
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212120000_birthdays_wrapped.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- The new Ember app (update 9): who can see your birthday, and Ember Wrapped.
+-- Safe to run more than once; changes no existing data.
+
+-- Who sees your birthday: everyone, friends (the default) or only you.
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS birthday_visibility text NOT NULL DEFAULT 'friends';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'profiles_birthday_visibility_check') THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_birthday_visibility_check
+      CHECK (birthday_visibility IN ('everyone', 'friends', 'only_me'));
+  END IF;
+END $$;
+
+-- Ember Wrapped: your own numbers for a month or a year, worked out on the server so the
+-- phone downloads a few numbers, not every message. Only ever about the person asking.
+CREATE OR REPLACE FUNCTION public.my_wrapped(p_from timestamptz, p_to timestamptz)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  me uuid := auth.uid();
+  out jsonb;
+BEGIN
+  IF me IS NULL THEN
+    RAISE EXCEPTION 'Sign in first';
+  END IF;
+  IF p_to <= p_from OR p_to - p_from > interval '400 days' THEN
+    RAISE EXCEPTION 'Pick a month or a year';
+  END IF;
+
+  SELECT jsonb_build_object(
+    'posts', (SELECT count(*) FROM posts WHERE user_id = me AND created_at >= p_from AND created_at < p_to),
+    'photos', (SELECT count(*) FROM posts WHERE user_id = me AND created_at >= p_from AND created_at < p_to
+                 AND (image_url IS NOT NULL OR coalesce(array_length(image_urls, 1), 0) > 0)),
+    'reels', (SELECT count(*) FROM reels WHERE user_id = me AND created_at >= p_from AND created_at < p_to),
+    'stories', (SELECT count(*) FROM stories WHERE user_id = me AND created_at >= p_from AND created_at < p_to),
+    'reactions', (SELECT count(*) FROM reactions r JOIN posts p ON p.id = r.post_id
+                   WHERE p.user_id = me AND r.user_id <> me AND r.created_at >= p_from AND r.created_at < p_to)
+                 + (SELECT count(*) FROM reel_likes l JOIN reels x ON x.id = l.reel_id
+                   WHERE x.user_id = me AND l.user_id <> me AND l.created_at >= p_from AND l.created_at < p_to),
+    'comments', (SELECT count(*) FROM comments c JOIN posts p ON p.id = c.post_id
+                  WHERE p.user_id = me AND c.user_id <> me AND c.created_at >= p_from AND c.created_at < p_to),
+    'story_views', (SELECT count(*) FROM story_views v JOIN stories s ON s.id = v.story_id
+                     WHERE s.user_id = me AND v.viewer_id <> me AND v.viewed_at >= p_from AND v.viewed_at < p_to),
+    'messages', (SELECT count(*) FROM messages WHERE sender_id = me AND created_at >= p_from AND created_at < p_to),
+    'people', (SELECT count(DISTINCT receiver_id) FROM messages WHERE sender_id = me AND created_at >= p_from AND created_at < p_to),
+    'new_friends', (SELECT count(*) FROM friendships WHERE status = 'accepted' AND (user_id = me OR friend_id = me)
+                     AND coalesce(updated_at, created_at) >= p_from AND coalesce(updated_at, created_at) < p_to),
+    'top_friend', (
+      SELECT jsonb_build_object('id', pr.id, 'name', pr.full_name, 'avatar', pr.avatar_url, 'messages', t.n)
+      FROM (
+        SELECT CASE WHEN sender_id = me THEN receiver_id ELSE sender_id END AS other, count(*) AS n
+        FROM messages
+        WHERE (sender_id = me OR receiver_id = me) AND sender_id <> receiver_id
+          AND created_at >= p_from AND created_at < p_to AND deleted_at IS NULL
+        GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+      ) t JOIN profiles pr ON pr.id = t.other
+    ),
+    'top_post', (
+      SELECT jsonb_build_object('id', p.id, 'content', left(coalesce(p.content, ''), 160),
+                                'image', coalesce(p.image_url, p.image_urls[1]), 'reactions', count(r.id))
+      FROM posts p LEFT JOIN reactions r ON r.post_id = p.id AND r.user_id <> me
+      WHERE p.user_id = me AND p.created_at >= p_from AND p.created_at < p_to
+      GROUP BY p.id ORDER BY count(r.id) DESC, p.created_at DESC LIMIT 1
+    ),
+    'active_days', (SELECT count(DISTINCT d) FROM (
+        SELECT created_at::date AS d FROM posts WHERE user_id = me AND created_at >= p_from AND created_at < p_to
+        UNION SELECT created_at::date FROM messages WHERE sender_id = me AND created_at >= p_from AND created_at < p_to
+        UNION SELECT created_at::date FROM stories WHERE user_id = me AND created_at >= p_from AND created_at < p_to
+        UNION SELECT created_at::date FROM reels WHERE user_id = me AND created_at >= p_from AND created_at < p_to
+      ) days),
+    'busiest_weekday', (SELECT w FROM (
+        SELECT extract(isodow FROM created_at)::int AS w FROM posts WHERE user_id = me AND created_at >= p_from AND created_at < p_to
+        UNION ALL SELECT extract(isodow FROM created_at)::int FROM messages WHERE sender_id = me AND created_at >= p_from AND created_at < p_to
+      ) x GROUP BY w ORDER BY count(*) DESC LIMIT 1)
+  ) INTO out;
+  RETURN out;
+END $$;
+
+REVOKE ALL ON FUNCTION public.my_wrapped(timestamptz, timestamptz) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.my_wrapped(timestamptz, timestamptz) TO authenticated;
+
+-- Separate notification settings on Android: each alert now says what kind it is (message,
+-- like, comment…), so the new app can put it in its own channel, each with its own sound and
+-- switch in Android's settings. Otherwise unchanged.
+CREATE OR REPLACE FUNCTION private.queue_push(_user UUID, _kind TEXT, _title TEXT, _body TEXT, _url TEXT, _tag TEXT)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  cfg private.push_config;
+  prefs public.notification_preferences;
+BEGIN
+  SELECT * INTO cfg FROM private.push_config WHERE id = 1;
+  IF cfg IS NULL THEN RETURN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.push_subscriptions WHERE user_id = _user) THEN RETURN; END IF;
+
+  SELECT * INTO prefs FROM public.notification_preferences WHERE user_id = _user;
+  IF FOUND THEN
+    IF NOT prefs.push_enabled
+      OR (_kind = 'message' AND NOT prefs.messages)
+      OR (_kind = 'like' AND NOT prefs.likes)
+      OR (_kind = 'comment' AND NOT prefs.comments)
+      OR (_kind = 'friend_request' AND NOT prefs.friend_requests)
+      OR (_kind = 'friend_accepted' AND NOT prefs.friend_accepted)
+      OR (_kind = 'share' AND NOT prefs.shares) THEN
+      RETURN;
+    END IF;
+  END IF;
+
+  PERFORM net.http_post(
+    url := cfg.function_url,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || cfg.secret),
+    body := jsonb_build_object(
+      'user_id', _user,
+      'kind', coalesce(_kind, ''),
+      'title', left(coalesce(_title, 'Ember'), 120),
+      'body', left(coalesce(_body, ''), 240),
+      'url', coalesce(_url, '/'),
+      'tag', _tag
+    )
+  );
+EXCEPTION WHEN OTHERS THEN
+  NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.queue_push(UUID, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+
+-- Screenshot blocking you switch on for a chat: one setting per pair, for both phones in it.
+CREATE TABLE IF NOT EXISTS public.chat_privacy (
+  user_a uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_b uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  no_screenshots boolean NOT NULL DEFAULT false,
+  updated_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_a, user_b),
+  CHECK (user_a < user_b)
+);
+ALTER TABLE public.chat_privacy ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Both people in a chat see and set its privacy" ON public.chat_privacy;
+CREATE POLICY "Both people in a chat see and set its privacy" ON public.chat_privacy
+  FOR ALL TO authenticated
+  USING (auth.uid() IN (user_a, user_b))
+  WITH CHECK (auth.uid() IN (user_a, user_b) AND updated_by = auth.uid());
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.chat_privacy;
+EXCEPTION WHEN OTHERS THEN NULL;
+END;
+$$;
+
+-- Live location: where you are, for a time you choose, seen only by the person you share with.
+CREATE TABLE IF NOT EXISTS public.live_locations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  shared_with uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  lat double precision NOT NULL,
+  lng double precision NOT NULL,
+  accuracy double precision,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  stopped boolean NOT NULL DEFAULT false,
+  CHECK (expires_at <= started_at + interval '8 hours 5 minutes')
+);
+CREATE INDEX IF NOT EXISTS live_locations_pair_idx ON public.live_locations (user_id, shared_with, started_at DESC);
+ALTER TABLE public.live_locations ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Live location: the sharer and the person it's shared with" ON public.live_locations;
+CREATE POLICY "Live location: the sharer and the person it's shared with" ON public.live_locations
+  FOR SELECT TO authenticated
+  USING (auth.uid() = user_id OR auth.uid() = shared_with);
+DROP POLICY IF EXISTS "Live location: only the sharer starts it" ON public.live_locations;
+CREATE POLICY "Live location: only the sharer starts it" ON public.live_locations
+  FOR INSERT TO authenticated
+  WITH CHECK (auth.uid() = user_id AND NOT public.is_blocked_with(shared_with));
+DROP POLICY IF EXISTS "Live location: only the sharer moves or stops it" ON public.live_locations;
+CREATE POLICY "Live location: only the sharer moves or stops it" ON public.live_locations
+  FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Live location: only the sharer deletes it" ON public.live_locations;
+CREATE POLICY "Live location: only the sharer deletes it" ON public.live_locations
+  FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.live_locations;
+EXCEPTION WHEN OTHERS THEN NULL;
+END;
+$$;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212150000_moderation_tools.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Moderation tools (update 12): moderators, timed suspensions, warnings, a person lookup, an
+-- admin log, announcements, banned words with a review queue, and spam limits.
+-- Run once in the Supabase SQL editor. Safe to run more than once. Nobody's private messages are
+-- read by any of this.
+
+-- 0. Who is staff --------------------------------------------------------------------------------
+-- Admins can do everything here. Moderators can handle reports, remove posts and comments, warn
+-- people, limit spam and review held posts; they can't ban, suspend, give badges, make
+-- announcements, change the banned words or pick other moderators.
+
+CREATE OR REPLACE FUNCTION public.is_staff(_user uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (SELECT 1 FROM user_roles WHERE user_id = _user AND role IN ('admin', 'moderator'));
+$$;
+REVOKE ALL ON FUNCTION public.is_staff(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_staff(uuid) TO authenticated;
+
+-- 1. The admin log ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.admin_actions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  action text NOT NULL,
+  target_user uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  target_type text,
+  target_id uuid,
+  detail text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS admin_actions_time_idx ON public.admin_actions (created_at DESC);
+CREATE INDEX IF NOT EXISTS admin_actions_target_idx ON public.admin_actions (target_user, created_at DESC);
+ALTER TABLE public.admin_actions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Staff can read the admin log" ON public.admin_actions;
+CREATE POLICY "Staff can read the admin log" ON public.admin_actions
+  FOR SELECT TO authenticated USING (public.is_staff(auth.uid()));
+-- Nobody writes to it directly: only the functions below, so the log can't be edited.
+
+CREATE OR REPLACE FUNCTION public.log_admin(_action text, _target_user uuid, _type text, _id uuid, _detail text)
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  INSERT INTO admin_actions (actor_id, action, target_user, target_type, target_id, detail)
+  VALUES (auth.uid(), _action, _target_user, _type, _id, left(_detail, 500));
+$$;
+REVOKE ALL ON FUNCTION public.log_admin(text, uuid, text, uuid, text) FROM PUBLIC, anon, authenticated;
+
+-- Every removal by staff of someone else's post, comment and so on goes in the log.
+CREATE OR REPLACE FUNCTION private.log_staff_removal()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  r jsonb := to_jsonb(OLD);
+  owner uuid := coalesce(r->>'user_id', r->>'created_by')::uuid;
+BEGIN
+  IF auth.uid() IS NOT NULL AND owner IS DISTINCT FROM auth.uid() AND public.is_staff(auth.uid()) THEN
+    PERFORM public.log_admin('removed', owner, TG_TABLE_NAME, (r->>'id')::uuid,
+      left(coalesce(r->>'content', r->>'caption', r->>'title', r->>'name', ''), 200));
+  END IF;
+  RETURN OLD;
+END;
+$$;
+
+-- Moderators can remove posts and comments too (admins already can).
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['posts', 'comments', 'reels', 'reel_comments', 'stories', 'group_posts',
+                           'marketplace_listings', 'events', 'groups', 'watch_videos', 'watch_comments']
+  LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS "Moderators can remove anything" ON public.%I', t);
+      EXECUTE format(
+        'CREATE POLICY "Moderators can remove anything" ON public.%I FOR DELETE TO authenticated USING (public.has_role(auth.uid(), ''moderator''))',
+        t
+      );
+      EXECUTE format('DROP TRIGGER IF EXISTS log_staff_removal ON public.%I', t);
+      EXECUTE format(
+        'CREATE TRIGGER log_staff_removal AFTER DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION private.log_staff_removal()',
+        t
+      );
+    END IF;
+  END LOOP;
+END;
+$$;
+
+-- Moderators see and handle reports.
+DROP POLICY IF EXISTS "Moderators can view all reports" ON public.reports;
+CREATE POLICY "Moderators can view all reports" ON public.reports
+  FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'moderator'));
+DROP POLICY IF EXISTS "Moderators can update reports" ON public.reports;
+CREATE POLICY "Moderators can update reports" ON public.reports
+  FOR UPDATE TO authenticated USING (public.has_role(auth.uid(), 'moderator'));
+
+-- Pick or drop a moderator (admins only).
+CREATE OR REPLACE FUNCTION public.admin_set_moderator(_user uuid, _on boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN RAISE EXCEPTION 'Only admins can do this'; END IF;
+  IF _on THEN
+    INSERT INTO user_roles (user_id, role) SELECT _user, 'moderator'
+      WHERE NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = _user AND role = 'moderator');
+  ELSE
+    DELETE FROM user_roles WHERE user_id = _user AND role = 'moderator';
+  END IF;
+  PERFORM public.log_admin(CASE WHEN _on THEN 'made moderator' ELSE 'removed moderator' END, _user, 'profile', _user, NULL);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_set_moderator(uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_set_moderator(uuid, boolean) TO authenticated;
+
+-- Everyone on the team, for the Admin screen.
+CREATE OR REPLACE FUNCTION public.admin_team()
+RETURNS TABLE (id uuid, full_name text, avatar_url text, role text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.id, p.full_name, p.avatar_url, r.role::text
+  FROM user_roles r JOIN profiles p ON p.id = r.user_id
+  WHERE r.role IN ('admin', 'moderator') AND public.is_staff(auth.uid())
+  ORDER BY r.role, p.full_name;
+$$;
+REVOKE ALL ON FUNCTION public.admin_team() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_team() TO authenticated;
+
+-- 2. Bans and timed suspensions -----------------------------------------------------------------
+
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS banned_at timestamptz;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS suspended_until timestamptz;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS suspend_reason text;
+
+-- Banned, or suspended right now: either way they can't post (the policies from the admin powers
+-- file already call this).
+CREATE OR REPLACE FUNCTION public.is_banned(_user uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM profiles
+    WHERE id = _user AND (banned_at IS NOT NULL OR (suspended_until IS NOT NULL AND suspended_until > now()))
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_set_ban(_user uuid, _banned boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN RAISE EXCEPTION 'Only admins can do this'; END IF;
+  IF _user = auth.uid() THEN RAISE EXCEPTION 'You can''t ban yourself'; END IF;
+  UPDATE public.profiles
+    SET banned_at = CASE WHEN _banned THEN now() ELSE NULL END,
+        suspended_until = CASE WHEN _banned THEN suspended_until ELSE NULL END,
+        suspend_reason = CASE WHEN _banned THEN suspend_reason ELSE NULL END
+    WHERE id = _user;
+  UPDATE auth.users SET banned_until = CASE WHEN _banned THEN 'infinity'::timestamptz ELSE NULL END WHERE id = _user;
+  IF _banned THEN DELETE FROM auth.sessions WHERE user_id = _user; END IF;
+  PERFORM public.log_admin(CASE WHEN _banned THEN 'banned' ELSE 'unbanned' END, _user, 'profile', _user, NULL);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_set_ban(uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_set_ban(uuid, boolean) TO authenticated;
+
+-- Suspend for a number of days (0 lifts it). They're signed out, can't sign in until it ends, and
+-- see the reason and the end date when they try.
+CREATE OR REPLACE FUNCTION public.admin_suspend(_user uuid, _days integer, _reason text)
+RETURNS timestamptz
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  until timestamptz := CASE WHEN coalesce(_days, 0) > 0 THEN now() + make_interval(days => least(_days, 365)) END;
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN RAISE EXCEPTION 'Only admins can do this'; END IF;
+  IF _user = auth.uid() THEN RAISE EXCEPTION 'You can''t suspend yourself'; END IF;
+  UPDATE public.profiles SET suspended_until = until, suspend_reason = CASE WHEN until IS NULL THEN NULL ELSE left(_reason, 300) END
+    WHERE id = _user;
+  -- A ban stays a ban; otherwise sign-in waits until the suspension ends.
+  UPDATE auth.users SET banned_until = until
+    WHERE id = _user AND NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = _user AND banned_at IS NOT NULL);
+  IF until IS NOT NULL THEN DELETE FROM auth.sessions WHERE user_id = _user; END IF;
+  PERFORM public.log_admin(CASE WHEN until IS NULL THEN 'lifted suspension' ELSE 'suspended ' || _days || ' days' END,
+    _user, 'profile', _user, _reason);
+  RETURN until;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_suspend(uuid, integer, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_suspend(uuid, integer, text) TO authenticated;
+
+-- Why sign-in is refused, for the sign-in screen. Only says whether an address is banned or
+-- suspended and until when; the reason is shown only to the person, once signed in.
+CREATE OR REPLACE FUNCTION public.account_block_for_email(_email text)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+  SELECT CASE
+    WHEN p.banned_at IS NOT NULL THEN jsonb_build_object('kind', 'banned')
+    WHEN p.suspended_until > now() THEN jsonb_build_object('kind', 'suspended', 'until', p.suspended_until)
+  END
+  FROM auth.users u JOIN public.profiles p ON p.id = u.id
+  WHERE lower(u.email) = lower(trim(_email))
+  LIMIT 1;
+$$;
+REVOKE ALL ON FUNCTION public.account_block_for_email(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.account_block_for_email(text) TO anon, authenticated;
+
+-- 3. Warnings -----------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.user_warnings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  by_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  reason text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS user_warnings_user_idx ON public.user_warnings (user_id, created_at DESC);
+ALTER TABLE public.user_warnings ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "You see your own warnings" ON public.user_warnings;
+CREATE POLICY "You see your own warnings" ON public.user_warnings
+  FOR SELECT TO authenticated USING (user_id = auth.uid() OR public.is_staff(auth.uid()));
+
+-- The new alert kinds: a warning and an announcement.
+ALTER TABLE public.notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
+ALTER TABLE public.notifications ADD CONSTRAINT notifications_type_check CHECK (type = ANY (ARRAY[
+  'like', 'comment', 'friend_request', 'friend_accepted', 'message', 'verification', 'group_added',
+  'group_invite', 'tag', 'usage_alert', 'mention', 'event_reminder', 'story_mention', 'group_mention',
+  'warning', 'announcement'
+]));
+
+CREATE OR REPLACE FUNCTION public.admin_warn(_user uuid, _reason text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  why text := left(trim(_reason), 300);
+BEGIN
+  IF NOT public.is_staff(auth.uid()) THEN RAISE EXCEPTION 'Only admins and moderators can do this'; END IF;
+  IF coalesce(why, '') = '' THEN RAISE EXCEPTION 'Say why you''re warning them'; END IF;
+  INSERT INTO user_warnings (user_id, by_id, reason) VALUES (_user, auth.uid(), why);
+  INSERT INTO notifications (user_id, type, content)
+    VALUES (_user, 'warning', 'Ember''s moderators sent you a warning: ' || why);
+  PERFORM public.log_admin('warned', _user, 'profile', _user, why);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_warn(uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_warn(uuid, text) TO authenticated;
+
+-- 4. Spam limits --------------------------------------------------------------------------------
+-- A limited person can still post, and friends still see it, but it stays out of everyone
+-- else's For You (posts, reels and Watch).
+
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS limited_at timestamptz;
+
+CREATE OR REPLACE FUNCTION public.is_limited(_user uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (SELECT 1 FROM profiles WHERE id = _user AND limited_at IS NOT NULL);
+$$;
+REVOKE ALL ON FUNCTION public.is_limited(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_limited(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.admin_set_limited(_user uuid, _on boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_staff(auth.uid()) THEN RAISE EXCEPTION 'Only admins and moderators can do this'; END IF;
+  UPDATE profiles SET limited_at = CASE WHEN _on THEN now() ELSE NULL END WHERE id = _user;
+  PERFORM public.log_admin(CASE WHEN _on THEN 'limited reach' ELSE 'lifted reach limit' END, _user, 'profile', _user, NULL);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_set_limited(uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_set_limited(uuid, boolean) TO authenticated;
+
+-- The verified badge, now logged.
+CREATE OR REPLACE FUNCTION public.admin_set_verified(_user uuid, _verified boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN RAISE EXCEPTION 'Only admins can do this'; END IF;
+  UPDATE public.profiles SET is_verified = _verified WHERE id = _user;
+  PERFORM public.log_admin(CASE WHEN _verified THEN 'gave badge' ELSE 'removed badge' END, _user, 'profile', _user, NULL);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_set_verified(uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_set_verified(uuid, boolean) TO authenticated;
+
+-- 5. Announcements ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.announcements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  body text NOT NULL DEFAULT '',
+  created_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  ends_at timestamptz NOT NULL
+);
+ALTER TABLE public.announcements ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Everyone sees announcements" ON public.announcements;
+CREATE POLICY "Everyone sees announcements" ON public.announcements
+  FOR SELECT TO authenticated USING (true);
+
+-- Post an announcement for some days; with _notify, everyone also gets it as a notification.
+CREATE OR REPLACE FUNCTION public.admin_announce(_title text, _body text, _days integer, _notify boolean)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  new_id uuid;
+  t text := left(trim(_title), 80);
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN RAISE EXCEPTION 'Only admins can do this'; END IF;
+  IF coalesce(t, '') = '' THEN RAISE EXCEPTION 'Give the announcement a title'; END IF;
+  INSERT INTO announcements (title, body, created_by, ends_at)
+    VALUES (t, left(coalesce(trim(_body), ''), 600), auth.uid(), now() + make_interval(days => greatest(1, least(coalesce(_days, 3), 30))))
+    RETURNING id INTO new_id;
+  IF _notify THEN
+    INSERT INTO notifications (user_id, type, content, related_id)
+      SELECT p.id, 'announcement', t, new_id FROM profiles p
+      WHERE p.banned_at IS NULL AND p.id <> auth.uid();
+  END IF;
+  PERFORM public.log_admin('announced', NULL, 'announcement', new_id, t);
+  RETURN new_id;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_announce(text, text, integer, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_announce(text, text, integer, boolean) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.admin_end_announcement(_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN RAISE EXCEPTION 'Only admins can do this'; END IF;
+  UPDATE announcements SET ends_at = now() WHERE id = _id AND ends_at > now();
+  PERFORM public.log_admin('ended announcement', NULL, 'announcement', _id, NULL);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_end_announcement(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_end_announcement(uuid) TO authenticated;
+
+-- 6. Banned words and the review queue ----------------------------------------------------------
+-- A post, comment, reel caption or group post with a banned word isn't shared: it waits in the
+-- review queue, and staff either let it through as it was or delete it.
+
+CREATE TABLE IF NOT EXISTS public.banned_words (
+  word text PRIMARY KEY CHECK (word = lower(word) AND length(word) BETWEEN 2 AND 60),
+  added_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.banned_words ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Staff see banned words" ON public.banned_words;
+CREATE POLICY "Staff see banned words" ON public.banned_words
+  FOR SELECT TO authenticated USING (public.is_staff(auth.uid()));
+
+CREATE OR REPLACE FUNCTION public.admin_set_banned_word(_word text, _on boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  w text := lower(trim(_word));
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN RAISE EXCEPTION 'Only admins can do this'; END IF;
+  IF _on THEN
+    INSERT INTO banned_words (word, added_by) VALUES (w, auth.uid()) ON CONFLICT (word) DO NOTHING;
+  ELSE
+    DELETE FROM banned_words WHERE word = w;
+  END IF;
+  PERFORM public.log_admin(CASE WHEN _on THEN 'added banned word' ELSE 'removed banned word' END, NULL, 'word', NULL, w);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_set_banned_word(text, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_set_banned_word(text, boolean) TO authenticated;
+
+CREATE TABLE IF NOT EXISTS public.held_content (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  table_name text NOT NULL,
+  user_id uuid REFERENCES public.profiles(id) ON DELETE CASCADE,
+  text_preview text,
+  matched text,
+  row_data jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS held_content_time_idx ON public.held_content (created_at DESC);
+ALTER TABLE public.held_content ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Staff see held posts" ON public.held_content;
+CREATE POLICY "Staff see held posts" ON public.held_content
+  FOR SELECT TO authenticated USING (public.is_staff(auth.uid()));
+
+-- Whole words only, any case: "ass" doesn't catch "class".
+CREATE OR REPLACE FUNCTION public.banned_word_in(_text text)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT b.word FROM banned_words b
+  WHERE coalesce(_text, '') <> '' AND lower(_text) ~ ('(^|[^[:alnum:]_])' || regexp_replace(b.word, '([.*+?^${}()|\[\]\\])', '\\\1', 'g') || '($|[^[:alnum:]_])')
+  LIMIT 1;
+$$;
+REVOKE ALL ON FUNCTION public.banned_word_in(text) FROM PUBLIC, anon;
+
+CREATE OR REPLACE FUNCTION private.hold_banned_words()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  r jsonb := to_jsonb(NEW);
+  words text := coalesce(r->>'content', r->>'caption', '');
+  hit text;
+BEGIN
+  -- Staff letting something through, and staff's own posts, aren't held.
+  IF current_setting('ember.release', true) = 'on' OR public.is_staff(auth.uid()) THEN RETURN NEW; END IF;
+  hit := public.banned_word_in(words);
+  IF hit IS NULL THEN RETURN NEW; END IF;
+  INSERT INTO held_content (table_name, user_id, text_preview, matched, row_data)
+    VALUES (TG_TABLE_NAME, (r->>'user_id')::uuid, left(words, 300), hit, r);
+  -- Not saved: the app tells the person it's waiting for a moderator.
+  RETURN NULL;
+END;
+$$;
+
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['posts', 'comments', 'reel_comments', 'reels', 'group_posts']
+  LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('DROP TRIGGER IF EXISTS hold_banned_words ON public.%I', t);
+      EXECUTE format(
+        'CREATE TRIGGER hold_banned_words BEFORE INSERT ON public.%I FOR EACH ROW EXECUTE FUNCTION private.hold_banned_words()',
+        t
+      );
+    END IF;
+  END LOOP;
+END;
+$$;
+
+-- Let a held post through exactly as it was written, or delete it.
+CREATE OR REPLACE FUNCTION public.admin_release_held(_id uuid, _approve boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  h held_content%ROWTYPE;
+BEGIN
+  IF NOT public.is_staff(auth.uid()) THEN RAISE EXCEPTION 'Only admins and moderators can do this'; END IF;
+  SELECT * INTO h FROM held_content WHERE id = _id;
+  IF NOT FOUND THEN RETURN; END IF;
+  IF _approve AND h.table_name IN ('posts', 'comments', 'reel_comments', 'reels', 'group_posts') THEN
+    PERFORM set_config('ember.release', 'on', true);
+    EXECUTE format('INSERT INTO public.%I SELECT * FROM jsonb_populate_record(NULL::public.%I, $1) ON CONFLICT DO NOTHING',
+      h.table_name, h.table_name) USING h.row_data;
+    PERFORM set_config('ember.release', 'off', true);
+  END IF;
+  DELETE FROM held_content WHERE id = _id;
+  PERFORM public.log_admin(CASE WHEN _approve THEN 'let through' ELSE 'deleted held' END, h.user_id, h.table_name, _id, h.text_preview);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_release_held(uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_release_held(uuid, boolean) TO authenticated;
+
+-- 7. Person lookup ------------------------------------------------------------------------------
+-- What staff need to decide about someone: their account, their public activity, reports about
+-- them and what's been done before. Never their messages.
+
+CREATE OR REPLACE FUNCTION public.admin_person(_user uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  result jsonb;
+BEGIN
+  IF NOT public.is_staff(auth.uid()) THEN RAISE EXCEPTION 'Only admins and moderators can do this'; END IF;
+  SELECT jsonb_build_object(
+    'id', p.id,
+    'full_name', p.full_name,
+    'avatar_url', p.avatar_url,
+    'created_at', p.created_at,
+    'is_verified', p.is_verified,
+    'banned_at', p.banned_at,
+    'suspended_until', CASE WHEN p.suspended_until > now() THEN p.suspended_until END,
+    'suspend_reason', CASE WHEN p.suspended_until > now() THEN p.suspend_reason END,
+    'limited_at', p.limited_at,
+    'roles', coalesce((SELECT jsonb_agg(r.role) FROM user_roles r WHERE r.user_id = p.id AND r.role <> 'user'), '[]'::jsonb),
+    'posts', (SELECT count(*) FROM posts WHERE user_id = p.id),
+    'reels', (SELECT count(*) FROM reels WHERE user_id = p.id),
+    'comments', (SELECT count(*) FROM comments WHERE user_id = p.id),
+    'friends', (SELECT count(*) FROM friendships f WHERE (f.user_id = p.id OR f.friend_id = p.id) AND f.status = 'accepted'),
+    'reports_against', (
+      SELECT count(*) FROM reports rp
+      WHERE rp.reported_id = p.id
+         OR rp.reported_id IN (SELECT id FROM posts WHERE user_id = p.id)
+         OR rp.reported_id IN (SELECT id FROM reels WHERE user_id = p.id)
+         OR rp.reported_id IN (SELECT id FROM comments WHERE user_id = p.id)
+    ),
+    'reports_made', (SELECT count(*) FROM reports WHERE reporter_id = p.id),
+    'warnings', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('reason', w.reason, 'at', w.created_at) ORDER BY w.created_at DESC)
+      FROM user_warnings w WHERE w.user_id = p.id
+    ), '[]'::jsonb),
+    'history', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('action', a.action, 'detail', a.detail, 'at', a.created_at, 'by', ap.full_name) ORDER BY a.created_at DESC)
+      FROM (SELECT * FROM admin_actions WHERE target_user = p.id ORDER BY created_at DESC LIMIT 30) a
+      LEFT JOIN profiles ap ON ap.id = a.actor_id
+    ), '[]'::jsonb)
+  ) INTO result
+  FROM profiles p WHERE p.id = _user;
+  RETURN result;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_person(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_person(uuid) TO authenticated;
+
+-- The admin log for the Admin screen, newest first, with names.
+CREATE OR REPLACE FUNCTION public.admin_log(_limit integer DEFAULT 50)
+RETURNS TABLE (id uuid, action text, detail text, target_type text, created_at timestamptz,
+               actor_name text, target_id uuid, target_name text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT a.id, a.action, a.detail, a.target_type, a.created_at, ap.full_name, a.target_user, tp.full_name
+  FROM admin_actions a
+  LEFT JOIN profiles ap ON ap.id = a.actor_id
+  LEFT JOIN profiles tp ON tp.id = a.target_user
+  WHERE public.is_staff(auth.uid())
+  ORDER BY a.created_at DESC
+  LIMIT least(coalesce(_limit, 50), 200);
+$$;
+REVOKE ALL ON FUNCTION public.admin_log(integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_log(integer) TO authenticated;
+
+-- 8. For You leaves out people limited for spam ------------------------------------------------
+-- The same feeds as before, with one more line each.
+
+CREATE OR REPLACE FUNCTION public.get_ranked_posts(
+  _user_id uuid,
+  _feed_filter text DEFAULT 'all',
+  _cursor_score numeric DEFAULT NULL,
+  _cursor_id uuid DEFAULT NULL,
+  _page_size int DEFAULT 10
+)
+RETURNS TABLE (
+  id uuid,
+  content text,
+  image_url text,
+  video_url text,
+  created_at timestamptz,
+  user_id uuid,
+  profile_id uuid,
+  profile_full_name text,
+  profile_avatar_url text,
+  profile_is_verified boolean,
+  engagement_score numeric,
+  reaction_count bigint,
+  comment_count bigint,
+  background text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH friend_ids AS (
+    SELECT CASE WHEN f.user_id = _user_id THEN f.friend_id ELSE f.user_id END AS fid
+    FROM friendships f
+    WHERE (f.user_id = _user_id OR f.friend_id = _user_id)
+      AND f.status = 'accepted'
+  ),
+  blocked_ids AS (
+    SELECT CASE WHEN b.blocker_id = _user_id THEN b.blocked_id ELSE b.blocker_id END AS bid
+    FROM blocks b
+    WHERE b.blocker_id = _user_id OR b.blocked_id = _user_id
+  ),
+  -- How close you are to each person, as Facebook ranks it: what you've liked, commented on and
+  -- messaged in the last 60 days. Their posts rise in For you.
+  closeness AS (
+    SELECT author, COUNT(*) AS n FROM (
+      SELECT p.user_id AS author FROM reactions r JOIN posts p ON p.id = r.post_id
+        WHERE r.user_id = _user_id AND r.created_at > now() - interval '60 days'
+      UNION ALL
+      SELECT p.user_id FROM comments c JOIN posts p ON p.id = c.post_id
+        WHERE c.user_id = _user_id AND c.created_at > now() - interval '60 days'
+      UNION ALL
+      SELECT m.receiver_id FROM messages m
+        WHERE m.sender_id = _user_id AND m.created_at > now() - interval '60 days'
+    ) x
+    WHERE author <> _user_id
+    GROUP BY author
+  ),
+  post_stats AS (
+    SELECT
+      p.id, p.content, p.image_url, p.video_url, p.created_at, p.user_id, p.background,
+      pr.id AS profile_id,
+      pr.full_name AS profile_full_name,
+      pr.avatar_url AS profile_avatar_url,
+      pr.is_verified AS profile_is_verified,
+      COALESCE(r.cnt, 0) AS reaction_count,
+      COALESCE(c.cnt, 0) AS comment_count,
+      CASE
+        WHEN _feed_filter = 'digest'
+          THEN (COALESCE(r.cnt, 0) * 2 + COALESCE(c.cnt, 0) * 3)::numeric
+        WHEN _feed_filter = 'foryou'
+          THEN round((
+            (1 + COALESCE(r.cnt, 0) + COALESCE(c.cnt, 0) * 2
+               + CASE WHEN p.user_id = _user_id OR p.user_id IN (SELECT fid FROM friend_ids) THEN 4 ELSE 0 END
+               + 3 * ln(1 + COALESCE((SELECT cl.n FROM closeness cl WHERE cl.author = p.user_id), 0)))
+            / power(GREATEST(EXTRACT(EPOCH FROM (now() - p.created_at)) / 3600, 0) + 2, 1.3)
+          )::numeric, 12)
+        ELSE EXTRACT(EPOCH FROM p.created_at)::numeric
+      END AS engagement_score
+    FROM posts p
+    JOIN profiles pr ON pr.id = p.user_id
+    LEFT JOIN (SELECT post_id, COUNT(*) AS cnt FROM reactions GROUP BY post_id) r ON r.post_id = p.id
+    LEFT JOIN (SELECT post_id, COUNT(*) AS cnt FROM comments GROUP BY post_id) c ON c.post_id = p.id
+    WHERE (p.expires_at IS NULL OR p.expires_at > now())
+      AND p.user_id NOT IN (SELECT bid FROM blocked_ids)
+      AND (p.audience = 'public' OR p.user_id = auth.uid() OR public.is_friend_of(p.user_id))
+      AND (
+        _feed_filter IN ('all', 'digest', 'foryou')
+        OR p.user_id = _user_id
+        OR p.user_id IN (SELECT fid FROM friend_ids)
+      )
+      AND (_feed_filter <> 'digest' OR p.created_at > now() - interval '7 days')
+      -- Limited for spam: kept out of For you, except for friends and themselves.
+      AND (_feed_filter <> 'foryou' OR p.user_id = _user_id OR p.user_id IN (SELECT fid FROM friend_ids) OR NOT public.is_limited(p.user_id))
+  )
+  SELECT
+    ps.id, ps.content, ps.image_url, ps.video_url, ps.created_at, ps.user_id,
+    ps.profile_id, ps.profile_full_name, ps.profile_avatar_url, ps.profile_is_verified,
+    ps.engagement_score, ps.reaction_count, ps.comment_count, ps.background
+  FROM post_stats ps
+  WHERE _cursor_score IS NULL
+     OR (ps.engagement_score, ps.id) < (_cursor_score, _cursor_id)
+  ORDER BY ps.engagement_score DESC, ps.created_at DESC, ps.id DESC
+  LIMIT _page_size;
+$$;
+
+CREATE OR REPLACE FUNCTION public.for_you_reels(_limit integer DEFAULT 10, _exclude uuid[] DEFAULT '{}')
+RETURNS TABLE (id uuid, score double precision, explore boolean)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH interest AS (SELECT * FROM private.my_interests(auth.uid())),
+  nope AS (SELECT n.kind, n.value FROM not_interested n WHERE n.user_id = auth.uid()),
+  seen AS (
+    SELECT DISTINCT m.item_id FROM media_views m
+    WHERE m.user_id = auth.uid() AND m.kind = 'reel' AND m.created_at > now() - interval '21 days'
+  ),
+  pool AS (
+    SELECT r.id, r.user_id, r.created_at, coalesce(r.likes_count, 0) AS likes, coalesce(r.views_count, 0) AS views,
+           private.hashtags(r.caption) AS tags
+    FROM reels r
+    WHERE r.user_id <> auth.uid()
+      AND NOT (r.id = ANY (coalesce(_exclude, '{}')))
+      AND NOT public.is_blocked_with(r.user_id)
+      AND NOT public.is_limited(r.user_id)
+    ORDER BY r.created_at DESC
+    LIMIT 400
+  ),
+  stats AS (
+    SELECT m.item_id, count(*) AS n, avg(m.completed::int) AS done, avg(m.skipped::int) AS skip
+    FROM media_views m
+    WHERE m.kind = 'reel' AND m.item_id IN (SELECT pool.id FROM pool) AND m.created_at > now() - interval '30 days'
+    GROUP BY m.item_id
+  ),
+  scored AS (
+    SELECT p.id,
+      coalesce((SELECT sum(i.w) FROM interest i WHERE i.kind = 'tag' AND i.key = ANY (p.tags)), 0)
+      + 1.5 * coalesce((SELECT sum(i.w) FROM interest i WHERE i.kind = 'creator' AND i.key = p.user_id::text), 0)
+      + 4 * coalesce(s.done, 0.3) - 3 * coalesce(s.skip, 0)
+      + 6 * ln(1 + p.likes) / ln(10 + greatest(p.views, coalesce(s.n, 0)))
+      + 4 * exp(-extract(epoch FROM now() - p.created_at) / (3600 * 72))
+      + CASE WHEN public.is_friend_of(p.user_id) THEN 3 ELSE 0 END
+      - CASE WHEN p.id IN (SELECT seen.item_id FROM seen) THEN 100 ELSE 0 END AS score,
+      coalesce(s.n, 0) AS n,
+      p.id IN (SELECT seen.item_id FROM seen) AS was_seen
+    FROM pool p LEFT JOIN stats s ON s.item_id = p.id
+    WHERE NOT EXISTS (
+      SELECT 1 FROM nope
+      WHERE (nope.kind = 'creator' AND nope.value = p.user_id::text) OR (nope.kind = 'tag' AND nope.value = ANY (p.tags))
+    )
+  ),
+  top AS (
+    SELECT sc.id, sc.score, row_number() OVER (ORDER BY sc.score DESC) AS rn
+    FROM scored sc ORDER BY sc.score DESC LIMIT greatest(1, ceil(_limit * 0.8)::int)
+  ),
+  pick AS (
+    SELECT sc.id, sc.score, row_number() OVER (ORDER BY sc.was_seen, sc.n, random()) AS rn
+    FROM scored sc WHERE sc.id NOT IN (SELECT top.id FROM top)
+    ORDER BY sc.was_seen, sc.n, random()
+    LIMIT greatest(0, least(_limit, 50) - (SELECT count(*) FROM top))
+  )
+  SELECT u.id, u.score, u.explore FROM (
+    SELECT top.id, top.score, false AS explore, top.rn::numeric AS pos FROM top
+    UNION ALL
+    SELECT pick.id, pick.score, true, pick.rn * 5 - 0.5 FROM pick
+  ) u
+  ORDER BY u.pos;
+$$;
+REVOKE ALL ON FUNCTION public.for_you_reels(integer, uuid[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.for_you_reels(integer, uuid[]) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.for_you_watch(_limit integer DEFAULT 10, _exclude uuid[] DEFAULT '{}')
+RETURNS TABLE (id uuid, score double precision, explore boolean)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH interest AS (SELECT * FROM private.my_interests(auth.uid())),
+  nope AS (SELECT n.kind, n.value FROM not_interested n WHERE n.user_id = auth.uid()),
+  seen AS (
+    SELECT DISTINCT m.item_id FROM media_views m
+    WHERE m.user_id = auth.uid() AND m.kind = 'watch' AND m.completed AND m.created_at > now() - interval '30 days'
+  ),
+  pool AS (
+    SELECT v.id, v.user_id, v.created_at, coalesce(v.likes_count, 0) AS likes, coalesce(v.views_count, 0) AS views,
+           private.hashtags(v.title || ' ' || coalesce(v.description, '')) AS tags
+    FROM watch_videos v
+    WHERE NOT (v.id = ANY (coalesce(_exclude, '{}')))
+      AND NOT public.is_blocked_with(v.user_id)
+      AND NOT public.is_limited(v.user_id)
+    ORDER BY v.created_at DESC
+    LIMIT 400
+  ),
+  stats AS (
+    SELECT m.item_id, count(*) AS n, avg(m.completed::int) AS done, avg(m.skipped::int) AS skip
+    FROM media_views m
+    WHERE m.kind = 'watch' AND m.item_id IN (SELECT pool.id FROM pool) AND m.created_at > now() - interval '30 days'
+    GROUP BY m.item_id
+  ),
+  scored AS (
+    SELECT p.id,
+      coalesce((SELECT sum(i.w) FROM interest i WHERE i.kind = 'tag' AND i.key = ANY (p.tags)), 0)
+      + 1.5 * coalesce((SELECT sum(i.w) FROM interest i WHERE i.kind = 'creator' AND i.key = p.user_id::text), 0)
+      + 4 * coalesce(s.done, 0.3) - 3 * coalesce(s.skip, 0)
+      + 6 * ln(1 + p.likes) / ln(10 + greatest(p.views, coalesce(s.n, 0)))
+      + 4 * exp(-extract(epoch FROM now() - p.created_at) / (3600 * 24 * 7))
+      + CASE WHEN public.is_friend_of(p.user_id) THEN 3 ELSE 0 END
+      -- Your own videos stay in the list, lower down.
+      - CASE WHEN p.user_id = auth.uid() THEN 5 ELSE 0 END
+      - CASE WHEN p.id IN (SELECT seen.item_id FROM seen) THEN 50 ELSE 0 END AS score,
+      coalesce(s.n, 0) AS n,
+      p.id IN (SELECT seen.item_id FROM seen) AS was_seen
+    FROM pool p LEFT JOIN stats s ON s.item_id = p.id
+    WHERE NOT EXISTS (
+      SELECT 1 FROM nope
+      WHERE (nope.kind = 'creator' AND nope.value = p.user_id::text) OR (nope.kind = 'tag' AND nope.value = ANY (p.tags))
+    )
+  ),
+  top AS (
+    SELECT sc.id, sc.score, row_number() OVER (ORDER BY sc.score DESC) AS rn
+    FROM scored sc ORDER BY sc.score DESC LIMIT greatest(1, ceil(_limit * 0.8)::int)
+  ),
+  pick AS (
+    SELECT sc.id, sc.score, row_number() OVER (ORDER BY sc.was_seen, sc.n, random()) AS rn
+    FROM scored sc WHERE sc.id NOT IN (SELECT top.id FROM top)
+    ORDER BY sc.was_seen, sc.n, random()
+    LIMIT greatest(0, least(_limit, 50) - (SELECT count(*) FROM top))
+  )
+  SELECT u.id, u.score, u.explore FROM (
+    SELECT top.id, top.score, false AS explore, top.rn::numeric AS pos FROM top
+    UNION ALL
+    SELECT pick.id, pick.score, true, pick.rn * 5 - 0.5 FROM pick
+  ) u
+  ORDER BY u.pos;
+$$;
+REVOKE ALL ON FUNCTION public.for_you_watch(integer, uuid[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.for_you_watch(integer, uuid[]) TO authenticated;
+
+NOTIFY pgrst, 'reload schema';
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212160000_friends_list_privacy.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Friends list privacy (update 12): each person chooses who can open their full friends list
+-- from their profile: Everyone, Friends (the default) or Only me. Your friend count and the
+-- friends you share with someone still show to everyone, as before.
+-- Run once in the Supabase SQL editor. Safe to run more than once.
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS friends_visibility text NOT NULL DEFAULT 'friends';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'profiles_friends_visibility_check') THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_friends_visibility_check
+      CHECK (friends_visibility IN ('everyone', 'friends', 'only_me'));
+  END IF;
+END $$;
+
+-- Someone's friends, if their setting lets you see them. Returns whether you may, their setting,
+-- and (only then) the people, in name order. People you've blocked, or who blocked you, are left
+-- out, and nobody sees the list of someone across a block.
+CREATE OR REPLACE FUNCTION public.friends_list(_user_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  me uuid := auth.uid();
+  vis text;
+  allowed boolean;
+  people jsonb;
+BEGIN
+  IF me IS NULL THEN
+    RETURN jsonb_build_object('allowed', false, 'visibility', NULL, 'people', '[]'::jsonb);
+  END IF;
+  SELECT p.friends_visibility INTO vis FROM profiles p WHERE p.id = _user_id;
+  IF vis IS NULL THEN
+    RETURN jsonb_build_object('allowed', false, 'visibility', NULL, 'people', '[]'::jsonb);
+  END IF;
+
+  allowed := me = _user_id
+    OR (
+      NOT public.is_blocked_with(_user_id)
+      AND (
+        vis = 'everyone'
+        OR (vis = 'friends' AND EXISTS (
+          SELECT 1 FROM friendships f
+          WHERE f.status = 'accepted'
+            AND ((f.user_id = me AND f.friend_id = _user_id) OR (f.user_id = _user_id AND f.friend_id = me))
+        ))
+      )
+    );
+
+  IF NOT allowed THEN
+    RETURN jsonb_build_object('allowed', false, 'visibility', vis, 'people', '[]'::jsonb);
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('id', p.id, 'full_name', p.full_name, 'avatar_url', p.avatar_url)
+                            ORDER BY p.full_name NULLS LAST), '[]'::jsonb)
+    INTO people
+  FROM friendships f
+  JOIN profiles p ON p.id = CASE WHEN f.user_id = _user_id THEN f.friend_id ELSE f.user_id END
+  WHERE f.status = 'accepted'
+    AND (f.user_id = _user_id OR f.friend_id = _user_id)
+    AND (p.id = me OR NOT public.is_blocked_with(p.id));
+
+  RETURN jsonb_build_object('allowed', true, 'visibility', vis, 'people', people);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.friends_list(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.friends_list(uuid) TO authenticated;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212170000_update_13.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Update 13: disappearing messages, scheduled messages, and ads (with bank transfer or card).
+-- Run once in the Supabase SQL editor. Safe to run more than once.
+-- Close friends for stories needs nothing new here: its table is already in place.
+
+CREATE SCHEMA IF NOT EXISTS private;
+
+-- 1. Disappearing messages ----------------------------------------------------------------------
+-- A chat's timer is shared: whoever set it last, either of you, decides it for both. New messages
+-- then carry an end time, disappear for both people when it passes, and are deleted soon after.
+
+CREATE OR REPLACE FUNCTION public.chat_timer_between(_a uuid, _b uuid)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT disappearing_minutes FROM chat_preferences
+  WHERE (user_id = _a AND other_user_id = _b) OR (user_id = _b AND other_user_id = _a)
+  ORDER BY updated_at DESC NULLS LAST
+  LIMIT 1;
+$$;
+REVOKE ALL ON FUNCTION public.chat_timer_between(uuid, uuid) FROM PUBLIC, anon, authenticated;
+
+-- The timer in your chat with someone (null when off).
+CREATE OR REPLACE FUNCTION public.chat_timer(_other uuid)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT CASE WHEN auth.uid() IS NULL THEN NULL ELSE public.chat_timer_between(auth.uid(), _other) END;
+$$;
+REVOKE ALL ON FUNCTION public.chat_timer(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.chat_timer(uuid) TO authenticated;
+
+-- Turns the timer on (24 hours, 7 days or 90 days) or off (null) for both of you.
+CREATE OR REPLACE FUNCTION public.set_chat_timer(_other uuid, _minutes integer)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.uid() IS NULL OR _other IS NULL OR _other = auth.uid() THEN
+    RAISE EXCEPTION 'Not allowed' USING ERRCODE = '42501';
+  END IF;
+  IF _minutes IS NOT NULL AND _minutes NOT IN (1440, 10080, 129600) THEN
+    RAISE EXCEPTION 'Pick 24 hours, 7 days or 90 days' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO chat_preferences (user_id, other_user_id, disappearing_minutes, updated_at)
+  VALUES (auth.uid(), _other, _minutes, now())
+  ON CONFLICT (user_id, other_user_id)
+  DO UPDATE SET disappearing_minutes = EXCLUDED.disappearing_minutes, updated_at = now();
+END;
+$$;
+REVOKE ALL ON FUNCTION public.set_chat_timer(uuid, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.set_chat_timer(uuid, integer) TO authenticated;
+
+CREATE OR REPLACE FUNCTION private.message_timer()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  m integer;
+BEGIN
+  IF NEW.expires_at IS NULL AND NOT coalesce(NEW.view_once, false) THEN
+    m := public.chat_timer_between(NEW.sender_id, NEW.receiver_id);
+    IF m IS NOT NULL AND m > 0 THEN
+      NEW.expires_at := now() + make_interval(mins => m);
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS message_timer ON public.messages;
+CREATE TRIGGER message_timer BEFORE INSERT ON public.messages
+  FOR EACH ROW EXECUTE FUNCTION private.message_timer();
+
+DROP POLICY IF EXISTS "Disappeared messages are gone" ON public.messages;
+CREATE POLICY "Disappeared messages are gone" ON public.messages AS RESTRICTIVE
+  FOR SELECT TO authenticated
+  USING (expires_at IS NULL OR expires_at > now());
+
+CREATE INDEX IF NOT EXISTS messages_expires_at_idx ON public.messages (expires_at) WHERE expires_at IS NOT NULL;
+
+-- 2. Scheduled messages -------------------------------------------------------------------------
+-- Written now, sent at the time you pick. Only you see them until then; they go out as ordinary
+-- messages (with their notification), unless one of you has blocked the other by then.
+
+CREATE TABLE IF NOT EXISTS public.scheduled_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  sender_id uuid NOT NULL DEFAULT auth.uid() REFERENCES public.profiles(id) ON DELETE CASCADE,
+  receiver_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  content text NOT NULL CHECK (char_length(content) BETWEEN 1 AND 4000),
+  send_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS scheduled_messages_send_at_idx ON public.scheduled_messages (send_at);
+CREATE INDEX IF NOT EXISTS scheduled_messages_pair_idx ON public.scheduled_messages (sender_id, receiver_id);
+ALTER TABLE public.scheduled_messages ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Your scheduled messages" ON public.scheduled_messages;
+CREATE POLICY "Your scheduled messages" ON public.scheduled_messages
+  FOR SELECT TO authenticated USING (sender_id = auth.uid());
+DROP POLICY IF EXISTS "Schedule a message" ON public.scheduled_messages;
+CREATE POLICY "Schedule a message" ON public.scheduled_messages
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    sender_id = auth.uid()
+    AND receiver_id <> auth.uid()
+    AND send_at > now()
+    AND send_at < now() + interval '366 days'
+    AND NOT public.is_blocked_with(receiver_id)
+  );
+DROP POLICY IF EXISTS "Change a scheduled message" ON public.scheduled_messages;
+CREATE POLICY "Change a scheduled message" ON public.scheduled_messages
+  FOR UPDATE TO authenticated
+  USING (sender_id = auth.uid())
+  WITH CHECK (sender_id = auth.uid() AND send_at > now() - interval '1 minute' AND send_at < now() + interval '366 days');
+DROP POLICY IF EXISTS "Cancel a scheduled message" ON public.scheduled_messages;
+CREATE POLICY "Cancel a scheduled message" ON public.scheduled_messages
+  FOR DELETE TO authenticated USING (sender_id = auth.uid());
+
+-- Sends what's due (everyone's, or one person's).
+CREATE OR REPLACE FUNCTION private.release_scheduled(_only uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  r record;
+  n integer := 0;
+BEGIN
+  FOR r IN
+    DELETE FROM scheduled_messages
+    WHERE send_at <= now() AND (_only IS NULL OR sender_id = _only)
+    RETURNING sender_id, receiver_id, content
+  LOOP
+    IF NOT EXISTS (
+         SELECT 1 FROM blocks
+         WHERE (blocker_id = r.sender_id AND blocked_id = r.receiver_id)
+            OR (blocker_id = r.receiver_id AND blocked_id = r.sender_id)
+       )
+       AND NOT public.is_banned(r.sender_id) THEN
+      INSERT INTO messages (sender_id, receiver_id, content) VALUES (r.sender_id, r.receiver_id, r.content);
+      n := n + 1;
+    END IF;
+  END LOOP;
+  -- Ads past their end date stop showing as running.
+  UPDATE ads SET status = 'ended', updated_at = now()
+  WHERE _only IS NULL AND status = 'active' AND ends_at IS NOT NULL AND ends_at < now();
+  RETURN n;
+END;
+$$;
+
+-- The app asks for your own due messages when it opens, in case the minute timer isn't there.
+CREATE OR REPLACE FUNCTION public.send_my_due_messages()
+RETURNS integer
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT CASE WHEN auth.uid() IS NULL THEN 0 ELSE private.release_scheduled(auth.uid()) END;
+$$;
+REVOKE ALL ON FUNCTION public.send_my_due_messages() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.send_my_due_messages() TO authenticated;
+
+-- 3. Ads ------------------------------------------------------------------------------------------
+-- Anyone can make an ad. It runs once it's paid (bank transfer, marked by an admin, or card
+-- through Flutterwave) and an admin has approved it. Admins' own ads are free, with no limit,
+-- and go live at once (still written in the admin log). Ads show with a Sponsored label in the
+-- feed and Reels, only to people they're meant for, never across a block, never from someone
+-- banned or limited, and never with words Ember doesn't allow.
+
+-- Your payment details for transfers and the daily price, filled in by you in Admin.
+CREATE TABLE IF NOT EXISTS public.ad_settings (
+  id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  bank_name text,
+  account_name text,
+  account_number text,
+  price_per_day integer NOT NULL DEFAULT 2000 CHECK (price_per_day BETWEEN 100 AND 10000000),
+  transfer_note text,
+  card_payments boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO public.ad_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+ALTER TABLE public.ad_settings ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Anyone signed in reads ad settings" ON public.ad_settings;
+CREATE POLICY "Anyone signed in reads ad settings" ON public.ad_settings
+  FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "Admins change ad settings" ON public.ad_settings;
+CREATE POLICY "Admins change ad settings" ON public.ad_settings
+  FOR UPDATE TO authenticated
+  USING (public.has_role(auth.uid(), 'admin'))
+  WITH CHECK (public.has_role(auth.uid(), 'admin'));
+
+CREATE TABLE IF NOT EXISTS public.ads (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL DEFAULT auth.uid() REFERENCES public.profiles(id) ON DELETE CASCADE,
+  headline text NOT NULL CHECK (char_length(headline) BETWEEN 2 AND 80),
+  body text CHECK (body IS NULL OR char_length(body) <= 500),
+  cta text NOT NULL DEFAULT 'learn_more'
+    CHECK (cta IN ('learn_more', 'shop_now', 'sign_up', 'book_now', 'contact_us', 'download', 'order_now', 'get_offer')),
+  link_url text CHECK (link_url IS NULL OR (link_url ~* '^https://[^ ]+$' AND char_length(link_url) <= 500)),
+  media jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(media) = 'array' AND jsonb_array_length(media) <= 5),
+  placements text[] NOT NULL DEFAULT ARRAY['feed', 'reels'] CHECK (placements <@ ARRAY['feed', 'reels'] AND cardinality(placements) > 0),
+  audience jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(audience) = 'object'),
+  starts_at timestamptz NOT NULL DEFAULT now(),
+  ends_at timestamptz,
+  price integer NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'pending_payment'
+    CHECK (status IN ('pending_payment', 'in_review', 'active', 'paused', 'rejected', 'ended')),
+  paid_at timestamptz,
+  payment_method text CHECK (payment_method IN ('transfer', 'card', 'admin')),
+  payment_ref text,
+  reviewed_at timestamptz,
+  reject_reason text,
+  admin_free boolean NOT NULL DEFAULT false,
+  views integer NOT NULL DEFAULT 0,
+  clicks integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ads_owner_idx ON public.ads (owner_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS ads_running_idx ON public.ads (status, starts_at, ends_at);
+ALTER TABLE public.ads ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Your ads" ON public.ads;
+CREATE POLICY "Your ads" ON public.ads
+  FOR SELECT TO authenticated USING (owner_id = auth.uid() OR public.is_staff(auth.uid()));
+DROP POLICY IF EXISTS "Make an ad" ON public.ads;
+CREATE POLICY "Make an ad" ON public.ads
+  FOR INSERT TO authenticated WITH CHECK (owner_id = auth.uid());
+DROP POLICY IF EXISTS "Change your ad" ON public.ads;
+CREATE POLICY "Change your ad" ON public.ads
+  FOR UPDATE TO authenticated USING (owner_id = auth.uid()) WITH CHECK (owner_id = auth.uid());
+DROP POLICY IF EXISTS "Delete your unpaid ad" ON public.ads;
+CREATE POLICY "Delete your unpaid ad" ON public.ads
+  FOR DELETE TO authenticated USING (owner_id = auth.uid() AND (paid_at IS NULL OR admin_free));
+
+-- The price is worked out here, never taken from the app: the daily price times the days.
+CREATE OR REPLACE FUNCTION private.ad_price(_starts timestamptz, _ends timestamptz)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT (SELECT price_per_day FROM ad_settings WHERE id = 1)
+       * GREATEST(1, ceil(extract(epoch FROM (_ends - _starts)) / 86400.0))::integer;
+$$;
+
+CREATE OR REPLACE FUNCTION private.guard_ad()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  admin boolean := public.has_role(auth.uid(), 'admin');
+  word text;
+  content_changed boolean;
+BEGIN
+  IF NOT public.acting_as_user() THEN
+    NEW.updated_at := now();
+    RETURN NEW;
+  END IF;
+
+  IF public.is_banned(auth.uid()) OR public.is_limited(auth.uid()) THEN
+    RAISE EXCEPTION 'This account can''t run ads right now' USING ERRCODE = '42501';
+  END IF;
+  word := public.banned_word_in(coalesce(NEW.headline, '') || ' ' || coalesce(NEW.body, ''));
+  IF word IS NOT NULL THEN
+    RAISE EXCEPTION 'Your ad uses a word Ember doesn''t allow: %', word USING ERRCODE = '22023';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    NEW.owner_id := auth.uid();
+    NEW.views := 0;
+    NEW.clicks := 0;
+    NEW.reject_reason := NULL;
+    NEW.payment_ref := NULL;
+    IF admin THEN
+      -- Yours as admin: free, no limit, live at once.
+      NEW.admin_free := true;
+      NEW.price := 0;
+      NEW.status := 'active';
+      NEW.paid_at := now();
+      NEW.payment_method := 'admin';
+      NEW.reviewed_at := now();
+    ELSE
+      IF NEW.ends_at IS NULL THEN
+        RAISE EXCEPTION 'Pick when your ad ends' USING ERRCODE = '22023';
+      END IF;
+      IF NEW.starts_at < now() - interval '1 hour' THEN NEW.starts_at := now(); END IF;
+      IF NEW.ends_at <= NEW.starts_at OR NEW.ends_at > NEW.starts_at + interval '90 days' THEN
+        RAISE EXCEPTION 'An ad runs for 1 to 90 days' USING ERRCODE = '22023';
+      END IF;
+      NEW.admin_free := false;
+      NEW.price := private.ad_price(NEW.starts_at, NEW.ends_at);
+      NEW.status := 'pending_payment';
+      NEW.paid_at := NULL;
+      NEW.payment_method := NULL;
+      NEW.reviewed_at := NULL;
+    END IF;
+    NEW.created_at := now();
+    NEW.updated_at := now();
+    RETURN NEW;
+  END IF;
+
+  -- Changes you make to your own ad. What only Ember and the admins set stays as it was.
+  NEW.owner_id := OLD.owner_id;
+  NEW.views := OLD.views;
+  NEW.clicks := OLD.clicks;
+  NEW.paid_at := OLD.paid_at;
+  NEW.payment_method := OLD.payment_method;
+  NEW.payment_ref := OLD.payment_ref;
+  NEW.admin_free := OLD.admin_free;
+  NEW.reviewed_at := OLD.reviewed_at;
+  NEW.reject_reason := OLD.reject_reason;
+  NEW.created_at := OLD.created_at;
+
+  IF NOT OLD.admin_free THEN
+    IF OLD.paid_at IS NOT NULL THEN
+      -- Paid for: the dates and price are fixed.
+      NEW.starts_at := OLD.starts_at;
+      NEW.ends_at := OLD.ends_at;
+      NEW.price := OLD.price;
+    ELSE
+      IF NEW.ends_at IS NULL OR NEW.ends_at <= NEW.starts_at OR NEW.ends_at > NEW.starts_at + interval '90 days' THEN
+        RAISE EXCEPTION 'An ad runs for 1 to 90 days' USING ERRCODE = '22023';
+      END IF;
+      NEW.price := private.ad_price(NEW.starts_at, NEW.ends_at);
+    END IF;
+  END IF;
+
+  content_changed := NEW.headline IS DISTINCT FROM OLD.headline
+    OR NEW.body IS DISTINCT FROM OLD.body
+    OR NEW.cta IS DISTINCT FROM OLD.cta
+    OR NEW.link_url IS DISTINCT FROM OLD.link_url
+    OR NEW.media IS DISTINCT FROM OLD.media
+    OR NEW.audience IS DISTINCT FROM OLD.audience
+    OR NEW.placements IS DISTINCT FROM OLD.placements;
+
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    -- You can pause and restart an approved ad; nothing else.
+    IF NOT ((OLD.status = 'active' AND NEW.status = 'paused')
+         OR (OLD.status = 'paused' AND NEW.status = 'active' AND OLD.reviewed_at IS NOT NULL)) THEN
+      NEW.status := OLD.status;
+    END IF;
+  END IF;
+
+  IF content_changed AND NOT OLD.admin_free THEN
+    -- A changed ad is checked again before it shows.
+    NEW.status := CASE WHEN OLD.paid_at IS NULL THEN 'pending_payment' ELSE 'in_review' END;
+    NEW.reviewed_at := NULL;
+    NEW.reject_reason := NULL;
+  END IF;
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS guard_ad ON public.ads;
+CREATE TRIGGER guard_ad BEFORE INSERT OR UPDATE ON public.ads
+  FOR EACH ROW EXECUTE FUNCTION private.guard_ad();
+
+-- An admin's own ad is written in the admin log.
+CREATE OR REPLACE FUNCTION private.log_admin_ad()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.admin_free AND public.acting_as_user() THEN
+    PERFORM public.log_admin('ad_created_free', NEW.owner_id, 'ad', NEW.id, NEW.headline);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS log_admin_ad ON public.ads;
+CREATE TRIGGER log_admin_ad AFTER INSERT ON public.ads
+  FOR EACH ROW EXECUTE FUNCTION private.log_admin_ad();
+
+-- People who hid an ad, and what people did with ads.
+CREATE TABLE IF NOT EXISTS public.ad_hidden (
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  ad_id uuid NOT NULL REFERENCES public.ads(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, ad_id)
+);
+ALTER TABLE public.ad_hidden ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Your hidden ads" ON public.ad_hidden;
+CREATE POLICY "Your hidden ads" ON public.ad_hidden
+  FOR ALL TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+
+CREATE TABLE IF NOT EXISTS public.ad_events (
+  id bigserial PRIMARY KEY,
+  ad_id uuid NOT NULL REFERENCES public.ads(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('view', 'click', 'hide', 'report')),
+  reason text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ad_events_ad_idx ON public.ad_events (ad_id, kind, created_at DESC);
+CREATE INDEX IF NOT EXISTS ad_events_user_idx ON public.ad_events (user_id, ad_id, kind, created_at DESC);
+ALTER TABLE public.ad_events ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Staff read ad events" ON public.ad_events;
+CREATE POLICY "Staff read ad events" ON public.ad_events
+  FOR SELECT TO authenticated USING (public.is_staff(auth.uid()));
+
+-- Counts a view (once per person per ad every 6 hours), a click, a hide or a report.
+CREATE OR REPLACE FUNCTION public.log_ad_event(_ad uuid, _kind text, _reason text DEFAULT NULL)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  me uuid := auth.uid();
+BEGIN
+  IF me IS NULL OR _kind NOT IN ('view', 'click', 'hide', 'report') THEN RETURN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM ads WHERE id = _ad) THEN RETURN; END IF;
+  IF _kind = 'view' THEN
+    IF EXISTS (SELECT 1 FROM ad_events WHERE user_id = me AND ad_id = _ad AND kind = 'view' AND created_at > now() - interval '6 hours') THEN
+      RETURN;
+    END IF;
+    UPDATE ads SET views = views + 1 WHERE id = _ad;
+  ELSIF _kind = 'click' THEN
+    IF EXISTS (SELECT 1 FROM ad_events WHERE user_id = me AND ad_id = _ad AND kind = 'click' AND created_at > now() - interval '1 minute') THEN
+      RETURN;
+    END IF;
+    UPDATE ads SET clicks = clicks + 1 WHERE id = _ad;
+  ELSE
+    INSERT INTO ad_hidden (user_id, ad_id) VALUES (me, _ad) ON CONFLICT DO NOTHING;
+    IF EXISTS (SELECT 1 FROM ad_events WHERE user_id = me AND ad_id = _ad AND kind = _kind) THEN RETURN; END IF;
+  END IF;
+  INSERT INTO ad_events (ad_id, user_id, kind, reason) VALUES (_ad, me, _kind, left(_reason, 300));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.log_ad_event(uuid, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.log_ad_event(uuid, text, text) TO authenticated;
+
+-- The ads to show you now, for the feed or Reels.
+CREATE OR REPLACE FUNCTION public.ads_for_me(_placement text, _limit integer DEFAULT 3)
+RETURNS TABLE (
+  id uuid, owner_id uuid, owner_name text, owner_avatar text, owner_verified boolean,
+  headline text, body text, cta text, link_url text, media jsonb
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH me AS (
+    SELECT p.id, lower(coalesce(p.location, '')) AS loc, p.birthday,
+           lower(coalesce(p.bio, '') || ' ' || coalesce(p.work, '') || ' ' || coalesce(p.education, '')) AS about
+    FROM profiles p WHERE p.id = auth.uid()
+  ),
+  my_words AS (
+    SELECT lower(string_agg(left(po.content, 500), ' ')) AS words
+    FROM (SELECT content FROM posts WHERE user_id = auth.uid() ORDER BY created_at DESC LIMIT 30) po
+  )
+  SELECT a.id, a.owner_id, o.full_name, o.avatar_url, coalesce(o.is_verified, false),
+         a.headline, a.body, a.cta, a.link_url, a.media
+  FROM ads a
+  JOIN profiles o ON o.id = a.owner_id
+  CROSS JOIN me
+  CROSS JOIN my_words w
+  WHERE a.status = 'active'
+    AND _placement = ANY (a.placements)
+    AND a.starts_at <= now()
+    AND (a.ends_at IS NULL OR a.ends_at > now())
+    AND a.owner_id <> me.id
+    AND NOT public.is_banned(a.owner_id)
+    AND NOT public.is_limited(a.owner_id)
+    AND NOT EXISTS (
+      SELECT 1 FROM blocks b
+      WHERE (b.blocker_id = me.id AND b.blocked_id = a.owner_id) OR (b.blocker_id = a.owner_id AND b.blocked_id = me.id)
+    )
+    AND NOT EXISTS (SELECT 1 FROM ad_hidden h WHERE h.user_id = me.id AND h.ad_id = a.id)
+    -- Where: anywhere, or one of the places named.
+    AND (
+      jsonb_array_length(coalesce(a.audience -> 'locations', '[]'::jsonb)) = 0
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(a.audience -> 'locations') l
+        WHERE me.loc <> '' AND me.loc LIKE '%' || lower(trim(l)) || '%'
+      )
+    )
+    -- Age: only checked when we know your birthday.
+    AND (
+      me.birthday IS NULL
+      OR (
+        (a.audience ->> 'age_min' IS NULL OR date_part('year', age(me.birthday)) >= (a.audience ->> 'age_min')::int)
+        AND (a.audience ->> 'age_max' IS NULL OR date_part('year', age(me.birthday)) <= (a.audience ->> 'age_max')::int)
+      )
+    )
+    -- Interests: matched with what you write about (your posts and profile).
+    AND (
+      jsonb_array_length(coalesce(a.audience -> 'interests', '[]'::jsonb)) = 0
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(a.audience -> 'interests') i
+        WHERE length(trim(i)) > 1
+          AND (me.about LIKE '%' || lower(trim(i)) || '%' OR coalesce(w.words, '') LIKE '%' || lower(trim(i)) || '%')
+      )
+    )
+  ORDER BY random()
+  LIMIT LEAST(GREATEST(_limit, 1), 5);
+$$;
+REVOKE ALL ON FUNCTION public.ads_for_me(text, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ads_for_me(text, integer) TO authenticated;
+
+-- Admin: mark paid, approve, reject (with a reason), pause or restart any ad. Each is logged.
+CREATE OR REPLACE FUNCTION public.admin_ad_action(_ad uuid, _action text, _reason text DEFAULT NULL)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  a ads%ROWTYPE;
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN
+    RAISE EXCEPTION 'Only admins can do that' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO a FROM ads WHERE id = _ad FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'That ad is gone'; END IF;
+
+  IF _action = 'mark_paid' THEN
+    UPDATE ads SET paid_at = coalesce(paid_at, now()), payment_method = coalesce(payment_method, 'transfer'),
+      status = CASE WHEN status = 'pending_payment' THEN 'in_review' ELSE status END
+    WHERE id = _ad;
+  ELSIF _action = 'approve' THEN
+    IF a.paid_at IS NULL AND NOT a.admin_free THEN
+      RAISE EXCEPTION 'Mark it paid first' USING ERRCODE = '22023';
+    END IF;
+    UPDATE ads SET status = 'active', reviewed_at = now(), reject_reason = NULL WHERE id = _ad;
+  ELSIF _action = 'reject' THEN
+    UPDATE ads SET status = 'rejected', reviewed_at = NULL, reject_reason = left(coalesce(nullif(trim(_reason), ''), 'It doesn''t follow Ember''s ad rules'), 300)
+    WHERE id = _ad;
+    INSERT INTO notifications (user_id, type, content, related_id)
+    VALUES (a.owner_id, 'warning', 'Your ad "' || left(a.headline, 60) || '" wasn''t approved: ' || left(coalesce(nullif(trim(_reason), ''), 'it doesn''t follow Ember''s ad rules'), 200), a.id);
+  ELSIF _action = 'pause' THEN
+    UPDATE ads SET status = 'paused' WHERE id = _ad AND status = 'active';
+  ELSIF _action = 'resume' THEN
+    UPDATE ads SET status = 'active' WHERE id = _ad AND status = 'paused' AND reviewed_at IS NOT NULL;
+  ELSE
+    RAISE EXCEPTION 'Unknown action';
+  END IF;
+  PERFORM public.log_admin('ad_' || _action, a.owner_id, 'ad', _ad, coalesce(_reason, a.headline));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_ad_action(uuid, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_ad_action(uuid, text, text) TO authenticated;
+
+-- Admin: the ads waiting (unpaid or to review) and every other, with reports.
+CREATE OR REPLACE FUNCTION public.admin_ads(_filter text DEFAULT 'waiting')
+RETURNS TABLE (
+  id uuid, owner_id uuid, owner_name text, owner_avatar text, headline text, body text, cta text,
+  link_url text, media jsonb, audience jsonb, placements text[], starts_at timestamptz,
+  ends_at timestamptz, price integer, status text, paid_at timestamptz, payment_method text,
+  reject_reason text, admin_free boolean, views integer, clicks integer, reports bigint, created_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT a.id, a.owner_id, o.full_name, o.avatar_url, a.headline, a.body, a.cta, a.link_url, a.media,
+         a.audience, a.placements, a.starts_at, a.ends_at, a.price, a.status, a.paid_at, a.payment_method,
+         a.reject_reason, a.admin_free, a.views, a.clicks,
+         (SELECT count(*) FROM ad_events e WHERE e.ad_id = a.id AND e.kind = 'report'),
+         a.created_at
+  FROM ads a JOIN profiles o ON o.id = a.owner_id
+  WHERE public.is_staff(auth.uid())
+    AND (_filter = 'all' OR (_filter = 'waiting' AND a.status IN ('pending_payment', 'in_review'))
+         OR (_filter = 'running' AND a.status IN ('active', 'paused')))
+  ORDER BY (a.status = 'in_review') DESC, a.created_at DESC
+  LIMIT 200;
+$$;
+REVOKE ALL ON FUNCTION public.admin_ads(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_ads(text) TO authenticated;
+
+-- 4. The minute timer -------------------------------------------------------------------------
+-- Sends scheduled messages, clears disappeared messages and ends finished ads. Uses pg_cron
+-- where the project has it; without it, scheduled messages go when their sender next opens Ember.
+CREATE OR REPLACE FUNCTION private.clear_disappeared()
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at < now() - interval '5 minutes';
+$$;
+
+DO $$
+BEGIN
+  CREATE EXTENSION IF NOT EXISTS pg_cron;
+  PERFORM cron.unschedule(jobid) FROM cron.job WHERE jobname IN ('ember-scheduled-messages', 'ember-clear-disappeared');
+  PERFORM cron.schedule('ember-scheduled-messages', '* * * * *', 'SELECT private.release_scheduled(NULL)');
+  PERFORM cron.schedule('ember-clear-disappeared', '*/15 * * * *', 'SELECT private.clear_disappeared()');
+EXCEPTION WHEN others THEN
+  RAISE NOTICE 'pg_cron is not available here, so scheduled messages go when their sender next opens Ember: %', SQLERRM;
+END $$;
+
+NOTIFY pgrst, 'reload schema';
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212180000_update_14.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Update 14: ad prices (day packs and Boost a post) and an estimated reach before you pay.
+-- Run once in the Supabase SQL editor. Safe to run more than once.
+-- Admins' own ads stay free, with no limit.
+
+CREATE SCHEMA IF NOT EXISTS private;
+
+-- 1. Prices you set in Admin ----------------------------------------------------------------------
+-- price_per_day stays as the 1 day price. New: the 3 day and 7 day packs, and the daily price
+-- for boosting a post.
+ALTER TABLE public.ad_settings ADD COLUMN IF NOT EXISTS pack_3_days integer NOT NULL DEFAULT 5000;
+ALTER TABLE public.ad_settings ADD COLUMN IF NOT EXISTS pack_7_days integer NOT NULL DEFAULT 10000;
+ALTER TABLE public.ad_settings ADD COLUMN IF NOT EXISTS boost_per_day integer NOT NULL DEFAULT 500;
+ALTER TABLE public.ad_settings DROP CONSTRAINT IF EXISTS ad_settings_packs_check;
+ALTER TABLE public.ad_settings ADD CONSTRAINT ad_settings_packs_check CHECK (
+  pack_3_days BETWEEN 100 AND 10000000 AND pack_7_days BETWEEN 100 AND 10000000 AND boost_per_day BETWEEN 100 AND 10000000
+);
+
+-- 2. A boosted post: the ad remembers which of your posts it came from ---------------------------
+ALTER TABLE public.ads ADD COLUMN IF NOT EXISTS boost_post_id uuid REFERENCES public.posts(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS ads_boost_post_idx ON public.ads (boost_post_id) WHERE boost_post_id IS NOT NULL;
+
+-- 3. The price, worked out on the server ---------------------------------------------------------
+-- Boost: the boost price times the days. Other ads: 1 day, 3 days and 7 days are the pack prices;
+-- in between and beyond, each day costs what a day costs in the biggest pack you've reached.
+CREATE OR REPLACE FUNCTION private.ad_price(_starts timestamptz, _ends timestamptz, _boost boolean)
+RETURNS integer
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  s ad_settings%ROWTYPE;
+  d integer := GREATEST(1, ceil(extract(epoch FROM (_ends - _starts)) / 86400.0))::integer;
+BEGIN
+  SELECT * INTO s FROM ad_settings WHERE id = 1;
+  IF _boost THEN
+    RETURN s.boost_per_day * d;
+  ELSIF d >= 7 THEN
+    RETURN ceil(s.pack_7_days::numeric * d / 7)::integer;
+  ELSIF d >= 3 THEN
+    RETURN ceil(s.pack_3_days::numeric * d / 3)::integer;
+  ELSE
+    RETURN s.price_per_day * d;
+  END IF;
+END;
+$$;
+
+-- The old two-argument form, kept for anything that still calls it.
+CREATE OR REPLACE FUNCTION private.ad_price(_starts timestamptz, _ends timestamptz)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT private.ad_price(_starts, _ends, false);
+$$;
+
+-- 4. The ad guard, now checking boosts -------------------------------------------------------------
+CREATE OR REPLACE FUNCTION private.guard_ad()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  admin boolean := public.has_role(auth.uid(), 'admin');
+  word text;
+  content_changed boolean;
+BEGIN
+  IF NOT public.acting_as_user() THEN
+    NEW.updated_at := now();
+    RETURN NEW;
+  END IF;
+
+  IF public.is_banned(auth.uid()) OR public.is_limited(auth.uid()) THEN
+    RAISE EXCEPTION 'This account can''t run ads right now' USING ERRCODE = '42501';
+  END IF;
+  word := public.banned_word_in(coalesce(NEW.headline, '') || ' ' || coalesce(NEW.body, ''));
+  IF word IS NOT NULL THEN
+    RAISE EXCEPTION 'Your ad uses a word Ember doesn''t allow: %', word USING ERRCODE = '22023';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    NEW.owner_id := auth.uid();
+    NEW.views := 0;
+    NEW.clicks := 0;
+    NEW.reject_reason := NULL;
+    NEW.payment_ref := NULL;
+    IF NEW.boost_post_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM posts p
+      WHERE p.id = NEW.boost_post_id AND p.user_id = auth.uid()
+        AND coalesce(p.audience, 'public') = 'public'
+        AND (p.expires_at IS NULL OR p.expires_at > now())
+    ) THEN
+      RAISE EXCEPTION 'You can only boost your own public posts' USING ERRCODE = '42501';
+    END IF;
+    IF admin THEN
+      -- Yours as admin: free, no limit, live at once.
+      NEW.admin_free := true;
+      NEW.price := 0;
+      NEW.status := 'active';
+      NEW.paid_at := now();
+      NEW.payment_method := 'admin';
+      NEW.reviewed_at := now();
+    ELSE
+      IF NEW.ends_at IS NULL THEN
+        RAISE EXCEPTION 'Pick when your ad ends' USING ERRCODE = '22023';
+      END IF;
+      IF NEW.starts_at < now() - interval '1 hour' THEN NEW.starts_at := now(); END IF;
+      IF NEW.ends_at <= NEW.starts_at OR NEW.ends_at > NEW.starts_at + interval '90 days' THEN
+        RAISE EXCEPTION 'An ad runs for 1 to 90 days' USING ERRCODE = '22023';
+      END IF;
+      NEW.admin_free := false;
+      NEW.price := private.ad_price(NEW.starts_at, NEW.ends_at, NEW.boost_post_id IS NOT NULL);
+      NEW.status := 'pending_payment';
+      NEW.paid_at := NULL;
+      NEW.payment_method := NULL;
+      NEW.reviewed_at := NULL;
+    END IF;
+    NEW.created_at := now();
+    NEW.updated_at := now();
+    RETURN NEW;
+  END IF;
+
+  -- Changes you make to your own ad. What only Ember and the admins set stays as it was.
+  NEW.owner_id := OLD.owner_id;
+  NEW.views := OLD.views;
+  NEW.clicks := OLD.clicks;
+  NEW.paid_at := OLD.paid_at;
+  NEW.payment_method := OLD.payment_method;
+  NEW.payment_ref := OLD.payment_ref;
+  NEW.admin_free := OLD.admin_free;
+  NEW.reviewed_at := OLD.reviewed_at;
+  NEW.reject_reason := OLD.reject_reason;
+  NEW.created_at := OLD.created_at;
+  NEW.boost_post_id := OLD.boost_post_id;
+
+  IF NOT OLD.admin_free THEN
+    IF OLD.paid_at IS NOT NULL THEN
+      -- Paid for: the dates and price are fixed.
+      NEW.starts_at := OLD.starts_at;
+      NEW.ends_at := OLD.ends_at;
+      NEW.price := OLD.price;
+    ELSE
+      IF NEW.ends_at IS NULL OR NEW.ends_at <= NEW.starts_at OR NEW.ends_at > NEW.starts_at + interval '90 days' THEN
+        RAISE EXCEPTION 'An ad runs for 1 to 90 days' USING ERRCODE = '22023';
+      END IF;
+      NEW.price := private.ad_price(NEW.starts_at, NEW.ends_at, NEW.boost_post_id IS NOT NULL);
+    END IF;
+  END IF;
+
+  content_changed := NEW.headline IS DISTINCT FROM OLD.headline
+    OR NEW.body IS DISTINCT FROM OLD.body
+    OR NEW.cta IS DISTINCT FROM OLD.cta
+    OR NEW.link_url IS DISTINCT FROM OLD.link_url
+    OR NEW.media IS DISTINCT FROM OLD.media
+    OR NEW.audience IS DISTINCT FROM OLD.audience
+    OR NEW.placements IS DISTINCT FROM OLD.placements;
+
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    -- You can pause and restart an approved ad; nothing else.
+    IF NOT ((OLD.status = 'active' AND NEW.status = 'paused')
+         OR (OLD.status = 'paused' AND NEW.status = 'active' AND OLD.reviewed_at IS NOT NULL)) THEN
+      NEW.status := OLD.status;
+    END IF;
+  END IF;
+
+  IF content_changed AND NOT OLD.admin_free THEN
+    -- A changed ad is checked again before it shows.
+    NEW.status := CASE WHEN OLD.paid_at IS NULL THEN 'pending_payment' ELSE 'in_review' END;
+    NEW.reviewed_at := NULL;
+    NEW.reject_reason := NULL;
+  END IF;
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+-- 5. Ads people see now say which post they boost, so the button can open it -------------------
+DROP FUNCTION IF EXISTS public.ads_for_me(text, integer);
+CREATE OR REPLACE FUNCTION public.ads_for_me(_placement text, _limit integer DEFAULT 3)
+RETURNS TABLE (
+  id uuid, owner_id uuid, owner_name text, owner_avatar text, owner_verified boolean,
+  headline text, body text, cta text, link_url text, media jsonb, boost_post_id uuid
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH me AS (
+    SELECT p.id, lower(coalesce(p.location, '')) AS loc, p.birthday,
+           lower(coalesce(p.bio, '') || ' ' || coalesce(p.work, '') || ' ' || coalesce(p.education, '')) AS about
+    FROM profiles p WHERE p.id = auth.uid()
+  ),
+  my_words AS (
+    SELECT lower(string_agg(left(po.content, 500), ' ')) AS words
+    FROM (SELECT content FROM posts WHERE user_id = auth.uid() ORDER BY created_at DESC LIMIT 30) po
+  )
+  SELECT a.id, a.owner_id, o.full_name, o.avatar_url, coalesce(o.is_verified, false),
+         a.headline, a.body, a.cta, a.link_url, a.media, a.boost_post_id
+  FROM ads a
+  JOIN profiles o ON o.id = a.owner_id
+  CROSS JOIN me
+  CROSS JOIN my_words w
+  WHERE a.status = 'active'
+    AND _placement = ANY (a.placements)
+    AND a.starts_at <= now()
+    AND (a.ends_at IS NULL OR a.ends_at > now())
+    AND a.owner_id <> me.id
+    AND NOT public.is_banned(a.owner_id)
+    AND NOT public.is_limited(a.owner_id)
+    AND NOT EXISTS (
+      SELECT 1 FROM blocks b
+      WHERE (b.blocker_id = me.id AND b.blocked_id = a.owner_id) OR (b.blocker_id = a.owner_id AND b.blocked_id = me.id)
+    )
+    AND NOT EXISTS (SELECT 1 FROM ad_hidden h WHERE h.user_id = me.id AND h.ad_id = a.id)
+    -- Where: anywhere, or one of the places named.
+    AND (
+      jsonb_array_length(coalesce(a.audience -> 'locations', '[]'::jsonb)) = 0
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(a.audience -> 'locations') l
+        WHERE me.loc <> '' AND me.loc LIKE '%' || lower(trim(l)) || '%'
+      )
+    )
+    -- Age: only checked when we know your birthday.
+    AND (
+      me.birthday IS NULL
+      OR (
+        (a.audience ->> 'age_min' IS NULL OR date_part('year', age(me.birthday)) >= (a.audience ->> 'age_min')::int)
+        AND (a.audience ->> 'age_max' IS NULL OR date_part('year', age(me.birthday)) <= (a.audience ->> 'age_max')::int)
+      )
+    )
+    -- Interests: matched with what you write about (your posts and profile).
+    AND (
+      jsonb_array_length(coalesce(a.audience -> 'interests', '[]'::jsonb)) = 0
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(a.audience -> 'interests') i
+        WHERE length(trim(i)) > 1
+          AND (me.about LIKE '%' || lower(trim(i)) || '%' OR coalesce(w.words, '') LIKE '%' || lower(trim(i)) || '%')
+      )
+    )
+  ORDER BY random()
+  LIMIT LEAST(GREATEST(_limit, 1), 5);
+$$;
+REVOKE ALL ON FUNCTION public.ads_for_me(text, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ads_for_me(text, integer) TO authenticated;
+
+-- 6. Estimated reach, shown before you pay --------------------------------------------------------
+-- How many people who used Ember in the last week match who you picked, and from that a range
+-- of how many may see the ad over the days you chose. Only counts come back, rounded, and small
+-- numbers are shown as "fewer than 20", so it can't be used to find out about one person.
+CREATE OR REPLACE FUNCTION public.ad_reach_estimate(_audience jsonb, _days integer)
+RETURNS TABLE (matched integer, low integer, high integer)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  n integer;
+  d integer := LEAST(GREATEST(coalesce(_days, 7), 1), 90);
+  lo numeric;
+  hi numeric;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Sign in first' USING ERRCODE = '42501';
+  END IF;
+  _audience := coalesce(_audience, '{}'::jsonb);
+  SELECT count(*) INTO n
+  FROM profiles p
+  JOIN user_status us ON us.user_id = p.id AND us.last_seen > now() - interval '7 days'
+  WHERE p.id <> auth.uid()
+    AND NOT public.is_banned(p.id)
+    AND (
+      jsonb_array_length(coalesce(_audience -> 'locations', '[]'::jsonb)) = 0
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(_audience -> 'locations') l
+        WHERE coalesce(p.location, '') <> '' AND lower(p.location) LIKE '%' || lower(trim(l)) || '%'
+      )
+    )
+    AND (
+      p.birthday IS NULL
+      OR (
+        (_audience ->> 'age_min' IS NULL OR date_part('year', age(p.birthday)) >= (_audience ->> 'age_min')::int)
+        AND (_audience ->> 'age_max' IS NULL OR date_part('year', age(p.birthday)) <= (_audience ->> 'age_max')::int)
+      )
+    )
+    AND (
+      jsonb_array_length(coalesce(_audience -> 'interests', '[]'::jsonb)) = 0
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(_audience -> 'interests') i
+        WHERE length(trim(i)) > 1
+          AND (
+            lower(coalesce(p.bio, '') || ' ' || coalesce(p.work, '') || ' ' || coalesce(p.education, '')) LIKE '%' || lower(trim(i)) || '%'
+            OR EXISTS (
+              SELECT 1 FROM posts po
+              WHERE po.user_id = p.id AND po.created_at > now() - interval '60 days'
+                AND lower(po.content) LIKE '%' || lower(trim(i)) || '%'
+            )
+          )
+      )
+    );
+  -- Not everyone opens Ember every day: more days reach more of them.
+  lo := n * LEAST(0.85, 0.2 + 0.05 * d);
+  hi := n * LEAST(1.0, 0.45 + 0.08 * d);
+  IF n < 20 THEN
+    RETURN QUERY SELECT 0, 0, 0;
+  ELSE
+    RETURN QUERY SELECT (round(n / 10.0) * 10)::integer,
+                        GREATEST(10, (round(lo / 10.0) * 10)::integer),
+                        GREATEST(20, (round(hi / 10.0) * 10)::integer);
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.ad_reach_estimate(jsonb, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ad_reach_estimate(jsonb, integer) TO authenticated;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212190000_ads_guard_fix.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Update 17 fix: the ad rules now really run for people's own changes.
+-- Run once in the Supabase SQL editor. Safe to run more than once.
+--
+-- What was wrong: the ad guard runs with the database owner's rights (it has to, to read the
+-- price settings), and inside it the database always looked like the owner, never like the
+-- person. So it thought every change came from Ember's own server and let it through: ads were
+-- saved with whatever price, status and other fields the app sent (₦0, not free, unpaid).
+-- Only the two ad triggers had this problem; the guards on profiles, messages and friendships
+-- run with the person's own rights and were working.
+--
+-- The fix: a tiny trigger that runs first, with the rights of whoever made the change, notes
+-- who that was, and the ad guard reads that note. A person's change from the app is checked;
+-- Ember's own functions (admin approve, payments, scheduled jobs) are not, as before.
+
+CREATE SCHEMA IF NOT EXISTS private;
+
+CREATE OR REPLACE FUNCTION private.note_ads_actor()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  -- Runs with the rights of whoever changed the ad: "authenticated" for a person in the app,
+  -- the owner inside Ember's own functions, "service_role" for Ember's server code.
+  PERFORM set_config('ember.ads_actor', current_user::text, true);
+  RETURN COALESCE(NEW, OLD);
+END;
+$$;
+REVOKE ALL ON FUNCTION private.note_ads_actor() FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.ads_actor_is_user()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  SELECT coalesce(current_setting('ember.ads_actor', true), '') IN ('authenticated', 'anon');
+$$;
+
+-- Named to run before the other ad triggers (they run in name order).
+DROP TRIGGER IF EXISTS "00_ads_actor_before" ON public.ads;
+CREATE TRIGGER "00_ads_actor_before" BEFORE INSERT OR UPDATE OR DELETE ON public.ads
+  FOR EACH ROW EXECUTE FUNCTION private.note_ads_actor();
+DROP TRIGGER IF EXISTS "00_ads_actor_after" ON public.ads;
+CREATE TRIGGER "00_ads_actor_after" AFTER INSERT OR UPDATE OR DELETE ON public.ads
+  FOR EACH ROW EXECUTE FUNCTION private.note_ads_actor();
+
+-- The ad guard, now asking who really made the change.
+CREATE OR REPLACE FUNCTION private.guard_ad()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  admin boolean := public.has_role(auth.uid(), 'admin');
+  word text;
+  content_changed boolean;
+BEGIN
+  IF NOT private.ads_actor_is_user() THEN
+    NEW.updated_at := now();
+    RETURN NEW;
+  END IF;
+
+  IF public.is_banned(auth.uid()) OR public.is_limited(auth.uid()) THEN
+    RAISE EXCEPTION 'This account can''t run ads right now' USING ERRCODE = '42501';
+  END IF;
+  word := public.banned_word_in(coalesce(NEW.headline, '') || ' ' || coalesce(NEW.body, ''));
+  IF word IS NOT NULL THEN
+    RAISE EXCEPTION 'Your ad uses a word Ember doesn''t allow: %', word USING ERRCODE = '22023';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    NEW.owner_id := auth.uid();
+    NEW.views := 0;
+    NEW.clicks := 0;
+    NEW.reject_reason := NULL;
+    NEW.payment_ref := NULL;
+    IF NEW.boost_post_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM posts p
+      WHERE p.id = NEW.boost_post_id AND p.user_id = auth.uid()
+        AND coalesce(p.audience, 'public') = 'public'
+        AND (p.expires_at IS NULL OR p.expires_at > now())
+    ) THEN
+      RAISE EXCEPTION 'You can only boost your own public posts' USING ERRCODE = '42501';
+    END IF;
+    IF admin THEN
+      -- Yours as admin: free, no limit, live at once.
+      NEW.admin_free := true;
+      NEW.price := 0;
+      NEW.status := 'active';
+      NEW.paid_at := now();
+      NEW.payment_method := 'admin';
+      NEW.reviewed_at := now();
+    ELSE
+      IF NEW.ends_at IS NULL THEN
+        RAISE EXCEPTION 'Pick when your ad ends' USING ERRCODE = '22023';
+      END IF;
+      IF NEW.starts_at < now() - interval '1 hour' THEN NEW.starts_at := now(); END IF;
+      IF NEW.ends_at <= NEW.starts_at OR NEW.ends_at > NEW.starts_at + interval '90 days' THEN
+        RAISE EXCEPTION 'An ad runs for 1 to 90 days' USING ERRCODE = '22023';
+      END IF;
+      NEW.admin_free := false;
+      NEW.price := private.ad_price(NEW.starts_at, NEW.ends_at, NEW.boost_post_id IS NOT NULL);
+      NEW.status := 'pending_payment';
+      NEW.paid_at := NULL;
+      NEW.payment_method := NULL;
+      NEW.reviewed_at := NULL;
+    END IF;
+    NEW.created_at := now();
+    NEW.updated_at := now();
+    RETURN NEW;
+  END IF;
+
+  -- Changes you make to your own ad. What only Ember and the admins set stays as it was.
+  NEW.owner_id := OLD.owner_id;
+  NEW.views := OLD.views;
+  NEW.clicks := OLD.clicks;
+  NEW.paid_at := OLD.paid_at;
+  NEW.payment_method := OLD.payment_method;
+  NEW.payment_ref := OLD.payment_ref;
+  NEW.admin_free := OLD.admin_free;
+  NEW.reviewed_at := OLD.reviewed_at;
+  NEW.reject_reason := OLD.reject_reason;
+  NEW.created_at := OLD.created_at;
+  NEW.boost_post_id := OLD.boost_post_id;
+
+  IF NOT OLD.admin_free THEN
+    IF OLD.paid_at IS NOT NULL THEN
+      -- Paid for: the dates and price are fixed.
+      NEW.starts_at := OLD.starts_at;
+      NEW.ends_at := OLD.ends_at;
+      NEW.price := OLD.price;
+    ELSE
+      IF NEW.ends_at IS NULL OR NEW.ends_at <= NEW.starts_at OR NEW.ends_at > NEW.starts_at + interval '90 days' THEN
+        RAISE EXCEPTION 'An ad runs for 1 to 90 days' USING ERRCODE = '22023';
+      END IF;
+      NEW.price := private.ad_price(NEW.starts_at, NEW.ends_at, NEW.boost_post_id IS NOT NULL);
+    END IF;
+  END IF;
+
+  content_changed := NEW.headline IS DISTINCT FROM OLD.headline
+    OR NEW.body IS DISTINCT FROM OLD.body
+    OR NEW.cta IS DISTINCT FROM OLD.cta
+    OR NEW.link_url IS DISTINCT FROM OLD.link_url
+    OR NEW.media IS DISTINCT FROM OLD.media
+    OR NEW.audience IS DISTINCT FROM OLD.audience
+    OR NEW.placements IS DISTINCT FROM OLD.placements;
+
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    -- You can pause and restart an approved ad; nothing else.
+    IF NOT ((OLD.status = 'active' AND NEW.status = 'paused')
+         OR (OLD.status = 'paused' AND NEW.status = 'active' AND OLD.reviewed_at IS NOT NULL)) THEN
+      NEW.status := OLD.status;
+    END IF;
+  END IF;
+
+  IF content_changed AND NOT OLD.admin_free THEN
+    -- A changed ad is checked again before it shows.
+    NEW.status := CASE WHEN OLD.paid_at IS NULL THEN 'pending_payment' ELSE 'in_review' END;
+    NEW.reviewed_at := NULL;
+    NEW.reject_reason := NULL;
+  END IF;
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+
+-- An admin's own ad is written in the admin log.
+CREATE OR REPLACE FUNCTION private.log_admin_ad()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.admin_free AND private.ads_actor_is_user() THEN
+    PERFORM public.log_admin('ad_created_free', NEW.owner_id, 'ad', NEW.id, NEW.headline);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- Ads saved while the guard was off, put right (run here as the owner, so the guard lets it be).
+-- An admin's unpaid ad: free and live, as admins' ads always are.
+UPDATE public.ads a
+SET admin_free = true, price = 0, status = 'active', paid_at = now(), payment_method = 'admin',
+    reviewed_at = now(), updated_at = now()
+WHERE a.paid_at IS NULL AND NOT a.admin_free AND public.has_role(a.owner_id, 'admin');
+-- Everyone else's unpaid ad: the price the server works out, waiting for payment, no fake stats.
+UPDATE public.ads a
+SET price = private.ad_price(a.starts_at, coalesce(a.ends_at, a.starts_at + interval '1 day'), a.boost_post_id IS NOT NULL),
+    ends_at = coalesce(a.ends_at, a.starts_at + interval '1 day'),
+    status = 'pending_payment', admin_free = false, payment_method = NULL, payment_ref = NULL,
+    reviewed_at = NULL, views = 0, clicks = 0, updated_at = now()
+WHERE a.paid_at IS NULL AND NOT public.has_role(a.owner_id, 'admin');
+
+-- What's there now, to check: every unpaid ad should have a price and be waiting for payment,
+-- and admins' ads should be free.
+SELECT id, status, price, admin_free, paid_at IS NOT NULL AS paid FROM public.ads ORDER BY created_at;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 20261212200000_update_18.sql
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Update 18, part 1: admins get notified (in Ember and on their phone) when something needs them.
+--  - An ad is waiting for review (a bank transfer to check, or a paid ad that was changed):
+--    every admin, opens that ad in Admin.
+--  - An ad paid through Flutterwave started running by itself: every admin is told, so it can be
+--    paused if it breaks the rules.
+--  - Someone reports a post, comment or person: every admin and moderator, opens Admin's reports
+--    (at most one alert per person every 10 minutes, so a wave of reports doesn't flood them).
+-- Part 2 (at the end): people can boost their reels, not only their posts, at the same price.
+-- Run once in the Supabase SQL editor. Safe to run more than once.
+
+CREATE SCHEMA IF NOT EXISTS private;
+
+-- 1. Two new kinds of notification (everything already allowed stays allowed).
+ALTER TABLE public.notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
+ALTER TABLE public.notifications ADD CONSTRAINT notifications_type_check CHECK (type = ANY (ARRAY[
+  'like', 'comment', 'friend_request', 'friend_accepted', 'message', 'verification', 'group_added',
+  'group_invite', 'tag', 'usage_alert', 'mention', 'event_reminder', 'story_mention', 'group_mention',
+  'warning', 'announcement', 'admin_ad', 'admin_report'
+]));
+
+-- 2. Where tapping the phone alert takes you (as before, plus the two new kinds).
+CREATE OR REPLACE FUNCTION private.push_on_notification()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+DECLARE
+  link TEXT;
+BEGIN
+  link := CASE
+    WHEN NEW.type IN ('like', 'comment', 'share', 'mention') AND NEW.related_id IS NOT NULL THEN '/post/' || NEW.related_id
+    WHEN NEW.type = 'story_mention' THEN '/'
+    WHEN NEW.type = 'group_mention' AND NEW.related_id IS NOT NULL THEN '/messages?group=' || NEW.related_id
+    WHEN NEW.type IN ('friend_request', 'friend_accepted') THEN '/friends'
+    WHEN NEW.type IN ('group_added', 'group_invite') THEN '/groups'
+    WHEN NEW.type = 'event_reminder' THEN '/events'
+    WHEN NEW.type = 'usage_alert' THEN '/admin'
+    WHEN NEW.type = 'admin_ad' THEN '/admin?tab=ads' || coalesce('&ad=' || NEW.related_id, '')
+    WHEN NEW.type = 'admin_report' THEN '/admin?tab=open'
+    ELSE '/notifications'
+  END;
+  PERFORM private.queue_push(NEW.user_id, NEW.type, 'Ember', NEW.content, link, 'n-' || NEW.type || '-' || coalesce(NEW.related_id::text, NEW.id::text));
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RETURN NEW;
+END;
+$$;
+
+-- 3. An ad waiting for review: tell every admin.
+CREATE OR REPLACE FUNCTION private.notify_admins_ad()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.status = 'in_review' AND OLD.status IS DISTINCT FROM 'in_review' THEN
+    INSERT INTO notifications (user_id, type, content, related_id, actor_id)
+    SELECT DISTINCT r.user_id, 'admin_ad',
+           left('An ad is waiting for your review: ' || NEW.headline, 200), NEW.id, NEW.owner_id
+    FROM user_roles r
+    WHERE r.role = 'admin' AND r.user_id <> NEW.owner_id;
+  ELSIF NEW.status = 'active' AND OLD.status IN ('pending_payment', 'in_review')
+        AND NEW.payment_method = 'card' AND NOT NEW.admin_free THEN
+    INSERT INTO notifications (user_id, type, content, related_id, actor_id)
+    SELECT DISTINCT r.user_id, 'admin_ad',
+           left('A paid ad started running: ' || NEW.headline || '. Pause it if it breaks the rules.', 200), NEW.id, NEW.owner_id
+    FROM user_roles r
+    WHERE r.role = 'admin' AND r.user_id <> NEW.owner_id;
+  END IF;
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  -- An alert must never stop the ad itself from being saved.
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS notify_admins_ad ON public.ads;
+CREATE TRIGGER notify_admins_ad AFTER UPDATE OF status ON public.ads
+  FOR EACH ROW EXECUTE FUNCTION private.notify_admins_ad();
+
+-- 4. A new report: tell admins and moderators (not the person who reported it).
+CREATE OR REPLACE FUNCTION private.notify_staff_report()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO notifications (user_id, type, content, related_id)
+  SELECT DISTINCT r.user_id, 'admin_report',
+         left('New report: ' || coalesce(NEW.reported_type, 'something') || ' reported for ' || coalesce(NEW.reason, 'a reason'), 200),
+         NEW.id
+  FROM user_roles r
+  WHERE r.role IN ('admin', 'moderator')
+    AND r.user_id IS DISTINCT FROM NEW.reporter_id
+    AND NOT EXISTS (
+      SELECT 1 FROM notifications n
+      WHERE n.user_id = r.user_id AND n.type = 'admin_report' AND n.created_at > now() - interval '10 minutes'
+    );
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS notify_staff_report ON public.reports;
+CREATE TRIGGER notify_staff_report AFTER INSERT ON public.reports
+  FOR EACH ROW EXECUTE FUNCTION private.notify_staff_report();
+
+-- 5. Ads already paid through Flutterwave and waiting: they run now, as card-paid ads do from today.
+UPDATE public.ads
+SET status = 'active', reviewed_at = now(), updated_at = now()
+WHERE status = 'in_review' AND payment_method = 'card' AND paid_at IS NOT NULL AND NOT admin_free;
+
+-- 6. Any ad still waiting for review gets its alert now, so you can tap straight to it.
+INSERT INTO public.notifications (user_id, type, content, related_id, actor_id)
+SELECT DISTINCT r.user_id, 'admin_ad', left('An ad is waiting for your review: ' || a.headline, 200), a.id, a.owner_id
+FROM public.ads a
+JOIN public.user_roles r ON r.role = 'admin' AND r.user_id <> a.owner_id
+WHERE a.status = 'in_review'
+  AND NOT EXISTS (SELECT 1 FROM public.notifications n WHERE n.type = 'admin_ad' AND n.related_id = a.id AND n.user_id = r.user_id);
+
+
+-- ===============================================================================================
+-- Update 18, part 2: boost a reel.
+-- A boosted reel works like a boosted post: same price (the boost price per day), same review
+-- rules, and with no link its button opens the reel. Admins' boosts stay free.
+
+-- 7. Which reel an ad boosts (an ad boosts a post or a reel, never both).
+ALTER TABLE public.ads ADD COLUMN IF NOT EXISTS boost_reel_id uuid REFERENCES public.reels(id) ON DELETE SET NULL;
+ALTER TABLE public.ads DROP CONSTRAINT IF EXISTS ads_boost_one_thing;
+ALTER TABLE public.ads ADD CONSTRAINT ads_boost_one_thing CHECK (boost_post_id IS NULL OR boost_reel_id IS NULL);
+CREATE INDEX IF NOT EXISTS ads_boost_reel_id_idx ON public.ads (boost_reel_id) WHERE boost_reel_id IS NOT NULL;
+
+-- 8. The ad guard (as in Update 17), now also checking the reel is yours and pricing it as a boost.
+CREATE OR REPLACE FUNCTION private.guard_ad()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  admin boolean := public.has_role(auth.uid(), 'admin');
+  word text;
+  content_changed boolean;
+BEGIN
+  IF NOT private.ads_actor_is_user() THEN
+    NEW.updated_at := now();
+    RETURN NEW;
+  END IF;
+
+  IF public.is_banned(auth.uid()) OR public.is_limited(auth.uid()) THEN
+    RAISE EXCEPTION 'This account can''t run ads right now' USING ERRCODE = '42501';
+  END IF;
+  word := public.banned_word_in(coalesce(NEW.headline, '') || ' ' || coalesce(NEW.body, ''));
+  IF word IS NOT NULL THEN
+    RAISE EXCEPTION 'Your ad uses a word Ember doesn''t allow: %', word USING ERRCODE = '22023';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    NEW.owner_id := auth.uid();
+    NEW.views := 0;
+    NEW.clicks := 0;
+    NEW.reject_reason := NULL;
+    NEW.payment_ref := NULL;
+    IF NEW.boost_post_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM posts p
+      WHERE p.id = NEW.boost_post_id AND p.user_id = auth.uid()
+        AND coalesce(p.audience, 'public') = 'public'
+        AND (p.expires_at IS NULL OR p.expires_at > now())
+    ) THEN
+      RAISE EXCEPTION 'You can only boost your own public posts' USING ERRCODE = '42501';
+    END IF;
+    IF NEW.boost_reel_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM reels r WHERE r.id = NEW.boost_reel_id AND r.user_id = auth.uid()
+    ) THEN
+      RAISE EXCEPTION 'You can only boost your own reels' USING ERRCODE = '42501';
+    END IF;
+    IF admin THEN
+      -- Yours as admin: free, no limit, live at once.
+      NEW.admin_free := true;
+      NEW.price := 0;
+      NEW.status := 'active';
+      NEW.paid_at := now();
+      NEW.payment_method := 'admin';
+      NEW.reviewed_at := now();
+    ELSE
+      IF NEW.ends_at IS NULL THEN
+        RAISE EXCEPTION 'Pick when your ad ends' USING ERRCODE = '22023';
+      END IF;
+      IF NEW.starts_at < now() - interval '1 hour' THEN NEW.starts_at := now(); END IF;
+      IF NEW.ends_at <= NEW.starts_at OR NEW.ends_at > NEW.starts_at + interval '90 days' THEN
+        RAISE EXCEPTION 'An ad runs for 1 to 90 days' USING ERRCODE = '22023';
+      END IF;
+      NEW.admin_free := false;
+      NEW.price := private.ad_price(NEW.starts_at, NEW.ends_at, NEW.boost_post_id IS NOT NULL OR NEW.boost_reel_id IS NOT NULL);
+      NEW.status := 'pending_payment';
+      NEW.paid_at := NULL;
+      NEW.payment_method := NULL;
+      NEW.reviewed_at := NULL;
+    END IF;
+    NEW.created_at := now();
+    NEW.updated_at := now();
+    RETURN NEW;
+  END IF;
+
+  -- Changes you make to your own ad. What only Ember and the admins set stays as it was.
+  NEW.owner_id := OLD.owner_id;
+  NEW.views := OLD.views;
+  NEW.clicks := OLD.clicks;
+  NEW.paid_at := OLD.paid_at;
+  NEW.payment_method := OLD.payment_method;
+  NEW.payment_ref := OLD.payment_ref;
+  NEW.admin_free := OLD.admin_free;
+  NEW.reviewed_at := OLD.reviewed_at;
+  NEW.reject_reason := OLD.reject_reason;
+  NEW.created_at := OLD.created_at;
+  NEW.boost_post_id := OLD.boost_post_id;
+  NEW.boost_reel_id := OLD.boost_reel_id;
+
+  IF NOT OLD.admin_free THEN
+    IF OLD.paid_at IS NOT NULL THEN
+      -- Paid for: the dates and price are fixed.
+      NEW.starts_at := OLD.starts_at;
+      NEW.ends_at := OLD.ends_at;
+      NEW.price := OLD.price;
+    ELSE
+      IF NEW.ends_at IS NULL OR NEW.ends_at <= NEW.starts_at OR NEW.ends_at > NEW.starts_at + interval '90 days' THEN
+        RAISE EXCEPTION 'An ad runs for 1 to 90 days' USING ERRCODE = '22023';
+      END IF;
+      NEW.price := private.ad_price(NEW.starts_at, NEW.ends_at, NEW.boost_post_id IS NOT NULL OR NEW.boost_reel_id IS NOT NULL);
+    END IF;
+  END IF;
+
+  content_changed := NEW.headline IS DISTINCT FROM OLD.headline
+    OR NEW.body IS DISTINCT FROM OLD.body
+    OR NEW.cta IS DISTINCT FROM OLD.cta
+    OR NEW.link_url IS DISTINCT FROM OLD.link_url
+    OR NEW.media IS DISTINCT FROM OLD.media
+    OR NEW.audience IS DISTINCT FROM OLD.audience
+    OR NEW.placements IS DISTINCT FROM OLD.placements;
+
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    -- You can pause and restart an approved ad; nothing else.
+    IF NOT ((OLD.status = 'active' AND NEW.status = 'paused')
+         OR (OLD.status = 'paused' AND NEW.status = 'active' AND OLD.reviewed_at IS NOT NULL)) THEN
+      NEW.status := OLD.status;
+    END IF;
+  END IF;
+
+  IF content_changed AND NOT OLD.admin_free THEN
+    -- A changed ad is checked again before it shows.
+    NEW.status := CASE WHEN OLD.paid_at IS NULL THEN 'pending_payment' ELSE 'in_review' END;
+    NEW.reviewed_at := NULL;
+    NEW.reject_reason := NULL;
+  END IF;
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+-- 9. Ads shown to people now say which reel they boost, so the button can open it.
+DROP FUNCTION IF EXISTS public.ads_for_me(text, integer);
+CREATE OR REPLACE FUNCTION public.ads_for_me(_placement text, _limit integer DEFAULT 3)
+RETURNS TABLE (
+  id uuid, owner_id uuid, owner_name text, owner_avatar text, owner_verified boolean,
+  headline text, body text, cta text, link_url text, media jsonb, boost_post_id uuid,
+  boost_reel_id uuid
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH me AS (
+    SELECT p.id, lower(coalesce(p.location, '')) AS loc, p.birthday,
+           lower(coalesce(p.bio, '') || ' ' || coalesce(p.work, '') || ' ' || coalesce(p.education, '')) AS about
+    FROM profiles p WHERE p.id = auth.uid()
+  ),
+  my_words AS (
+    SELECT lower(string_agg(left(po.content, 500), ' ')) AS words
+    FROM (SELECT content FROM posts WHERE user_id = auth.uid() ORDER BY created_at DESC LIMIT 30) po
+  )
+  SELECT a.id, a.owner_id, o.full_name, o.avatar_url, coalesce(o.is_verified, false),
+         a.headline, a.body, a.cta, a.link_url, a.media, a.boost_post_id, a.boost_reel_id
+  FROM ads a
+  JOIN profiles o ON o.id = a.owner_id
+  CROSS JOIN me
+  CROSS JOIN my_words w
+  WHERE a.status = 'active'
+    AND _placement = ANY (a.placements)
+    AND a.starts_at <= now()
+    AND (a.ends_at IS NULL OR a.ends_at > now())
+    AND a.owner_id <> me.id
+    AND NOT public.is_banned(a.owner_id)
+    AND NOT public.is_limited(a.owner_id)
+    AND NOT EXISTS (
+      SELECT 1 FROM blocks b
+      WHERE (b.blocker_id = me.id AND b.blocked_id = a.owner_id) OR (b.blocker_id = a.owner_id AND b.blocked_id = me.id)
+    )
+    AND NOT EXISTS (SELECT 1 FROM ad_hidden h WHERE h.user_id = me.id AND h.ad_id = a.id)
+    -- Where: anywhere, or one of the places named.
+    AND (
+      jsonb_array_length(coalesce(a.audience -> 'locations', '[]'::jsonb)) = 0
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(a.audience -> 'locations') l
+        WHERE me.loc <> '' AND me.loc LIKE '%' || lower(trim(l)) || '%'
+      )
+    )
+    -- Age: only checked when we know your birthday.
+    AND (
+      me.birthday IS NULL
+      OR (
+        (a.audience ->> 'age_min' IS NULL OR date_part('year', age(me.birthday)) >= (a.audience ->> 'age_min')::int)
+        AND (a.audience ->> 'age_max' IS NULL OR date_part('year', age(me.birthday)) <= (a.audience ->> 'age_max')::int)
+      )
+    )
+    -- Interests: matched with what you write about (your posts and profile).
+    AND (
+      jsonb_array_length(coalesce(a.audience -> 'interests', '[]'::jsonb)) = 0
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(a.audience -> 'interests') i
+        WHERE length(trim(i)) > 1
+          AND (me.about LIKE '%' || lower(trim(i)) || '%' OR coalesce(w.words, '') LIKE '%' || lower(trim(i)) || '%')
+      )
+    )
+  ORDER BY random()
+  LIMIT LEAST(GREATEST(_limit, 1), 5);
+$$;
+REVOKE ALL ON FUNCTION public.ads_for_me(text, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ads_for_me(text, integer) TO authenticated;
+
+-- What's there now, to check: the new column, and the waiting ads.
+SELECT count(*) FILTER (WHERE boost_reel_id IS NOT NULL) AS reel_boosts,
+       count(*) FILTER (WHERE status = 'in_review') AS waiting_for_review,
+       count(*) FILTER (WHERE status = 'active') AS running
+FROM public.ads;
+
+
 -- Make the API see the new tables straight away.
 NOTIFY pgrst, 'reload schema';

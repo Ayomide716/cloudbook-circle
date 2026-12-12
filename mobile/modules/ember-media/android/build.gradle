@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.ember.social'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.embermedia"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Video compression before upload: Android's own encoders through Media3 Transformer, the
+  // same Media3 version expo-video already ships, so it adds little to the app.
+  implementation "androidx.media3:media3-transformer:1.9.1"
+  implementation "androidx.media3:media3-effect:1.9.1"
+  implementation "androidx.media3:media3-common:1.9.1"
+  // Notifications for uploads and live location, home screen shortcuts.
+  implementation "androidx.core:core:1.13.1"
+}

@@ -1,3 +1,4 @@
+import { smallPhoto } from "@/lib/photo-sizes";
 import { useRef, useState } from "react";
 import PhotoViewer from "@/components/PhotoViewer";
 import { cn } from "@/lib/utils";
@@ -394,7 +395,7 @@ const ChatBubble = ({
           {/* Image */}
           {isMedia && !isVideo && !isGif && src && (
             <img loading="lazy" decoding="async"
-              src={src}
+              src={smallPhoto(src)}
               alt="Shared"
               style={box}
               className={cn("block rounded-md max-w-full cursor-pointer bg-black/10 object-cover transition-opacity hover:opacity-90", !box && "min-h-24 min-w-24 max-h-72 max-w-[220px]")}

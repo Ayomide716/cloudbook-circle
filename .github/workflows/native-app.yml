@@ -3,7 +3,7 @@ name: Native app
 # Checks the React Native app in mobile/ on every pull request (types only: quick and cheap).
 #
 # The installable Android APK (no Expo account needed: Expo's prebuild makes the Android
-# project and Gradle builds it, signed with a test key) and the emulator screenshots are built
+# project and Gradle builds it, signed with the release key from the repo secrets) and the emulator screenshots are built
 # only when asked for, to save Actions minutes and storage: run this workflow by hand
 # (Actions > Native app > Run workflow), or push a tag that starts with "native-v".
 on:
@@ -42,6 +42,9 @@ jobs:
     name: Build the APK
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # Write access only so a native-v tag can publish its APK as a GitHub release.
+    permissions:
+      contents: write
     timeout-minutes: 60
     defaults:
       run:
@@ -49,6 +52,12 @@ jobs:
     env:
       # Shows the "Shared parts" review page in this build's Menu.
       EXPO_PUBLIC_REVIEW: "1"
+      # Continue with Google: the Web client ID from Google Cloud, a public value kept as the
+      # GOOGLE_WEB_CLIENT_ID repository variable. Without it the button stays hidden.
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+      # Source maps go to Sentry only once a SENTRY_AUTH_TOKEN secret is added to the repo.
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_DISABLE_AUTO_UPLOAD: ${{ secrets.SENTRY_AUTH_TOKEN == '' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -70,24 +79,131 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      # Push alerts need Firebase's file for this app (app.ember.social.next). It comes from the
+      # GOOGLE_SERVICES_JSON secret and is never committed; without it the APK has no push.
+      - name: Add Firebase for push alerts
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "No GOOGLE_SERVICES_JSON secret: building without push."; exit 0; fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+          if node -e "const j=require('./google-services.json');process.exit(j.client.some(c=>c.client_info.android_client_info.package_name==='app.ember.social.next')?0:1)"; then
+            echo "Firebase file found for app.ember.social.next."
+          else
+            echo "::warning::The Firebase file has no Android app app.ember.social.next, so this APK is built without push."
+            rm google-services.json
+          fi
+
+      # Over-the-air updates: link the Expo project (made on first run) with the EXPO_TOKEN
+      # secret, so the APK knows where its updates come from. Without the token, or if Expo
+      # can't be reached, the APK is built without updates.
+      - name: Link the Expo project for over-the-air updates
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "No EXPO_TOKEN secret: building without over-the-air updates."; exit 0; fi
+          mv app.config.js app.config.js.off
+          if npx --yes eas-cli@latest init --non-interactive --force; then
+            echo "Expo project: $(node -p "require('./app.json').expo.extra.eas.projectId")"
+          else
+            echo "::warning::Couldn't link the Expo project, so this APK is built without over-the-air updates."
+          fi
+          mv app.config.js.off app.config.js
+
       - name: Make the Android project
         run: npx expo prebuild --platform android --no-install
 
+      # One APK per processor: the phone one (arm64) is about half the size of an APK that
+      # carries both. The x86_64 one is only for the emulator that takes the screenshots.
+      - name: Split the APK by processor
+        run: |
+          # build.gradle can end without a newline (Firebase's line comes last), so start a new one.
+          printf '\n' >> android/app/build.gradle
+          cat >> android/app/build.gradle <<'GRADLE'
+          android { splits { abi { enable true; reset(); include "arm64-v8a", "x86_64"; universalApk false } } }
+          GRADLE
+
+      # The release key lives only in two repo secrets (EMBER_KEYSTORE_BASE64 and
+      # EMBER_KEYSTORE_PASSWORD, alias "ember"; see docs/android.md). Every APK must be signed with
+      # the same key, or it won't install over the last one. Without them it keeps the old test key.
+      - name: Sign with the release key
+        env:
+          EMBER_KEYSTORE_BASE64: ${{ secrets.EMBER_KEYSTORE_BASE64 }}
+          EMBER_KEYSTORE_PASSWORD: ${{ secrets.EMBER_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$EMBER_KEYSTORE_BASE64" ] || [ -z "$EMBER_KEYSTORE_PASSWORD" ]; then
+            # Until the secrets are added, the APK keeps the key earlier test APKs used, so it
+            # installs over them. Phones reinstall once when the release key takes over.
+            echo "::warning::No EMBER_KEYSTORE secrets yet (see docs/android.md): this APK is signed with the old test key."
+            exit 0
+          fi
+          printf '%s' "$EMBER_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > android/app/ember-release.keystore
+          if ! keytool -list -keystore android/app/ember-release.keystore -storepass "$EMBER_KEYSTORE_PASSWORD" -alias ember > /dev/null; then
+            echo "::error::The keystore didn't open with that password, or has no key called \"ember\"."
+            exit 1
+          fi
+          echo "Release key:"
+          keytool -list -v -keystore android/app/ember-release.keystore -storepass "$EMBER_KEYSTORE_PASSWORD" -alias ember | grep -E 'SHA1:|SHA256:'
+          printf '\n' >> android/app/build.gradle
+          cat >> android/app/build.gradle <<'GRADLE'
+          android {
+              signingConfigs {
+                  emberRelease {
+                      storeFile file('ember-release.keystore')
+                      storePassword System.getenv('EMBER_KEYSTORE_PASSWORD')
+                      keyAlias 'ember'
+                      keyPassword System.getenv('EMBER_KEYSTORE_PASSWORD')
+                  }
+              }
+              buildTypes { release { signingConfig signingConfigs.emberRelease } }
+          }
+          GRADLE
+
       - name: Build the APK
         working-directory: mobile/android
+        env:
+          EMBER_KEYSTORE_PASSWORD: ${{ secrets.EMBER_KEYSTORE_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64,arm64-v8a
 
-      - name: Name the APK
+      - name: Name the APKs
         run: |
-          mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk out/Ember-native-${{ github.run_number }}.apk
-          ls -la out
+          mkdir -p out emu
+          cp android/app/build/outputs/apk/release/app-arm64-v8a-release.apk out/Ember-native-${{ github.run_number }}.apk
+          cp android/app/build/outputs/apk/release/app-x86_64-release.apk emu/Ember-emulator.apk
+          ls -la out emu
 
       - uses: actions/upload-artifact@v4
         with:
           name: ember-native-apk
           path: mobile/out/*.apk
           retention-days: 3
+
+      # A tag that starts with "native-v" (e.g. native-v1.0.0) publishes the phone APK on that
+      # tag's GitHub release. The download site's /download link serves the newest native-v
+      # release, so publishing a release is all it takes to update what visitors download.
+      # Builds started by hand (Run workflow) stay test builds: artifacts only, nothing public.
+      # It only uploads the file: GitHub refuses this job's token any edit to the release itself
+      # while this branch's workflow files differ from main's, but uploading an asset is allowed.
+      - name: Publish the APK on the release
+        if: startsWith(github.ref, 'refs/tags/native-v')
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "Ember ${TAG#native-v}" \
+              --notes "Open this page on your Android phone, tap the .apk below, and allow installing from your browser when asked."
+          fi
+          gh release upload "$TAG" mobile/out/*.apk --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ember-emulator-apk
+          path: mobile/emu/*.apk
+          retention-days: 1
 
   screenshots:
     name: Screenshots on an emulator
@@ -99,7 +215,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: ember-native-apk
+          name: ember-emulator-apk
           path: apk
 
       - name: Let the emulator use KVM

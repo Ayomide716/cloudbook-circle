@@ -58,7 +58,7 @@ const MultiImageUpload = ({ bucket, userId, onUploadComplete, currentImages, max
       const originals: Record<string, File> = {};
       const newUrls = await Promise.all(
         files.map(async (picked) => {
-          const url = await uploadPhoto(bucket, userId, picked);
+          const url = await uploadPhoto(bucket, userId, picked, { small: true });
           originals[url] = picked;
           return url;
         })

@@ -61,29 +61,48 @@ async function googleAccessToken(sa: ServiceAccount): Promise<string> {
   return access_token;
 }
 
+/** The new app's Android channel for each kind of alert (see mobile/src/lib/push.ts). */
+function channelFor(kind = ""): string {
+  if (kind === "message") return "ember_messages";
+  if (kind.startsWith("group")) return "ember_groups";
+  if (kind === "like") return "ember_likes";
+  if (kind === "comment" || kind === "mention" || kind === "tag" || kind === "story_mention") return "ember_comments";
+  if (kind === "friend_request" || kind === "friend_accepted") return "ember_friends";
+  return "ember_other";
+}
+
 /** Sends to one Android phone. Returns "gone" when Firebase says the app was removed. */
 async function sendFcm(
   sa: ServiceAccount,
   deviceToken: string,
-  msg: { title: string; body: string; url: string; tag?: string },
+  msg: { title: string; body: string; url: string; tag?: string; kind?: string },
+  newApp = false,
 ): Promise<"sent" | "gone" | string> {
   const access = await googleAccessToken(sa);
-  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      message: {
+  const data = { url: msg.url, ...(msg.tag ? { tag: msg.tag } : {}), ...(msg.kind ? { kind: msg.kind } : {}) };
+  // The new app (it registers as "fcm2") shows direct messages itself, with Reply and Mark as
+  // read, so they come as data only. Everything else goes to its own Android channel.
+  const message = newApp && msg.kind === "message"
+    ? {
+        token: deviceToken,
+        data: { ...data, type: "message", title: msg.title, body: msg.body },
+        android: { priority: "HIGH", ttl: "86400s" },
+      }
+    : {
         token: deviceToken,
         notification: { title: msg.title, body: msg.body },
-        data: { url: msg.url, ...(msg.tag ? { tag: msg.tag } : {}) },
+        data,
         android: {
           priority: "HIGH",
           ttl: "86400s",
           // Same tag replaces the last one (e.g. a chat's newest message), as Web Push does.
-          notification: { channel_id: "ember_v2", ...(msg.tag ? { tag: msg.tag } : {}) },
+          notification: { channel_id: newApp ? channelFor(msg.kind) : "ember_v2", ...(msg.tag ? { tag: msg.tag } : {}) },
         },
-      },
-    }),
+      };
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ message }),
   });
   if (res.ok) return "sent";
   const detail = await res.text();
@@ -114,7 +133,7 @@ Deno.serve(async (req) => {
   }
   if (!webPushReady && !serviceAccount) return json({ error: "No push keys are set" }, 500);
 
-  let payload: { user_id?: string; title?: string; body?: string; url?: string; tag?: string };
+  let payload: { user_id?: string; title?: string; body?: string; url?: string; tag?: string; kind?: string };
   try {
     payload = await req.json();
   } catch {
@@ -141,6 +160,7 @@ Deno.serve(async (req) => {
     body: String(payload.body ?? "").slice(0, 240),
     url,
     tag: typeof payload.tag === "string" ? payload.tag.slice(0, 100) : undefined,
+    kind: typeof payload.kind === "string" ? payload.kind.slice(0, 40) : undefined,
   };
   const message = JSON.stringify(msg);
 
@@ -155,7 +175,7 @@ Deno.serve(async (req) => {
         fcm.devices++;
         if (!serviceAccount) return;
         try {
-          const result = await sendFcm(serviceAccount, s.endpoint.slice(FCM_PREFIX.length), msg);
+          const result = await sendFcm(serviceAccount, s.endpoint.slice(FCM_PREFIX.length), msg, s.p256dh === "fcm2");
           if (result === "sent") { sent++; fcm.sent++; }
           else if (result === "gone") gone.push(s.id);
           else fcm.error = result;
