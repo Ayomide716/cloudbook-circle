@@ -106,6 +106,55 @@ export function useMutualFriends(id: string | null | undefined) {
   });
 }
 
+export type FriendsVisibility = "everyone" | "friends" | "only_me";
+export const FRIENDS_VISIBILITY: { value: FriendsVisibility; label: string; hint: string }[] = [
+  { value: "friends", label: "Friends", hint: "Your friends can open your friends list" },
+  { value: "everyone", label: "Everyone", hint: "Anyone on Ember can open it" },
+  { value: "only_me", label: "Only me", hint: "Others see your friend count and the friends you share" },
+];
+
+/**
+ * Someone's full friends list, if their privacy setting lets you see it. `allowed` is false when
+ * it's private to you; `missing` means the database hasn't had update 12's friends file yet.
+ */
+export function useFriendsList(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ["friends-list", id],
+    enabled: !!id,
+    queryFn: async (): Promise<{ allowed: boolean; visibility: FriendsVisibility | null; people: Person[]; missing?: boolean }> => {
+      const { data, error } = await supabase.rpc("friends_list" as never, { _user_id: id } as never);
+      if (error) return { allowed: false, visibility: null, people: [], missing: true };
+      const j = data as { allowed?: boolean; visibility?: FriendsVisibility | null; people?: Person[] } | null;
+      return { allowed: !!j?.allowed, visibility: j?.visibility ?? null, people: j?.people ?? [] };
+    },
+  });
+}
+
+/** Your own friends-list setting (Friends unless you change it). */
+export function useMyFriendsVisibility(me: string | null) {
+  return useQuery({
+    queryKey: ["friends-visibility", me],
+    enabled: !!me,
+    queryFn: async (): Promise<FriendsVisibility | null> => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("friends_visibility" as never)
+        .eq("id", me!)
+        .maybeSingle();
+      if (error) return null; // Not set up on the database yet.
+      return ((data as { friends_visibility?: FriendsVisibility } | null)?.friends_visibility ?? "friends") as FriendsVisibility;
+    },
+  });
+}
+
+export async function saveMyFriendsVisibility(me: string, v: FriendsVisibility) {
+  const { error } = await supabase
+    .from("profiles")
+    .update({ friends_visibility: v } as never)
+    .eq("id", me);
+  if (error) throw error;
+}
+
 /** How many friends you share with each of these people (for request and suggestion rows). */
 async function mutualCounts(ids: string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
@@ -195,6 +244,7 @@ export function useFriendActions(me: string | null) {
     qc.invalidateQueries({ queryKey: ["friends", me] });
     qc.invalidateQueries({ queryKey: ["friend-stats"] });
     qc.invalidateQueries({ queryKey: ["mutual-friends"] });
+    qc.invalidateQueries({ queryKey: ["friends-list"] });
     qc.invalidateQueries({ queryKey: ["friend-suggestions", me] });
     qc.invalidateQueries({ queryKey: ["stories", me] });
   };

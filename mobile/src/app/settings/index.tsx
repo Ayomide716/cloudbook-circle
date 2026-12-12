@@ -27,6 +27,8 @@ import { WEB_URL } from "@/lib/links";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { reportProblem } from "@/lib/sentry";
 import { useMyProfile, useSession } from "@/lib/session";
+import { VisibilityChoice } from "@/components/BirthdayPicker";
+import { FRIENDS_VISIBILITY, saveMyFriendsVisibility, useMyFriendsVisibility, type FriendsVisibility } from "@/lib/people";
 import { playSound } from "@/lib/sounds";
 import { signOut } from "@/lib/push";
 import Constants from "expo-constants";
@@ -64,6 +66,21 @@ export default function Settings() {
   const [chatSettings, setChatSettings] = useState(false);
   const qc = useQueryClient();
   const me = profile?.id ?? null;
+  const friendsVis = useMyFriendsVisibility(me);
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const saveFriendsVis = async (v: FriendsVisibility) => {
+    if (!me) return;
+    const before = friendsVis.data;
+    qc.setQueryData(["friends-visibility", me], v);
+    try {
+      await saveMyFriendsVisibility(me, v);
+      setFriendsOpen(false);
+      toast.show(`Friends list: ${FRIENDS_VISIBILITY.find((o) => o.value === v)?.label}`);
+    } catch (e) {
+      qc.setQueryData(["friends-visibility", me], before);
+      toast.show(friendlyError(e), "error");
+    }
+  };
   // "Let others share to their story" (profiles.allow_reshare, on unless you turn it off).
   const reshare = useQuery({
     queryKey: ["allow-reshare", me],
@@ -250,6 +267,14 @@ export default function Settings() {
             }}
           />
         )}
+        {friendsVis.data != null && (
+          <Row
+            icon="Users"
+            label="Who can see your friends list"
+            second={FRIENDS_VISIBILITY.find((o) => o.value === friendsVis.data)?.label ?? "Friends"}
+            onPress={() => setFriendsOpen(true)}
+          />
+        )}
         <Row
           icon="RefreshCw"
           label="Let others share to their story"
@@ -295,6 +320,15 @@ export default function Settings() {
 
       <ChatSettings open={chatSettings} onClose={() => setChatSettings(false)} />
 
+      <Sheet open={friendsOpen} onClose={() => setFriendsOpen(false)} height="fit">
+        <View style={{ paddingHorizontal: 20, gap: 14, paddingBottom: 16 }}>
+          <Text variant="sectionTitle">Who can see your friends list</Text>
+          <Text variant="body" tone="muted">
+            Everyone still sees how many friends you have, and the friends they share with you.
+          </Text>
+          <VisibilityChoice value={friendsVis.data ?? "friends"} onChange={(v) => saveFriendsVis(v)} options={FRIENDS_VISIBILITY} />
+        </View>
+      </Sheet>
       <Sheet open={deleting} onClose={() => setDeleting(false)} height="fit">
         <View style={{ paddingHorizontal: space.page, gap: 12 }}>
           <Text variant="sectionTitle">Delete your account?</Text>

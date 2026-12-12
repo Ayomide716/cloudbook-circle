@@ -162,7 +162,7 @@ function Shell() {
             <Stack.Screen name="admin" />
             <Stack.Screen name="admin-person/[id]" />
             <Stack.Screen name="add-account" options={{ animation: "slide_from_bottom" }} />
-            <Stack.Screen name="mutual/[id]" />
+            <Stack.Screen name="friends-of/[id]" />
             <Stack.Screen name="archive" />
             <Stack.Screen name="hashtag/[tag]" />
             <Stack.Screen name="create/[kind]" />

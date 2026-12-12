@@ -13,7 +13,7 @@ export const RELEASES: Release[] = [
     title: "Switch accounts, see mutual friends, and music for Wrapped",
     highlights: [
       "Switch between your accounts from Menu, and add up to five on one phone",
-      "Tap a friend count to see the friends, and see the friends you share with someone",
+      "Tap a friend count to see someone's friends and the friends you share; choose who sees your list in Settings",
       "Select several notifications and delete them together",
       "Ember Wrapped plays a soft lofi track while you look back; tap the speaker to turn it off",
       "Announcements from Ember's team show at the top of Home",

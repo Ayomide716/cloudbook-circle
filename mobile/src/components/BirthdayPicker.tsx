@@ -118,11 +118,20 @@ export function BirthdayWheels({
   );
 }
 
-export function VisibilityChoice({ value, onChange }: { value: BirthdayVisibility; onChange: (v: BirthdayVisibility) => void }) {
+export function VisibilityChoice({
+  value,
+  onChange,
+  options = VISIBILITY,
+}: {
+  value: BirthdayVisibility;
+  onChange: (v: BirthdayVisibility) => void;
+  /** The three choices with their own words (birthday wording by default). */
+  options?: { value: BirthdayVisibility; label: string; hint: string }[];
+}) {
   const { colors } = useTheme();
   return (
     <View style={{ gap: 8 }}>
-      {VISIBILITY.map((o) => {
+      {options.map((o) => {
         const on = o.value === value;
         return (
           <PressableScale

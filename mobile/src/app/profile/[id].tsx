@@ -157,13 +157,13 @@ export default function ProfilePage() {
               <View style={styles.friendsRow}>
                 <PressableScale
                   hitSlop={8}
-                  // Your own friends open your list. Other people's lists are private, so theirs opens
-                  // the friends you share.
-                  disabled={friends.data == null || (id !== me && mutualCount === 0)}
+                  // Your own friends open your list; someone else's opens theirs (if their privacy
+                  // setting allows it) and the friends you share.
+                  disabled={!friends.data}
                   onPress={() =>
                     id === me
                       ? router.push({ pathname: "/friends", params: { tab: "friends" } })
-                      : router.push({ pathname: "/mutual/[id]", params: { id } })
+                      : router.push({ pathname: "/friends-of/[id]", params: { id } })
                   }
                   accessibilityRole="button"
                 >
@@ -184,7 +184,7 @@ export default function ProfilePage() {
                   <PressableScale
                     hitSlop={8}
                     style={styles.mutual}
-                    onPress={() => router.push({ pathname: "/mutual/[id]", params: { id } })}
+                    onPress={() => router.push({ pathname: "/friends-of/[id]", params: { id, tab: "mutual" } })}
                     accessibilityRole="button"
                   >
                     <Text variant="second" tone="muted">
