@@ -178,21 +178,26 @@ jobs:
           path: mobile/out/*.apk
           retention-days: 3
 
-      # A tag that starts with "native-v" (e.g. native-v1.0.0) publishes the phone APK as a
-      # GitHub release. The download site's /download link serves the newest native-v release,
-      # so pushing a tag is all it takes to update what visitors download. Builds started by
-      # hand (Run workflow) stay test builds: artifacts only, nothing public.
-      - name: Publish the APK as a release
+      # A tag that starts with "native-v" (e.g. native-v1.0.0) publishes the phone APK on that
+      # tag's GitHub release. The download site's /download link serves the newest native-v
+      # release, so publishing a release is all it takes to update what visitors download.
+      # Builds started by hand (Run workflow) stay test builds: artifacts only, nothing public.
+      # It only uploads the file: GitHub refuses this job's token any edit to the release itself
+      # while this branch's workflow files differ from main's, but uploading an asset is allowed.
+      - name: Publish the APK on the release
         if: startsWith(github.ref, 'refs/tags/native-v')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: Ember ${{ github.ref_name }}
-          files: mobile/out/*.apk
-          make_latest: true
-          body: |
-            **Install:** open this page on your Android phone, tap the .apk below, and allow
-            installing from your browser when asked.
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "Ember ${TAG#native-v}" \
+              --notes "Open this page on your Android phone, tap the .apk below, and allow installing from your browser when asked."
+          fi
+          gh release upload "$TAG" mobile/out/*.apk --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'
 
       - uses: actions/upload-artifact@v4
         with:
