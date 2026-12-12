@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEvent, useEventListener } from "expo";
 import { Image } from "expo-image";
@@ -106,14 +107,28 @@ export default function StoryViewer() {
     iris.value = withTiming(1, { duration: 420, easing: Easing.bezier(0.22, 1, 0.36, 1) });
   }, [iris]);
   const leave = useCallback(() => (router.canGoBack() ? router.back() : router.replace("/")), []);
+  const openedAt = useRef(Date.now());
+  const why = useRef("closed");
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
+    // A story that shuts by itself within a moment of opening is a bug: send what happened.
+    if (Date.now() - openedAt.current < 2500 && why.current !== "you closed it") {
+      Sentry.captureMessage("Story viewer closed right after opening", {
+        level: "warning",
+        extra: { reason: why.current, person, mine: person === me, groups: groups.length, stories: groups.find((g) => g.userId === person)?.stories.length ?? 0 },
+      });
+    }
     cancelAnimation(iris);
     iris.value = withTiming(0, { duration: 300, easing: Easing.in(Easing.quad) }, (done) => {
       if (done) scheduleOnRN(leave);
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [iris, leave]);
+  const closeBecause = (reason: string) => {
+    why.current = reason;
+    close();
+  };
 
   const neighbour = (dir: 1 | -1) => {
     const ids = order.current ?? [];
@@ -122,7 +137,7 @@ export default function StoryViewer() {
   };
   const toPerson = (dir: 1 | -1, fromStart = false) => {
     const next = neighbour(dir);
-    if (!next) return dir === 1 ? close() : setIndex(0);
+    if (!next) return dir === 1 ? closeBecause("last story ended") : setIndex(0);
     setEnter(dir);
     setPerson(next.userId);
     setIndex(
@@ -135,7 +150,7 @@ export default function StoryViewer() {
     );
   };
   const step = (dir: 1 | -1) => {
-    if (!group) return close();
+    if (!group) return closeBecause("no stories for this person");
     const ni = index + dir;
     if (ni >= 0 && ni < group.stories.length) {
       setEnter(0);
@@ -164,7 +179,7 @@ export default function StoryViewer() {
             onPerson={(dir) => toPerson(dir, true)}
             canNext={!!neighbour(1)}
             canPrev={!!neighbour(-1)}
-            onClose={close}
+            onClose={() => closeBecause("you closed it")}
           />
         </Animated.View>
       )}
@@ -224,7 +239,9 @@ function StoryPage({
   const paused = held || typing || menu || sharing || viewers || reading || voting || !loaded || !focused;
 
   // Your own just-posted story plays from your phone; others' videos are kept once watched.
-  const local = localOf(story.url);
+  // If the copy on your phone is gone or won't play, the uploaded one is used instead.
+  const [phoneCopy, setPhoneCopy] = useState(true);
+  const local = phoneCopy ? localOf(story.url) : null;
   const player = useVideoPlayer(story.type === "video" ? { uri: local ?? story.url, useCaching: !local } : null, (p) => {
     p.loop = false;
     p.timeUpdateEventInterval = 0.1;
@@ -242,8 +259,12 @@ function StoryPage({
   // The fill of this story's bar, 0 to 1, on the UI thread.
   const progress = useSharedValue(0);
   const ended = useRef(false);
+  const shownAt = useRef(Date.now());
   const advance = useCallback(() => {
     if (ended.current) return;
+    // A video that reports its end (or a timer that fires) the moment the story opens hasn't
+    // really played: stay on it.
+    if (Date.now() - shownAt.current < 800) return;
     ended.current = true;
     onStep(1);
   }, [onStep]);
@@ -282,6 +303,9 @@ function StoryPage({
     progress.value = withTiming(Math.min(1, currentTime / player.duration), { duration: 100, easing: Easing.linear });
   }, [currentTime, story.type, player, progress]);
   useEventListener(player, "playToEnd", advance);
+  useEffect(() => {
+    if (status === "error" && local) setPhoneCopy(false);
+  }, [status, local]);
   const waiting = story.type === "video" ? status === "loading" || (status === "idle" && !player.duration) : !loaded;
 
   // Swipe down to close; swipe sideways for the next or last person's stories.
@@ -406,7 +430,7 @@ function StoryPage({
               <Image source={{ uri: smallPhoto(story.url) }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} cachePolicy="memory-disk" />
               <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.35)" }]} />
               <Image
-                source={{ uri: localOf(story.url) ?? story.url }}
+                source={{ uri: (phoneCopy && localOf(story.url)) || story.url }}
                 placeholder={smallPhoto(story.url) !== story.url ? { uri: smallPhoto(story.url) } : undefined}
                 placeholderContentFit={fill ? "cover" : "contain"}
                 cachePolicy="memory-disk"
@@ -418,7 +442,7 @@ function StoryPage({
                   setFill(r > 0.5 && r < 0.62);
                   setLoaded(true);
                 }}
-                onError={() => setLoaded(true)}
+                onError={() => (phoneCopy && localOf(story.url) ? setPhoneCopy(false) : setLoaded(true))}
               />
             </>
           ) : (

@@ -18,6 +18,7 @@ import { haptic } from "@/lib/haptics";
 import { useWatchLog } from "@/lib/views";
 import type { Reel } from "@/lib/reels";
 import { useUserId } from "@/lib/session";
+import { clearPlayingReel, setPlayingReel } from "@/lib/pip";
 import { EmberShareSheet } from "@/components/reshare/EmberShareSheet";
 import { Icon, type IconName } from "@/icons/Icon";
 
@@ -98,6 +99,19 @@ export const ReelItem = memo(function ReelItem({
     return () => sub.remove();
   }, [player]);
   const { status } = useEvent(player, "statusChange", { status: player.status });
+  // The playing reel lends its player to the floating window, which shows only the video.
+  useEffect(() => {
+    if (!current || !near) return;
+    setPlayingReel({ player, ratio });
+    return () => clearPlayingReel(player);
+  }, [current, near, player, ratio]);
+  // Back from the floating window: the reel takes its video back.
+  const [epoch, setEpoch] = useState(0);
+  const wasPip = useRef(pip);
+  useEffect(() => {
+    if (wasPip.current && !pip) setEpoch((e) => e + 1);
+    wasPip.current = pip;
+  }, [pip]);
   const { currentTime } = useEvent(player, "timeUpdate", {
     currentTime: 0,
     currentLiveTimestamp: null,
@@ -295,6 +309,7 @@ export const ReelItem = memo(function ReelItem({
     <View style={{ height, backgroundColor: "#000" }}>
       {near && (
         <VideoView
+          key={`v${epoch}`}
           player={player}
           onFirstFrameRender={() => setShown(true)}
           style={StyleSheet.absoluteFill}

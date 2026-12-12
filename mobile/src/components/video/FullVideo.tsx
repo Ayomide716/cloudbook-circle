@@ -2,6 +2,7 @@ import { useEvent } from "expo";
 import { setPlayer } from "@/lib/player-safe";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { nativeCalls } from "../../../modules/ember-calls";
+import { noteWatching } from "@/lib/mini-player";
 import { playable } from "@/lib/offline";
 import { memo, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -222,6 +223,19 @@ export const FullVideo = memo(function FullVideo({
       nativeCalls.autoPip(false);
     };
   }, [active, paused, shape]);
+
+  // Kept up to date, so closing it while it plays moves it into the small player in a corner.
+  useEffect(() => {
+    if (!active) return;
+    noteWatching({
+      postId: post.id,
+      uri: local,
+      time: currentTime,
+      ratio: shape.w / shape.h,
+      muted,
+      playing: !paused && status === "readyToPlay",
+    });
+  }, [active, post.id, local, currentTime, shape, muted, paused, status]);
 
   if (pipMode && active) {
     return (

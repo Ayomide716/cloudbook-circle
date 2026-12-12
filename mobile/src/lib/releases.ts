@@ -2,11 +2,23 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 13;
+export const CURRENT_UPDATE = 14;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 14,
+    date: "Dec 12, 2026",
+    title: "Boost a post, a mini player, and ad fixes",
+    highlights: [
+      "Boost one of your posts from its ⋯ menu, from ₦500 a day, or pick a 1, 3 or 7 day ad pack",
+      "See roughly how many people an ad may reach before you pay",
+      "Close a video while it plays and it keeps going in a small player you can drag to any corner",
+      "Reels in a floating window now show just the video, in its own shape",
+      "Ad videos play, ad buttons open their links, and See how it looks shows your ad as others see it",
+    ],
+  },
   {
     update: 13,
     date: "Dec 12, 2026",

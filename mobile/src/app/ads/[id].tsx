@@ -67,6 +67,7 @@ export default function AdPage() {
     cta: a.cta,
     link_url: a.link_url,
     media: a.media,
+    boost_post_id: a.boost_post_id ?? null,
   };
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["ad", a.id] });
@@ -163,6 +164,9 @@ export default function AdPage() {
       </Text>
       <View style={{ marginHorizontal: -space.page }}>
         <AdCard ad={shown} preview />
+      </View>
+      <View style={{ marginTop: 12 }}>
+        <Button label="See how it looks" icon="Eye" variant="soft" full onPress={() => router.push({ pathname: "/ads/preview", params: { id: a.id } })} />
       </View>
 
       <View style={{ gap: 8, marginTop: 16 }}>

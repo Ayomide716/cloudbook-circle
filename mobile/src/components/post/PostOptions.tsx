@@ -1,5 +1,6 @@
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "@/components/Button";
@@ -229,6 +230,16 @@ export function PostOptions({
           {mine ? (
             <>
               <Row icon="Pencil" label="Edit post" onPress={() => setMode("edit")} />
+              {post.audience !== "friends" && (
+                <Row
+                  icon="Megaphone"
+                  label="Boost post"
+                  onPress={() => {
+                    close();
+                    router.push({ pathname: "/ads/new", params: { post: post.id } });
+                  }}
+                />
+              )}
               <Row
                 icon={post.audience === "friends" ? "Globe" : "Users"}
                 label={post.audience === "friends" ? "Change audience to Public" : "Change audience to Friends"}

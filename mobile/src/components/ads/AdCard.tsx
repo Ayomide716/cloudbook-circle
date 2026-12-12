@@ -2,7 +2,8 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Avatar } from "@/components/Avatar";
@@ -11,7 +12,8 @@ import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
-import { FeedVideo } from "@/components/post/FeedVideo";
+import { VideoFocus } from "@/components/post/FeedVideo";
+import { useAppActive } from "@/lib/screen-active";
 import { ctaLabel, domainOf, logAdEvent, openAd, type ShownAd } from "@/lib/ads";
 import { openProfile } from "@/lib/nav";
 import { setPlayer } from "@/lib/player-safe";
@@ -74,6 +76,62 @@ function AdMenu({ ad, open, onClose, onGone }: { ad: ShownAd; open: boolean; onC
   );
 }
 
+/**
+ * An ad's video. It plays muted by itself while it's the thing in view in the feed (or always, in
+ * a preview while that screen is open), loops, and a tap turns the sound on or off. It never opens
+ * the post video player, because an ad isn't a post.
+ */
+function AdVideo({ adId, uri, cover, preview }: { adId: string; uri: string; cover?: string | null; preview: boolean }) {
+  const { width } = useWindowDimensions();
+  const focus = useContext(VideoFocus);
+  const appActive = useAppActive();
+  const [screenOn, setScreenOn] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setScreenOn(true);
+      return () => setScreenOn(false);
+    }, [])
+  );
+  const [muted, setMuted] = useState(true);
+  const [ratio, setRatio] = useState(1);
+  const player = useVideoPlayer({ uri, useCaching: !uri.startsWith("file:") && !uri.startsWith("content:") }, (p) => {
+    p.loop = true;
+    p.muted = true;
+  });
+  const { status } = useEvent(player, "statusChange", { status: player.status });
+  useEffect(() => {
+    const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
+      const size = availableVideoTracks?.[0]?.size;
+      if (size?.width && size?.height) setRatio(Math.min(16 / 9, Math.max(4 / 5, size.width / size.height)));
+    });
+    return () => sub.remove();
+  }, [player]);
+  useEffect(() => {
+    setPlayer(player, "muted", muted);
+  }, [player, muted]);
+  const playing = appActive && screenOn && (preview || focus === undefined || focus === adId);
+  useEffect(() => {
+    try {
+      if (playing) player.play();
+      else player.pause();
+    } catch {
+      // Let go already.
+    }
+  }, [player, playing]);
+  const h = width / ratio;
+  return (
+    <PressableScale scaleTo={1} onPress={() => setMuted((m) => !m)} accessibilityLabel={muted ? "Turn sound on" : "Turn sound off"}>
+      <View style={{ width, height: h, backgroundColor: "#000" }}>
+        {!!cover && status !== "readyToPlay" && <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />}
+        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} surfaceType="textureView" />
+        <View style={styles.sound}>
+          <Icon name={muted ? "VolumeX" : "Volume2"} size={16} color="#fff" />
+        </View>
+      </View>
+    </PressableScale>
+  );
+}
+
 /** An ad in the feed: who it's from with Sponsored, the words, the pictures or video, and its button. */
 export function AdCard({ ad, preview = false }: { ad: ShownAd; preview?: boolean }) {
   const { colors } = useTheme();
@@ -88,7 +146,8 @@ export function AdCard({ ad, preview = false }: { ad: ShownAd; preview?: boolean
     logAdEvent(ad.id, "view");
   }, [ad.id, preview]);
   if (gone) return null;
-  const open = () => (preview ? undefined : openAd(ad, openProfile));
+  // In a preview the button works too (so you can check your link), but the tap isn't counted.
+  const open = () => openAd(ad, openProfile, !preview);
   const media = ad.media;
   const video = media.find((m) => m.type === "video");
   const images = media.filter((m) => m.type === "image");
@@ -122,7 +181,7 @@ export function AdCard({ ad, preview = false }: { ad: ShownAd; preview?: boolean
 
       <View style={{ marginHorizontal: -space.page }}>
         {video ? (
-          <FeedVideo postId={ad.id} uri={video.url} />
+          <AdVideo adId={ad.id} uri={video.url} cover={video.cover} preview={preview} />
         ) : images.length > 1 ? (
           <View>
             <ScrollView
@@ -173,7 +232,21 @@ export function AdCard({ ad, preview = false }: { ad: ShownAd; preview?: boolean
 }
 
 /** An ad between reels: the picture or video full screen, Sponsored, the words and a big button. */
-export function ReelAd({ ad, height, active, bottom, muted }: { ad: ShownAd; height: number; active: boolean; bottom: number; muted: boolean }) {
+export function ReelAd({
+  ad,
+  height,
+  active,
+  bottom,
+  muted,
+  preview = false,
+}: {
+  ad: ShownAd;
+  height: number;
+  active: boolean;
+  bottom: number;
+  muted: boolean;
+  preview?: boolean;
+}) {
   const { width } = useWindowDimensions();
   const [menu, setMenu] = useState(false);
   const [gone, setGone] = useState(false);
@@ -197,10 +270,10 @@ export function ReelAd({ ad, height, active, bottom, muted }: { ad: ShownAd; hei
   }, [active, player, video]);
   const logged = useRef(false);
   useEffect(() => {
-    if (!active || logged.current) return;
+    if (!active || preview || logged.current) return;
     logged.current = true;
     logAdEvent(ad.id, "view");
-  }, [active, ad.id]);
+  }, [active, ad.id, preview]);
 
   return (
     <View style={{ width, height, backgroundColor: "#000" }}>
@@ -234,7 +307,7 @@ export function ReelAd({ ad, height, active, bottom, muted }: { ad: ShownAd; hei
               </Text>
             </View>
             <View style={{ flex: 1 }} />
-            <PressableScale hitSlop={10} onPress={() => setMenu(true)} accessibilityLabel="Ad options">
+            <PressableScale hitSlop={10} onPress={() => !preview && setMenu(true)} accessibilityLabel="Ad options">
               <Icon name="MoreHorizontal" size={22} color="#fff" />
             </PressableScale>
           </View>
@@ -246,7 +319,7 @@ export function ReelAd({ ad, height, active, bottom, muted }: { ad: ShownAd; hei
               {ad.body}
             </Text>
           )}
-          <PressableScale scaleTo={0.97} onPress={() => openAd(ad, openProfile)} style={styles.reelCta} accessibilityRole="link">
+          <PressableScale scaleTo={0.97} onPress={() => openAd(ad, openProfile, !preview)} style={styles.reelCta} accessibilityRole="link">
             <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 15 }} color="#171512">
               {ctaLabel(ad.cta)}
             </Text>
@@ -264,6 +337,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
   ctaBar: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page, paddingVertical: 12 },
   ctaBtn: { paddingHorizontal: 16, height: 38, borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
+  sound: { position: "absolute", right: 12, bottom: 12, width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },
   dots: { flexDirection: "row", justifyContent: "center", gap: 5, paddingVertical: 8 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   menuRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 14 },

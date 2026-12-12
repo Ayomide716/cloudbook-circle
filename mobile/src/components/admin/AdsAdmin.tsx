@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AdStats, AdThumb, StatusPill } from "@/components/ads/AdBits";
+import { router } from "expo-router";
 import { AdCard } from "@/components/ads/AdCard";
 import { Button } from "@/components/Button";
 import { Chips } from "@/components/Chips";
@@ -126,6 +127,7 @@ function AdReviewSheet({ ad, onClose }: { ad: AdminAd | null; onClose: () => voi
             Link: {ad.link_url}
           </Text>
         )}
+        <Button label="See how it looks" icon="Eye" variant="soft" full onPress={() => router.push({ pathname: "/ads/preview", params: { id: ad.id } })} />
         <AdStats ad={ad} />
         {ad.reports > 0 && (
           <Text variant="body" color={colors.destructive}>
@@ -169,6 +171,9 @@ export function AdSettingsSection() {
   const [name, setName] = useState("");
   const [number, setNumber] = useState("");
   const [price, setPrice] = useState("");
+  const [pack3, setPack3] = useState("");
+  const [pack7, setPack7] = useState("");
+  const [boost, setBoost] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -177,6 +182,9 @@ export function AdSettingsSection() {
     setName(s.account_name ?? "");
     setNumber(s.account_number ?? "");
     setPrice(String(s.price_per_day));
+    setPack3(s.pack_3_days != null ? String(s.pack_3_days) : "");
+    setPack7(s.pack_7_days != null ? String(s.pack_7_days) : "");
+    setBoost(s.boost_per_day != null ? String(s.boost_per_day) : "");
     setNote(s.transfer_note ?? "");
   }, [s]);
   if (!s) {
@@ -187,8 +195,10 @@ export function AdSettingsSection() {
     );
   }
   const save = async (extra?: { card_payments?: boolean }) => {
-    const perDay = Number(price.replace(/[^0-9]/g, ""));
-    if (!extra && (!perDay || perDay < 100)) return toast.show("Set a daily price of at least ₦100", "error");
+    const num = (v: string) => Number(v.replace(/[^0-9]/g, ""));
+    const perDay = num(price);
+    const packs = s.pack_3_days != null ? { pack_3_days: num(pack3), pack_7_days: num(pack7), boost_per_day: num(boost) } : {};
+    if (!extra && [perDay, ...Object.values(packs)].some((n) => !n || n < 100)) return toast.show("Each price needs to be at least ₦100", "error");
     setBusy(true);
     try {
       await saveAdSettings(
@@ -197,6 +207,7 @@ export function AdSettingsSection() {
           account_name: name.trim() || null,
           account_number: number.replace(/\s/g, "") || null,
           price_per_day: perDay,
+          ...packs,
           transfer_note: note.trim() || null,
         }
       );
@@ -210,7 +221,21 @@ export function AdSettingsSection() {
   };
   return (
     <View style={[styles.box, { borderColor: colors.border }]}>
-      <Field label="Price per day (₦)" keyboardType="number-pad" value={price} onChangeText={setPrice} />
+      <Field label="1 day (₦)" keyboardType="number-pad" value={price} onChangeText={setPrice} />
+      {s.pack_3_days != null ? (
+        <>
+          <Field label="3 days (₦)" keyboardType="number-pad" value={pack3} onChangeText={setPack3} />
+          <Field label="7 days (₦)" keyboardType="number-pad" value={pack7} onChangeText={setPack7} />
+          <Field label="Boost a post, per day (₦)" keyboardType="number-pad" value={boost} onChangeText={setBoost} />
+          <Text variant="second" tone="muted">
+            Longer runs (14 and 30 days) cost what a day costs in the 7 day pack.
+          </Text>
+        </>
+      ) : (
+        <Text variant="second" tone="muted">
+          Run update 14's SQL file for the 3 and 7 day packs and Boost a post.
+        </Text>
+      )}
       <Field label="Bank" placeholder="Your bank's name" value={bank} onChangeText={setBank} />
       <Field label="Account name" value={name} onChangeText={setName} />
       <Field label="Account number" keyboardType="number-pad" value={number} onChangeText={setNumber} />

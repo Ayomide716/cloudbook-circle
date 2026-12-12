@@ -10,6 +10,7 @@ import { router } from "expo-router";
 import { useSyncExternalStore } from "react";
 import { registerPush, unregisterPush } from "./push";
 import { queryClient } from "./query";
+import { closeMini } from "./mini-player";
 import { supabase } from "./supabase";
 
 export type SavedAccount = {
@@ -112,6 +113,7 @@ async function leaveCurrent() {
 export async function arriveFresh() {
   // Live updates were listening as the last account; the screens open again as the new one.
   await supabase.removeAllChannels().catch(() => {});
+  closeMini();
   queryClient.clear();
   await AsyncStorage.removeItem("ember.cache.v1").catch(() => {});
   await rememberCurrent();

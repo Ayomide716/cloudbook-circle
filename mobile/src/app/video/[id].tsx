@@ -10,6 +10,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } fr
 import { scheduleOnRN } from "react-native-worklets";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
 import { FullVideo } from "@/components/video/FullVideo";
+import { closeMini, minimizeWatching } from "@/lib/mini-player";
 import { fetchPost, type FeedPage, type Post } from "@/lib/feed";
 import { useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
@@ -92,14 +93,20 @@ export default function VideoPlayer() {
       })
       .catch(() => {});
   };
+  // Closing it while it plays keeps it playing in the small player in a corner, as on YouTube.
   const close = useCallback(() => {
+    minimizeWatching();
     if (router.canGoBack()) router.back();
     else router.replace("/");
   }, []);
   useEffect(() => {
-    if (!wide) return;
+    // Opening a video full screen takes over from the small player.
+    closeMini();
+  }, []);
+  useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      toggleWide();
+      if (wide) toggleWide();
+      else close();
       return true;
     });
     return () => sub.remove();

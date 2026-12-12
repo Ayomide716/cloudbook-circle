@@ -10,6 +10,7 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { SplashOverlay } from "@/components/SplashOverlay";
 import { ConfirmProvider } from "@/components/Confirm";
 import { ToastProvider } from "@/components/Toast";
+import { MiniPlayer } from "@/components/video/MiniPlayer";
 import { UploadCorner } from "@/components/UploadCorner";
 import { CallProvider } from "@/lib/calls/CallProvider";
 import { ActiveCallHost, ReturnToCallBar } from "@/lib/calls/ActiveCall";
@@ -67,6 +68,7 @@ function RootLayout() {
                     <ActiveCallHost>
                       <Shell />
                       <ReturnToCallBar />
+                      <MiniPlayer />
                     </ActiveCallHost>
                   </CallProvider>
                 </ConfirmProvider>
@@ -168,6 +170,7 @@ function Shell() {
             <Stack.Screen name="ads/index" />
             <Stack.Screen name="ads/new" options={{ animation: "slide_from_bottom" }} />
             <Stack.Screen name="ads/[id]" />
+            <Stack.Screen name="ads/preview" options={{ animation: "slide_from_bottom" }} />
             <Stack.Screen name="archive" />
             <Stack.Screen name="hashtag/[tag]" />
             <Stack.Screen name="create/[kind]" />

@@ -4,7 +4,9 @@
  * label in the feed and in Reels to the people they're meant for. Admins' own ads are free.
  */
 import { useQuery } from "@tanstack/react-query";
+import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
+import { Linking } from "react-native";
 import { supabase } from "./supabase";
 
 export type AdMedia = { url: string; type: "image" | "video"; cover?: string | null };
@@ -36,6 +38,8 @@ export type ShownAd = {
   cta: Cta;
   link_url: string | null;
   media: AdMedia[];
+  /** Set when the ad is a boosted post: with no link, its button opens that post. */
+  boost_post_id?: string | null;
 };
 
 /** Your own ad, with its state. */
@@ -60,16 +64,24 @@ export type MyAd = {
   views: number;
   clicks: number;
   created_at: string;
+  boost_post_id?: string | null;
 };
 
 export type AdSettings = {
   bank_name: string | null;
   account_name: string | null;
   account_number: string | null;
+  /** The 1 day price. */
   price_per_day: number;
+  pack_3_days?: number;
+  pack_7_days?: number;
+  boost_per_day?: number;
   transfer_note: string | null;
   card_payments: boolean;
 };
+
+/** The day packs offered, longest last. */
+export const PACK_DAYS = [1, 3, 7, 14, 30];
 
 export const STATUS: Record<AdStatus, { label: string; tone: "muted" | "primary" | "success" | "danger" }> = {
   pending_payment: { label: "Waiting for payment", tone: "primary" },
@@ -111,10 +123,23 @@ export function logAdEvent(ad: string, kind: "view" | "click" | "hide" | "report
   );
 }
 
-/** Opens the advertiser's link (and counts the tap). */
-export async function openAd(ad: Pick<ShownAd, "id" | "link_url" | "owner_id">, openProfile: (id: string) => void) {
-  logAdEvent(ad.id, "click");
-  if (ad.link_url) await WebBrowser.openBrowserAsync(ad.link_url).catch(() => {});
+/**
+ * The ad's button: the advertiser's link, or the boosted post, or their profile (and counts the
+ * tap). The link opens in the in-app browser; if the phone has none, in the phone's own browser.
+ */
+export async function openAd(
+  ad: Pick<ShownAd, "id" | "link_url" | "owner_id" | "boost_post_id">,
+  openProfile: (id: string) => void,
+  count = true
+) {
+  if (count) logAdEvent(ad.id, "click");
+  if (ad.link_url && /^https:\/\//i.test(ad.link_url)) {
+    try {
+      await WebBrowser.openBrowserAsync(ad.link_url);
+    } catch {
+      await Linking.openURL(ad.link_url).catch(() => {});
+    }
+  } else if (ad.boost_post_id) router.push({ pathname: "/post/[id]", params: { id: ad.boost_post_id } });
   else openProfile(ad.owner_id);
 }
 
@@ -169,6 +194,7 @@ export type AdInput = {
   audience: AdAudience;
   starts_at: string;
   ends_at: string | null;
+  boost_post_id?: string | null;
 };
 
 export async function createAd(input: AdInput): Promise<MyAd> {
@@ -187,10 +213,46 @@ export async function deleteAd(id: string) {
   if (error) throw error;
 }
 
-/** The price for these dates, as the server works it out (daily price × days). */
-export function priceFor(perDay: number, start: Date, end: Date) {
+/**
+ * The price for these dates, worked out the same way as on the server (which has the last word):
+ * a boost is its daily price times the days; other ads use the 1, 3 and 7 day packs, and longer
+ * runs cost what a day costs in the 7 day pack.
+ */
+export function priceFor(s: AdSettings, start: Date, end: Date, boost = false) {
   const days = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / 86_400_000));
-  return { days, total: perDay * days };
+  const p3 = s.pack_3_days ?? s.price_per_day * 3;
+  const p7 = s.pack_7_days ?? s.price_per_day * 7;
+  const total = boost
+    ? (s.boost_per_day ?? 500) * days
+    : days >= 7
+      ? Math.ceil((p7 * days) / 7)
+      : days >= 3
+        ? Math.ceil((p3 * days) / 3)
+        : s.price_per_day * days;
+  return { days, total, perDay: Math.round(total / days) };
+}
+
+/** Roughly how many people may see an ad: counted on the server from people active this week. */
+export function useReachEstimate(audience: AdAudience, days: number | null, enabled = true) {
+  return useQuery({
+    queryKey: ["ad-reach", JSON.stringify(audience), days],
+    enabled,
+    staleTime: 5 * 60_000,
+    placeholderData: (prev) => prev,
+    queryFn: async (): Promise<{ matched: number; low: number; high: number } | null> => {
+      const { data, error } = await supabase.rpc("ad_reach_estimate" as never, { _audience: audience, _days: days ?? 30 } as never);
+      if (error) return null;
+      const row = (Array.isArray(data) ? data[0] : data) as { matched: number; low: number; high: number } | undefined;
+      return row ? { matched: Number(row.matched), low: Number(row.low), high: Number(row.high) } : null;
+    },
+  });
+}
+
+/** "About 300 to 800 people", or a plain line when the group is small. */
+export function reachLabel(r: { matched: number; low: number; high: number } | null | undefined) {
+  if (!r) return null;
+  if (r.matched === 0) return "Fewer than 20 people right now. Try more places or fewer interests.";
+  return `About ${r.low.toLocaleString("en-NG")} to ${r.high.toLocaleString("en-NG")} people`;
 }
 
 /**

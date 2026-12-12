@@ -19,10 +19,13 @@ import {
   createAd,
   CTAS,
   naira,
+  PACK_DAYS,
   priceFor,
+  reachLabel,
   updateAd,
   useAd,
   useAdSettings,
+  useReachEstimate,
   type AdMedia,
   type Cta,
   type ShownAd,
@@ -30,6 +33,7 @@ import {
 import { friendlyError } from "@/lib/errors";
 import { preparePhoto, uploadMedia, uploadPhoto } from "@/lib/media";
 import { useMyProfile } from "@/lib/session";
+import { supabase } from "@/lib/supabase";
 import { coverOf } from "@/lib/uploads";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -38,15 +42,17 @@ import { fonts, radius, space } from "@/theme/tokens";
 type Picked = { uri: string; type: "image" | "video"; width: number; height: number; mime: string; remote?: boolean; cover?: string | null };
 type Step = 0 | 1 | 2 | 3;
 const STEPS = ["Your ad", "Who sees it", "When it runs", "Check and submit"];
-const LENGTHS = [1, 3, 7, 14, 30];
 const PLACES = ["Lagos", "Abuja", "Port Harcourt", "Ibadan", "Kano", "Benin City", "Enugu", "Accra", "London"];
 const INTERESTS = ["Food", "Fashion", "Music", "Football", "Tech", "Beauty", "Business", "Travel", "Events", "Fitness"];
 const VIDEO_MAX = 60;
 
 /** Make an ad, or change one of yours, in four short steps with a live preview. */
 export default function NewAd() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, post } = useLocalSearchParams<{ id?: string; post?: string }>();
   const editing = useAd(id).data;
+  // Boosting one of your posts: its words and pictures become the ad.
+  const boostId = editing ? (editing.boost_post_id ?? null) : (post ?? null);
+  const boosting = !!boostId;
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const toast = useToast();
@@ -89,6 +95,29 @@ export default function NewAd() {
     if (editing.ends_at) setDays(Math.max(1, Math.round((Date.parse(editing.ends_at) - Date.parse(editing.starts_at)) / 86_400_000)));
     else setDays(null);
   }, [editing]);
+
+  useEffect(() => {
+    if (editing || !post) return;
+    let live = true;
+    (async () => {
+      const { data } = await supabase.from("posts").select("id, content, image_url, image_urls, video_url").eq("id", post).maybeSingle();
+      if (!live || !data) return;
+      const row = data as { content: string | null; image_url: string | null; image_urls: string[] | null; video_url: string | null };
+      const pics = row.image_urls?.length ? row.image_urls : row.image_url ? [row.image_url] : [];
+      const picked: Picked[] = row.video_url
+        ? [{ uri: row.video_url, type: "video", width: 1080, height: 1080, mime: "", remote: true, cover: pics[0] ?? null }]
+        : pics.slice(0, 5).map((u) => ({ uri: u, type: "image" as const, width: 1080, height: 1080, mime: "", remote: true }));
+      setMedia(picked);
+      const words = (row.content ?? "").trim();
+      setBody(words.slice(0, 500));
+      const first = words.split("\n")[0].trim();
+      setHeadline(first.length >= 2 ? first.slice(0, 80) : "See my post");
+      setDays(3);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [editing, post]);
   const locked = !!editing?.paid_at && !editing.admin_free;
 
   const start = useMemo(() => {
@@ -100,7 +129,9 @@ export default function NewAd() {
     return d;
   }, [startDay]);
   const end = days ? new Date(start.getTime() + days * 86_400_000) : null;
-  const price = settings && end ? priceFor(settings.price_per_day, start, end) : null;
+  const price = settings && end ? priceFor(settings, start, end, boosting) : null;
+  const audience = { locations: places, age_min: ageMin, age_max: ageMax, interests };
+  const reach = useReachEstimate(audience, days, step >= 1);
 
   const preview: ShownAd = {
     id: "preview",
@@ -113,6 +144,7 @@ export default function NewAd() {
     cta,
     link_url: link.trim() || null,
     media: media.map((m) => ({ url: m.uri, type: m.type, cover: m.cover })),
+    boost_post_id: boostId,
   };
 
   const pickPhotos = async () => {
@@ -205,6 +237,7 @@ export default function NewAd() {
         },
         starts_at: start.toISOString(),
         ends_at: end ? end.toISOString() : null,
+        ...(boosting && !editing ? { boost_post_id: boostId } : {}),
       };
       if (editing) {
         await updateAd(editing.id, locked ? { ...input, starts_at: undefined, ends_at: undefined } : input);
@@ -244,7 +277,7 @@ export default function NewAd() {
       <View style={[styles.bar, { paddingTop: insets.top + 6, borderColor: colors.border }]}>
         <IconButton icon={step ? "ChevronLeft" : "X"} label={step ? "Back" : "Close"} variant="plain" onPress={() => (step ? setStep((s) => (s - 1) as Step) : router.back())} />
         <View style={{ flex: 1, alignItems: "center" }}>
-          <Text variant="name">{editing ? "Change your ad" : "Create an ad"}</Text>
+          <Text variant="name">{editing ? "Change your ad" : boosting ? "Boost your post" : "Create an ad"}</Text>
           <Text variant="second" tone="muted">
             Step {step + 1} of 4 · {STEPS[step]}
           </Text>
@@ -401,6 +434,8 @@ export default function NewAd() {
               </View>
             </View>
 
+            <ReachBox label={reachLabel(reach.data)} days={days} loading={reach.isLoading} />
+
             <View style={{ gap: 8 }}>
               <Text style={styles.label}>Where it shows</Text>
               <View style={styles.wrap}>
@@ -433,9 +468,17 @@ export default function NewAd() {
                 <View style={{ gap: 8 }}>
                   <Text style={styles.label}>Runs for</Text>
                   <View style={styles.wrap}>
-                    {LENGTHS.map((n) => chip(n === 1 ? "1 day" : `${n} days`, days === n, () => setDays(n), `l${n}`))}
+                    {PACK_DAYS.map((n) => {
+                      const cost = settings && !admin ? naira(priceFor(settings, start, new Date(start.getTime() + n * 86_400_000), boosting).total) : null;
+                      return chip(`${n === 1 ? "1 day" : `${n} days`}${cost ? ` · ${cost}` : ""}`, days === n, () => setDays(n), `l${n}`);
+                    })}
                     {admin && chip("No end", days === null, () => setDays(null), "noend")}
                   </View>
+                  {!admin && !boosting && settings && (
+                    <Text variant="second" tone="muted">
+                      Longer packs cost less a day: {naira(priceFor(settings, start, new Date(start.getTime() + 7 * 86_400_000)).perDay)} a day on 7 days.
+                    </Text>
+                  )}
                 </View>
               </>
             )}
@@ -454,12 +497,13 @@ export default function NewAd() {
                   </Text>
                   <Text style={{ fontFamily: fonts.sansBold, fontSize: 28 }}>{price ? naira(price.total) : "…"}</Text>
                   <Text variant="second" tone="muted">
-                    {settings ? `${naira(settings.price_per_day)} a day × ${price?.days ?? days ?? 0} days. ` : ""}By bank transfer
+                    {price ? `${naira(price.perDay)} a day for ${price.days === 1 ? "1 day" : `${price.days} days`}. ` : ""}By bank transfer
                     {settings?.card_payments ? " or card" : ""}. It shows once it's paid and approved.
                   </Text>
                 </>
               )}
             </View>
+            <ReachBox label={reachLabel(reach.data)} days={days} loading={reach.isLoading} />
           </Animated.View>
         )}
 
@@ -475,6 +519,7 @@ export default function NewAd() {
               <Summary label="Age" value={ageMin == null && ageMax == null ? "Any age" : `${ageLabel(ageMin, "Any")} to ${ageLabel(ageMax, "any")}`} />
               <Summary label="Interests" value={interests.length ? interests.join(", ") : "Anyone"} />
               <Summary label="Runs" value={end ? `${start.toLocaleDateString(undefined, { day: "numeric", month: "short" })} to ${end.toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "Until you stop it"} />
+              <Summary label="Reach" value={reachLabel(reach.data) ? `${reachLabel(reach.data)} (an estimate)` : "…"} />
               <Summary label="Price" value={admin ? "Free (admin)" : price ? naira(price.total) : "…"} />
             </View>
             <Text variant="second" tone="muted">
@@ -498,6 +543,25 @@ export default function NewAd() {
         )}
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+/** The estimated reach, updated as you change who sees the ad. */
+function ReachBox({ label, days, loading }: { label: string | null; days: number | null; loading: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.priceBox, { backgroundColor: colors.secondary, flexDirection: "row", alignItems: "center", gap: 12 }]}>
+      <Icon name="Users" size={22} color={colors.primary} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="second" tone="muted">
+          Estimated reach{days ? ` over ${days === 1 ? "1 day" : `${days} days`}` : ""}
+        </Text>
+        <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 16 }}>{label ?? (loading ? "Working it out…" : "Not available yet")}</Text>
+        <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
+          An estimate from people who used Ember this week. You'll see real views and taps once it runs.
+        </Text>
+      </View>
+    </View>
   );
 }
 

@@ -23,7 +23,8 @@ import { deleteReel, fetchReel, onReelPosted, setReelLike, takeJustPosted, useRe
 import { useUserId } from "@/lib/session";
 import { Text } from "@/components/Text";
 import { useScreenActive } from "@/lib/screen-active";
-import { usePipMode } from "@/lib/pip";
+import { VideoView } from "expo-video";
+import { pipShape, usePipMode, usePlayingReel } from "@/lib/pip";
 import { nativeCalls } from "../../../modules/ember-calls";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon } from "@/icons/Icon";
@@ -200,11 +201,14 @@ export default function Reels() {
   }, [height]);
   // The floating window is offered only while a reel is up and nothing is open over it.
   const canPip = onReels && reels.length > 0 && !commentsFor && !menuFor;
+  // The window takes the playing reel's own shape (upright, square or wide).
+  const playingReel = usePlayingReel();
+  const [pw, ph] = pipShape(playingReel?.ratio);
   useEffect(() => {
     if (!canPip) return;
-    nativeCalls.autoPip(true, 9, 16);
+    nativeCalls.autoPip(true, pw, ph);
     return () => nativeCalls.autoPip(false);
-  }, [canPip]);
+  }, [canPip, pw, ph]);
 
   const toggleMute = useCallback(() => {
     setMuted((m) => !m);
@@ -358,6 +362,12 @@ export default function Reels() {
           onClose={() => setCommentsFor(null)}
           onAdded={() => commentsFor && update(commentsFor.id, (r) => ({ ...r, comments: r.comments + 1 }))}
         />
+      )}
+      {/* In the floating window: only the video, edge to edge, like YouTube and TikTok. */}
+      {pip && playingReel && (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: "#000", zIndex: 100 }]} pointerEvents="none">
+          <VideoView player={playingReel.player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} surfaceType="textureView" />
+        </View>
       )}
     </View>
   );
