@@ -5,7 +5,7 @@
  */
 import { router, usePathname } from "expo-router";
 import { createContext, memo, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { AppState, StyleSheet } from "react-native";
 import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PressableScale } from "@/components/PressableScale";
@@ -35,6 +35,17 @@ export function ActiveCallHost({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<{ call: ActiveCall; s: Session } | null>(null);
   const report = useCallback((v: { call: ActiveCall; s: Session } | null) => setSession(v), []);
   const live = active && me ? session : null;
+  // No call on: make sure Android's ongoing-call service isn't left running (for example after
+  // Ember restarted for an update in the middle of one). Checked now and each time Ember comes back.
+  const onCall = !!active;
+  useEffect(() => {
+    if (onCall) return;
+    nativeCalls.stopOngoing();
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active") nativeCalls.stopOngoing();
+    });
+    return () => sub.remove();
+  }, [onCall]);
   return (
     <SessionContext.Provider value={live && live.call.key === active?.key ? live : null}>
       {active && me && <CallRunner key={active.key} call={active} me={me} onEnd={endCall} report={report} />}
@@ -101,4 +112,3 @@ const styles = StyleSheet.create({
   bar: { height: 34, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16 },
   text: { fontFamily: fonts.sansSemiBold, fontSize: 14, flexShrink: 1 },
 });
-

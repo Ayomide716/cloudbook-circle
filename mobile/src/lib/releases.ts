@@ -17,6 +17,7 @@ export const RELEASES: Release[] = [
       "Joined before Ember asked for your birthday or where you live? A card on Home lets you add what's missing, one thing at a time",
       "Swiping a full screen video away now just closes it. To keep watching in a corner, tap the new mini player button",
       "Only one video plays at a time: starting another one closes the mini player",
+      'Fixed: the "Ember is running" notice could stay after an upload, a call or screen sharing had ended',
       "Ads paid by card or transfer through Flutterwave start running as soon as the payment is confirmed",
       "After paying, you land back on your ad in Ember, not on the website",
       "Help with a payment? Email support from Settings, or from your ad's page",

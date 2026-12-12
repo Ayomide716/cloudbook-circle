@@ -5,7 +5,7 @@
  */
 import { transfers as native } from "../../modules/ember-media";
 
-type Job = { kind: "up" | "down"; pct: number };
+type Job = { kind: "up" | "down"; pct: number; at: number };
 const jobs = new Map<string, Job>();
 let running = false;
 let last = 0;
@@ -47,7 +47,7 @@ function schedule() {
 }
 
 export function transferStart(key: string, kind: "up" | "down") {
-  jobs.set(key, { kind, pct: 0 });
+  jobs.set(key, { kind, pct: 0, at: Date.now() });
   // Start at once: Android only lets the service start while Ember is on screen.
   render();
 }
@@ -56,10 +56,28 @@ export function transferProgress(key: string, pct: number) {
   const j = jobs.get(key);
   if (!j) return;
   j.pct = Math.min(1, Math.max(0, pct));
+  j.at = Date.now();
   schedule();
 }
 
 export function transferEnd(key: string) {
   if (!jobs.delete(key)) return;
   schedule();
+}
+
+/** A job that hasn't moved for this long is taken as gone (its screen closed or it failed quietly). */
+const STUCK_MS = 15 * 60_000;
+
+/**
+ * Makes sure Android's "keeps going" notice isn't left behind: when Ember opens, comes back to the
+ * screen, or nothing is uploading or downloading, the background service is stopped. The service
+ * can outlive what started it (Ember restarting for an update, a job that failed without saying).
+ */
+export function sweepTransfers() {
+  const now = Date.now();
+  for (const [key, j] of jobs) if (now - j.at > STUCK_MS) jobs.delete(key);
+  if (!jobs.size) {
+    running = false;
+    native.stop();
+  } else render();
 }

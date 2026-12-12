@@ -22,6 +22,17 @@ import type { ActiveCall, CallEndReason } from "./CallProvider";
 import { iceServers, loadIceServers } from "./ice";
 import { callRoom, freshChannel, pushRing, ring } from "./signal";
 
+/** Stops a track and lets the phone go of it (a stopped screen track still keeps Android sharing). */
+function releaseTrack(t: MediaStreamTrack | null | undefined) {
+  if (!t) return;
+  try {
+    t.stop();
+    (t as unknown as { release?: () => void }).release?.();
+  } catch {
+    // Already let go.
+  }
+}
+
 type MediaState = { audio: boolean; video: boolean; screen: boolean };
 type SignalBody =
   | { type: "offer" | "answer"; payload: { type: string; sdp: string } }
@@ -91,7 +102,8 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
   const cleanup = useCallback(() => {
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
-    screenTrack.current?.stop();
+    // Released, not only stopped: releasing is what stops Android's screen sharing service.
+    releaseTrack(screenTrack.current);
     screenTrack.current = null;
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current?.release();
@@ -371,7 +383,7 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
   const stopSharing = useCallback(async () => {
     const st = screenTrack.current;
     screenTrack.current = null;
-    st?.stop();
+    releaseTrack(st);
     setSharing(false);
     const cam = stream.current?.getVideoTracks()[0] ?? null;
     await videoSender()

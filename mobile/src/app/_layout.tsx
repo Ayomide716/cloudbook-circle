@@ -31,6 +31,7 @@ import { AppLock } from "@/components/AppLock";
 import { setViewer } from "@/lib/views";
 import { Alert } from "react-native";
 import { preloadSounds } from "@/lib/sounds";
+import { startBackgroundSweep } from "@/lib/background-sweep";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 
 // The plain system launch screen stays up until the fonts are in; then the "ember." splash takes over.
@@ -51,6 +52,7 @@ function RootLayout() {
 
   useEffect(() => {
     preloadSounds();
+    startBackgroundSweep();
     return watchForUpdates();
   }, []);
 

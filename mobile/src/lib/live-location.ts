@@ -16,7 +16,13 @@ export const LIVE_DURATIONS = [
   { minutes: 480, label: "8 hours" },
 ];
 
-type Active = { id: string; other: string; until: number; watch: Location.LocationSubscription | null; timer: ReturnType<typeof setTimeout> };
+type Active = {
+  id: string;
+  other: string;
+  until: number;
+  watch: Location.LocationSubscription | null;
+  timer: ReturnType<typeof setTimeout>;
+};
 let active: Active | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -24,6 +30,9 @@ const emit = () => listeners.forEach((l) => l());
 liveLocation.onStop(() => {
   stopLive().catch(() => {});
 });
+
+/** Whether a live location share is on right now (in this run of Ember). */
+export const isSharingLive = () => !!active && active.until > Date.now();
 
 let snapshot: { other: string; until: number; id: string } | null = null;
 // useSyncExternalStore needs the same object while nothing changed.
@@ -66,18 +75,20 @@ export async function startLive(me: string, other: string, otherName: string, mi
   // Keeps Ember allowed to follow you with the screen off.
   liveLocation.start(`With ${otherName.split(" ")[0] || "your friend"}`, until);
   let last = 0;
-  const watch = await Location.watchPositionAsync(
-    { accuracy: Location.Accuracy.High, timeInterval: 15_000, distanceInterval: 20 },
-    (p) => {
-      if (Date.now() - last < 10_000) return;
-      last = Date.now();
-      supabase
-        .from("live_locations")
-        .update({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy ?? null, updated_at: new Date().toISOString() })
-        .eq("id", id)
-        .then(() => {});
-    }
-  ).catch(() => null);
+  const watch = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 15_000, distanceInterval: 20 }, (p) => {
+    if (Date.now() - last < 10_000) return;
+    last = Date.now();
+    supabase
+      .from("live_locations")
+      .update({
+        lat: p.coords.latitude,
+        lng: p.coords.longitude,
+        accuracy: p.coords.accuracy ?? null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .then(() => {});
+  }).catch(() => null);
   const timer = setTimeout(() => {
     stopLive(false).catch(() => {});
   }, until - Date.now());
@@ -107,7 +118,11 @@ export function useLiveRow(id: string) {
     queryKey: ["live-location", id],
     staleTime: 10_000,
     queryFn: async (): Promise<LiveRow | null> => {
-      const { data } = await supabase.from("live_locations").select("lat, lng, updated_at, expires_at, stopped, user_id").eq("id", id).maybeSingle();
+      const { data } = await supabase
+        .from("live_locations")
+        .select("lat, lng, updated_at, expires_at, stopped, user_id")
+        .eq("id", id)
+        .maybeSingle();
       return data ?? null;
     },
   });
