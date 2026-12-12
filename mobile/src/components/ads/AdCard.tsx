@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react-native";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEvent } from "expo";
@@ -118,12 +119,24 @@ function AdVideo({ adId, uri, cover, preview }: { adId: string; uri: string; cov
       // Let go already.
     }
   }, [player, playing]);
+  // A video the phone can't play says so (and tells us), instead of sitting on a still.
+  const failed = status === "error";
+  useEffect(() => {
+    if (failed) Sentry.captureMessage("Ad video can't play", { level: "warning", extra: { adId, uri: uri.slice(0, 200) } });
+  }, [failed, adId, uri]);
   const h = width / ratio;
   return (
     <PressableScale scaleTo={1} onPress={() => setMuted((m) => !m)} accessibilityLabel={muted ? "Turn sound on" : "Turn sound off"}>
       <View style={{ width, height: h, backgroundColor: "#000" }}>
         {!!cover && status !== "readyToPlay" && <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />}
         <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} surfaceType="textureView" />
+        {failed && (
+          <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" }]}>
+            <Text variant="second" color="#fff">
+              This video can't play on this phone
+            </Text>
+          </View>
+        )}
         <View style={styles.sound}>
           <Icon name={muted ? "VolumeX" : "Volume2"} size={16} color="#fff" />
         </View>
