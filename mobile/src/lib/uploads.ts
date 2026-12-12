@@ -38,6 +38,8 @@ type Job = Upload & {
   uploadCover: boolean;
   /** Keep only this part, in seconds. */
   trim?: { start: number; end: number };
+  /** Bits a second for the shrunk video (stories use less). */
+  bitrate?: number;
   file?: Promise<{ url: string; coverUrl: string | null }>;
   save?: Save;
 };
@@ -76,7 +78,7 @@ async function work(j: Job) {
   try {
     const cut = j.trim ? await trimVideo(j.uri, j.trim.start * 1000, j.trim.end * 1000) : j.uri;
     step = "compress";
-    const small = await compressVideo(cut);
+    const small = await compressVideo(cut, j.bitrate);
     step = "upload";
     return await send(j, small);
   } catch (e) {
@@ -140,6 +142,7 @@ export function startUpload(opts: {
   cover?: string | null;
   uploadCover?: boolean;
   trim?: { start: number; end: number };
+  bitrate?: number;
 }) {
   const id = `u${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
   const j: Job = {
@@ -150,6 +153,7 @@ export function startUpload(opts: {
     cover: opts.cover ?? null,
     uploadCover: !!opts.uploadCover,
     trim: opts.trim,
+    bitrate: opts.bitrate,
     state: "preparing",
     progress: 0,
     posting: false,

@@ -26,7 +26,7 @@ const PLACES: { label: string; icon: SolarName; href?: string }[] = [
   // Pages is hidden for now (Dec 11): the screens and the data stay, ready to come back.
   { label: "Watch", icon: "MonitorPlay", href: "/watch" },
   { label: "Offline videos", icon: "Download", href: "/offline" },
-  { label: "Explore", icon: "Compass", href: "/search" },
+  { label: "Explore", icon: "Compass", href: "/explore" },
 ];
 
 /** Menu: your profile, one grid of places, then Settings. */

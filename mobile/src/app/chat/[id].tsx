@@ -9,7 +9,7 @@ import { isOnline } from "@/lib/presence";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { albumable, Bubble } from "@/components/chat/Bubble";
-import { AttachSheet, PhotoPicker, type AttachResult, type PickerStart } from "@/components/chat/AttachPicker";
+import { AttachSheet, type AttachResult } from "@/components/chat/AttachPicker";
 import { MediaSheet, MuteSheet, NicknameSheet, SearchSheet, ThemeSheet } from "@/components/chat/ChatExtras";
 import { HoldMenu, type HoldAction } from "@/components/chat/HoldMenu";
 import { EmberShareSheet } from "@/components/reshare/EmberShareSheet";
@@ -266,9 +266,8 @@ export default function Chat() {
     thread.send({ content, image_url, reply_to: reply }).catch((e) => toast.show((e as Error).message, "error"));
   };
 
-  // The paperclip: the attach sheet, then the full picker (see AttachPicker).
+  // The paperclip: the attach sheet, which sends what you pick straight away (see AttachPicker).
   const [attach, setAttach] = useState(false);
-  const [picker, setPicker] = useState<PickerStart | null>(null);
   const sendAttach = ({ items, caption, hd, once }: AttachResult) => {
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
@@ -969,10 +968,9 @@ export default function Chat() {
       <AttachSheet
         open={attach}
         onClose={() => setAttach(false)}
-        onPicker={(start) => setTimeout(() => setPicker(start), 200)}
+        onSend={(items) => sendAttach({ items, caption: "", hd: prefs.chatHd, once: false })}
         onStickers={() => setTimeout(() => setPanel(true), 200)}
       />
-      <PhotoPicker start={picker} onClose={() => setPicker(null)} onSend={sendAttach} />
       <MediaViewer item={viewing} onClose={() => setViewing(null)} />
       <Sheet open={sendMenu} onClose={() => setSendMenu(false)} height="fit">
         <View style={{ paddingHorizontal: space.page, gap: 4 }}>

@@ -110,6 +110,7 @@ function Shell() {
             <Stack.Screen name="notifications" />
             <Stack.Screen name="saved" />
             <Stack.Screen name="search" options={{ animation: "fade" }} />
+            <Stack.Screen name="explore" />
             <Stack.Screen name="settings/index" />
             <Stack.Screen name="settings/profile" />
             <Stack.Screen name="settings/about" />

@@ -2,11 +2,29 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 7;
+export const CURRENT_UPDATE = 8;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 8,
+    date: "Dec 12, 2026",
+    title: "Faster everywhere, and a real Explore",
+    highlights: [
+      "Screens slide open in half the time, and chats open with your last messages already there",
+      "Stories load faster: a preview shows at once, the next story gets ready while you watch, and your own story plays from your phone",
+      "Explore: trending hashtags, people you may know, and popular photos, reels and Watch videos",
+      "Posts with several photos swipe sideways in the feed, with dots underneath",
+      "Full-screen videos have the same like, comment and share buttons as photos",
+      "The paperclip: tap recent photos and videos to pick them and send, or open Gallery and send straight away",
+      "Your new reels show at the top of For You, and in Friends",
+      "Reels you were watching stay put when you come back, so they play from your phone",
+      "Reels only move to the next one by themselves when Auto scroll is on",
+      "Holding a message no longer stretches it, and replies show the quoted message properly",
+      "The list of who saw your story opens smaller, and you can drag it up",
+    ],
+  },
   {
     update: 7,
     date: "Dec 12, 2026",

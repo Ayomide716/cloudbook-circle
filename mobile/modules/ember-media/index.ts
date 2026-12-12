@@ -21,10 +21,11 @@ export async function trimVideo(uri: string, startMs: number, endMs: number): Pr
  * usually 5 to 10 times smaller than a phone's own recording. A video that's already that
  * small, a build without the encoder, or any problem: the original goes up instead.
  */
-export async function compressVideo(uri: string): Promise<string> {
+/** 720p at 2.5 Mbit/s by default; stories use a lighter 1.5 Mbit/s, as WhatsApp's status does. */
+export async function compressVideo(uri: string, bitrate = 2_500_000): Promise<string> {
   if (!native?.compressVideo) return uri;
   try {
-    return await native.compressVideo(uri, 720, 2_500_000);
+    return await native.compressVideo(uri, 720, bitrate);
   } catch {
     return uri;
   }

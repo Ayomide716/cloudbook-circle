@@ -153,6 +153,7 @@ export default function NewStory() {
           folder: "post-videos",
           cover,
           trim: tooLong ? { start: 0, end: STORY_VIDEO_MAX } : undefined,
+          bitrate: 1_500_000,
         });
         const words = caption;
         const over = hasOverlay ? overlay : null;
