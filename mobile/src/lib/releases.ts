@@ -1,0 +1,93 @@
+/**
+ * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
+ * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
+ */
+export const CURRENT_UPDATE = 7;
+
+export type Release = { update: number; date: string; title: string; highlights: string[] };
+
+export const RELEASES: Release[] = [
+  {
+    update: 7,
+    date: "Dec 12, 2026",
+    title: "Chats you can make your own",
+    highlights: [
+      "A new way to send photos: tap the paperclip for Gallery, Camera and your recent photos, pick several, add a caption, send in HD",
+      "Photos sent together show as one album, with a thin frame and the time on the photo",
+      "Each chat has its own theme colour, wallpaper, mute, search, shared photos and links, and a nickname only you see",
+      "Chat settings in one place, from the gear on Chats: read receipts, last seen, typing, notifications and media",
+      "Smoother voice recording",
+      "Groups: only members can post, and admins can choose who posts and approve posts first",
+      "Watch videos and story archive tiles show a picture from the video",
+      "This page: what's new and which update you're on",
+    ],
+  },
+  {
+    update: 6,
+    date: "Dec 12, 2026",
+    title: "Groups fixed",
+    highlights: ["Groups no longer go blank after a second", "Clearer crash reports, so problems get fixed faster"],
+  },
+  {
+    update: 5,
+    date: "Dec 12, 2026",
+    title: "View once, Watch and hashtags",
+    highlights: [
+      "View once photos, videos, voice messages and texts",
+      "A new voice message panel: pause, listen back, delete or send",
+      "Tap a chat photo or video to see it full screen",
+      "Posts can be for everyone or friends only",
+      "Watch looks like YouTube, with likes, comments and Up next",
+      "Hashtags work everywhere: tap one to see its posts, reels and videos",
+      "Undo after removing a post or reel",
+      "Double-tap a video in the feed to like it, and photos keep their shape",
+    ],
+  },
+  {
+    update: 4,
+    date: "Dec 12, 2026",
+    title: "Smoother reels and safer Ember",
+    highlights: [
+      "Reels reworked: covers until the video starts, no more stuck pauses",
+      "Reactions: slide to a face and let go to pick it",
+      "A soft chime while a call rings",
+      "Sheets swipe down to close",
+      "Admin tools to keep Ember safe",
+    ],
+  },
+  {
+    update: 3,
+    date: "Dec 12, 2026",
+    title: "Polls and comments",
+    highlights: ["Vote in your own story poll and see who voted", "A better comments sheet", "Reels pause and play on their own as you move around"],
+  },
+  {
+    update: 2,
+    date: "Dec 12, 2026",
+    title: "Reels and more",
+    highlights: [
+      "A Reels ⋯ menu with auto scroll, speed and clear display",
+      "Your new reel opens on its own once it's up",
+      "Covers for Watch videos",
+      "Voice note and photo preview fixes, and calmer vibrations",
+    ],
+  },
+  {
+    update: 1,
+    date: "Dec 12, 2026",
+    title: "First update",
+    highlights: ["Stories fill the screen", "Story photo picker and reel delete fixed"],
+  },
+];
+
+/** What Ember does, in a few lines, for the About page. */
+export const FEATURES: { icon: string; title: string; body: string }[] = [
+  { icon: "Home", title: "Feed", body: "Posts from friends and people you follow, with photos, videos, polls and hashtags" },
+  { icon: "Film", title: "Reels", body: "Short videos you swipe through, with likes, comments and speed" },
+  { icon: "MonitorPlay", title: "Watch", body: "Longer videos, saved for offline when you want" },
+  { icon: "MessageCircle", title: "Chats", body: "Messages, voice notes, photos, view once, themes and wallpapers" },
+  { icon: "Phone", title: "Calls", body: "Voice and video calls, one to one or with a group" },
+  { icon: "Sparkles", title: "Stories", body: "Photos, videos, text and polls that last a day, kept in your archive" },
+  { icon: "UsersRound", title: "Groups", body: "Public or private groups with posts, members and admin tools" },
+  { icon: "CalendarDays", title: "Events, Pages and Marketplace", body: "Plan things, follow Pages, buy and sell" },
+];

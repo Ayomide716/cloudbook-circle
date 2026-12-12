@@ -23,6 +23,7 @@ import { signOut } from "@/lib/push";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import { checkForUpdate } from "@/lib/updates";
+import { CURRENT_UPDATE } from "@/lib/releases";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/icons/Icon";
 import { useTheme, type ThemePref } from "@/theme/ThemeProvider";
@@ -159,7 +160,16 @@ export default function Settings() {
         <Row icon="LogOut" label="Log out" onPress={() => signOut()} />
       </Group>
 
-      <Group title="DANGER ZONE" index={6}>
+      <Group title="ABOUT" index={6}>
+        <Row
+          icon="Info"
+          label="About Ember and what's new"
+          second={`Update ${CURRENT_UPDATE} · version ${Constants.expoConfig?.version ?? ""}`}
+          onPress={() => router.push("/settings/about")}
+        />
+      </Group>
+
+      <Group title="DANGER ZONE" index={7}>
         <Row
           icon="Trash2"
           label="Delete your account"
@@ -227,10 +237,10 @@ const styles = StyleSheet.create({
 
 /** "Ember 1.0.0 · update 3f9a2c1" at the bottom: shows which over-the-air update the app is running. */
 function AppVersion() {
-  const update = Updates.isEnabled && !Updates.isEmbeddedLaunch && Updates.updateId ? ` · update ${Updates.updateId.slice(0, 7)}` : "";
+  const update = Updates.isEnabled && !Updates.isEmbeddedLaunch && Updates.updateId ? ` · ${Updates.updateId.slice(0, 7)}` : "";
   return (
     <Text variant="second" tone="muted" style={{ textAlign: "center", paddingVertical: 18 }}>
-      Ember {Constants.expoConfig?.version ?? ""}
+      Ember {Constants.expoConfig?.version ?? ""} · update {CURRENT_UPDATE}
       {update}
     </Text>
   );

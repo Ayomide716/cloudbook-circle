@@ -47,3 +47,23 @@ export function watchForUpdates() {
   });
   return () => sub.remove();
 }
+
+export type CheckResult = "ready" | "latest" | "offline" | "failed";
+
+/** A check you asked for (in About Ember): on any connection, since you tapped it. */
+export async function checkNow(): Promise<CheckResult> {
+  if (!Updates.isEnabled || __DEV__) return "latest";
+  const net = await Network.getNetworkStateAsync().catch(() => null);
+  if (!net?.isConnected) return "offline";
+  try {
+    const found = await Updates.checkForUpdateAsync();
+    if (!found.isAvailable) return "latest";
+    await Updates.fetchUpdateAsync();
+    return "ready";
+  } catch {
+    return "failed";
+  }
+}
+
+/** Restarts Ember on the update that was just downloaded. */
+export const restartOnUpdate = () => Updates.reloadAsync();

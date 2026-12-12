@@ -25,6 +25,8 @@ type Prefs = {
   chatWallpapers: Record<string, string>;
   /** Chats: your own name for someone, shown only to you, by their id. */
   nicknames: Record<string, string>;
+  /** The last update whose "What's new" you've seen. */
+  seenUpdate: number;
 };
 
 const DEFAULTS: Prefs = {
@@ -39,6 +41,7 @@ const DEFAULTS: Prefs = {
   chatWallpaper: "plain",
   chatWallpapers: {},
   nicknames: {},
+  seenUpdate: 0,
 };
 const KEY = "ember.prefs";
 let state: Prefs = DEFAULTS;

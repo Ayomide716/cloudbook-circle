@@ -18,6 +18,7 @@ import { initSentry, wrapRoot } from "@/lib/sentry";
 import { usePresence } from "@/lib/presence";
 import { setPushPath, signOut, usePush } from "@/lib/push";
 import { useBanCheck } from "@/lib/admin";
+import { WhatsNew } from "@/components/WhatsNew";
 import { Alert } from "react-native";
 import { preloadSounds } from "@/lib/sounds";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
@@ -106,6 +107,7 @@ function Shell() {
             <Stack.Screen name="search" options={{ animation: "fade" }} />
             <Stack.Screen name="settings/index" />
             <Stack.Screen name="settings/profile" />
+            <Stack.Screen name="settings/about" />
             <Stack.Screen name="groups" />
             <Stack.Screen name="group/[id]" />
             <Stack.Screen name="events" />
@@ -145,6 +147,7 @@ function Shell() {
         </Stack>
       )}
       {signedIn && <UploadCorner />}
+      {signedIn && ready && <WhatsNew />}
       <StatusBar style="auto" />
       <SplashOverlay />
     </>
