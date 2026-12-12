@@ -120,11 +120,12 @@ function StoryPollCard({
     setPicked(null);
     setResults(null);
     (async () => {
-      if (mine) return loadResults();
+      // Your own poll shows its results straight away, and you can vote in it too (as on Instagram).
+      if (mine) loadResults();
       const { data } = await supabase.from("story_poll_votes").select("option").eq("story_id", storyId).eq("user_id", me).maybeSingle();
       if (!live || !data) return;
       setPicked(data.option);
-      await loadResults();
+      if (!mine) await loadResults();
     })();
     return () => {
       live = false;
@@ -133,7 +134,7 @@ function StoryPollCard({
   }, [storyId, mine]);
 
   const vote = async (i: number) => {
-    if (picked !== null || mine) return;
+    if (picked !== null) return;
     setPicked(i);
     onPause(true);
     await supabase.from("story_poll_votes").insert({ story_id: storyId, user_id: me, option: i });
@@ -154,7 +155,7 @@ function StoryPollCard({
             key={i}
             accessibilityRole="button"
             accessibilityLabel={results ? `${o}, ${pct} percent` : `Vote ${o}`}
-            disabled={picked !== null || mine}
+            disabled={picked !== null}
             scaleTo={0.97}
             onPress={() => vote(i)}
             style={styles.pollOption}
