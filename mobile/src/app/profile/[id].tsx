@@ -28,6 +28,9 @@ import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
+import { IconButton } from "@/components/IconButton";
+import { useConfirm } from "@/components/Confirm";
+import { setBanned, setVerified, useBanned, useIsAdmin } from "@/lib/admin";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius, space } from "@/theme/tokens";
 
@@ -52,6 +55,10 @@ export default function ProfilePage() {
   const [tab, setTab] = useState<Tab>("posts");
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [adminMenu, setAdminMenu] = useState(false);
+  const isAdmin = useIsAdmin();
+  const banned = useBanned(id, isAdmin && id !== me);
+  const confirm = useConfirm();
   const [comments, setComments] = useState<Post | null>(null);
   const posts = useQuery({ queryKey: ["post-list", "by", id], queryFn: () => fetchPostsBy(id, me) });
   const reels = useQuery({
@@ -212,6 +219,7 @@ export default function ProfilePage() {
                     />
                   </>
                 ) : null}
+                {isAdmin && rel && rel !== "self" && <IconButton icon="Shield" label="Admin" size={44} onPress={() => setAdminMenu(true)} />}
               </View>
             </>
           ) : (
@@ -314,6 +322,51 @@ export default function ProfilePage() {
           <Icon name="UserMinus" size={21} color={colors.destructive} />
           <Text variant="body" color={colors.destructive}>
             Unfriend {p?.full_name?.split(" ")[0]}
+          </Text>
+        </Pressable>
+      </Sheet>
+      <Sheet open={adminMenu} onClose={() => setAdminMenu(false)} height="fit">
+        <Pressable
+          style={styles.sheetRow}
+          onPress={() => {
+            setAdminMenu(false);
+            const on = !p?.is_verified;
+            run(async () => {
+              await setVerified(id, on);
+              await profile.refetch();
+            }, on ? "Verified badge added" : "Verified badge removed");
+          }}
+        >
+          <Icon name="BadgeCheck" size={21} color={colors.foreground} />
+          <Text variant="body">{p?.is_verified ? "Remove verified badge" : "Give verified badge"}</Text>
+        </Pressable>
+        <Pressable
+          style={styles.sheetRow}
+          onPress={async () => {
+            setAdminMenu(false);
+            const name = p?.full_name?.split(" ")[0] ?? "this person";
+            if (banned.data) {
+              return run(async () => {
+                await setBanned(id, false);
+                await banned.refetch();
+              }, `${name} can use Ember again`);
+            }
+            const yes = await confirm({
+              title: `Ban ${name}?`,
+              body: "They're signed out everywhere and can't sign in or post until you unban them.",
+              confirm: "Ban",
+              danger: true,
+            });
+            if (yes)
+              run(async () => {
+                await setBanned(id, true);
+                await banned.refetch();
+              }, `${name} is banned`);
+          }}
+        >
+          <Icon name="Ban" size={21} color={banned.data ? colors.foreground : colors.destructive} />
+          <Text variant="body" color={banned.data ? colors.foreground : colors.destructive}>
+            {banned.data ? `Unban ${p?.full_name?.split(" ")[0] ?? ""}` : `Ban ${p?.full_name?.split(" ")[0] ?? ""}`}
           </Text>
         </Pressable>
       </Sheet>

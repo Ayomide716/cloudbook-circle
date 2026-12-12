@@ -14,6 +14,7 @@ import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
+import { adminRemove, useIsAdmin } from "@/lib/admin";
 import { friendlyError } from "@/lib/errors";
 import { setRsvp, useEvents, type EventCard, type Rsvp } from "@/lib/places";
 import { useUserId } from "@/lib/session";
@@ -33,6 +34,7 @@ export default function Events() {
   const qc = useQueryClient();
   const q = useEvents(me);
   const confirm = useConfirm();
+  const isAdmin = useIsAdmin();
   // Opened from a notification: that event comes first, marked.
   const { event: openId } = useLocalSearchParams<{ event?: string }>();
   const [tab, setTab] = useState<"upcoming" | "mine" | "hosting">("upcoming");
@@ -41,21 +43,24 @@ export default function Events() {
     .sort((a, b) => (a.id === openId ? -1 : b.id === openId ? 1 : 0));
 
   const remove = async (e: EventCard) => {
+    const asAdmin = e.created_by !== me;
     const yes = await confirm({
-      title: "Delete this event?",
-      body: "It's removed for everyone, with who's going.",
-      confirm: "Delete",
+      title: asAdmin ? "Remove this event?" : "Delete this event?",
+      body: asAdmin ? "It's removed for everyone, its host included, with who's going." : "It's removed for everyone, with who's going.",
+      confirm: asAdmin ? "Remove" : "Delete",
       danger: true,
     });
     if (!yes) return;
     const before = qc.getQueryData<EventCard[]>(["events", me]);
     qc.setQueryData<EventCard[]>(["events", me], (l) => l?.filter((x) => x.id !== e.id));
-    const { error } = await supabase.from("events").delete().eq("id", e.id).eq("created_by", me!);
+    let error: unknown = null;
+    if (asAdmin) await adminRemove("events", e.id).catch((x) => (error = x));
+    else error = (await supabase.from("events").delete().eq("id", e.id).eq("created_by", me!)).error;
     if (error) {
       qc.setQueryData(["events", me], before);
       return toast.show(friendlyError(error), "error");
     }
-    toast.show("Event deleted");
+    toast.show(asAdmin ? "Event removed" : "Event deleted");
   };
 
   const rsvp = async (e: EventCard, next: Rsvp) => {
@@ -176,9 +181,15 @@ export default function Events() {
                       />
                     </View>
                   </View>
-                  {e.created_by === me && (
+                  {(e.created_by === me || isAdmin) && (
                     <View style={{ marginTop: 10 }}>
-                      <Button label="Delete event" icon="Trash2" variant="soft" full onPress={() => remove(e)} />
+                      <Button
+                        label={e.created_by === me ? "Delete event" : "Remove as admin"}
+                        icon={e.created_by === me ? "Trash2" : "Shield"}
+                        variant="soft"
+                        full
+                        onPress={() => remove(e)}
+                      />
                     </View>
                   )}
                 </Card>

@@ -87,6 +87,9 @@ export async function uploadMedia(
   extension?: string
 ): Promise<string> {
   const blob = await (await fetch(uri)).blob();
+  if (!blob.size) throw new Error("Ember couldn't read that file from your phone.");
+  if (contentType.startsWith("video/") && blob.size > 100 * 1024 * 1024)
+    throw new Error("That video is over 100 MB, too big to post. Try a shorter one.");
   const ext =
     extension ||
     contentType

@@ -1792,6 +1792,7 @@ export type Database = {
           birthday: string | null
           relationship_status: string | null
           avatar_url: string | null
+          banned_at: string | null
           bio: string | null
           cover_url: string | null
           created_at: string | null
@@ -1810,6 +1811,7 @@ export type Database = {
           birthday?: string | null
           relationship_status?: string | null
           avatar_url?: string | null
+          banned_at?: string | null
           bio?: string | null
           cover_url?: string | null
           created_at?: string | null
@@ -1828,6 +1830,7 @@ export type Database = {
           birthday?: string | null
           relationship_status?: string | null
           avatar_url?: string | null
+          banned_at?: string | null
           bio?: string | null
           cover_url?: string | null
           created_at?: string | null
@@ -2778,6 +2781,18 @@ export type Database = {
       set_group_settings: {
         Args: { _group: string; _category: string | null; _is_private: boolean }
         Returns: undefined
+      }
+      admin_set_ban: {
+        Args: { _user: string; _banned: boolean }
+        Returns: undefined
+      }
+      admin_set_verified: {
+        Args: { _user: string; _verified: boolean }
+        Returns: undefined
+      }
+      is_banned: {
+        Args: { _user: string }
+        Returns: boolean
       }
     }
     Enums: {

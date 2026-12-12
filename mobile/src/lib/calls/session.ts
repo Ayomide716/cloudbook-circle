@@ -7,6 +7,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 import InCallManager from "react-native-incall-manager";
+import { startRingback, stopRingback } from "./ring";
 import {
   mediaDevices,
   MediaStream,
@@ -99,6 +100,7 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
     if (channel.current) supabase.removeChannel(channel.current);
     channel.current = null;
     channelReady.current = false;
+    stopRingback();
     try {
       InCallManager.stop();
     } catch {
@@ -216,7 +218,8 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
     stream.current = s;
     setLocal(s);
     try {
-      InCallManager.start({ media: isVoiceOnly ? "audio" : "video", auto: true, ...(isIncoming ? {} : { ringback: "_DTMF_" }) });
+      InCallManager.start({ media: isVoiceOnly ? "audio" : "video", auto: true });
+      if (!isIncoming) startRingback();
       InCallManager.setKeepScreenOn(true);
       InCallManager.setForceSpeakerphoneOn(!isVoiceOnly);
     } catch {
@@ -240,11 +243,7 @@ export function useCallSession(call: ActiveCall, me: string, onEnd: (reason: Cal
     conn.addEventListener("connectionstatechange", () => {
       if (conn.connectionState === "connected") {
         setStatus("connected");
-        try {
-          InCallManager.stopRingback();
-        } catch {
-          /* fine */
-        }
+        stopRingback();
         timer.current ??= setInterval(() => setSeconds((x) => x + 1), 1000);
         sendMediaState();
       } else if (conn.connectionState === "disconnected") {

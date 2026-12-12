@@ -1,5 +1,5 @@
 /**
- * Ember buzzes on three moments only, as the big apps do: a like, a long press (reactions,
+ * Ember buzzes on a few moments only, as the big apps do: a like, a long press (reactions,
  * a message's menu, holding to record or to speed up a reel) and pull to refresh. Ordinary
  * taps stay quiet.
  *
@@ -22,6 +22,8 @@ export const haptic = {
   like: () => buzz(Haptics.ImpactFeedbackStyle.Light),
   /** A long press taking hold. */
   hold: () => buzz(Haptics.ImpactFeedbackStyle.Medium),
+  /** The highlighted reaction changing as a finger slides across the row. */
+  tick: () => buzz(Haptics.ImpactFeedbackStyle.Light),
   /** Pull to refresh starting. */
   refresh: () => buzz(Haptics.ImpactFeedbackStyle.Light),
 };

@@ -62,7 +62,7 @@ function Item({ u }: { u: Upload }) {
       toast.show("Posted", "success", open ? { action: { label: "View", onPress: () => router.push(open as never) } } : undefined);
     } else if (u.state === "failed") {
       told.current = "failed";
-      toast.show("Couldn't post", "error", { action: { label: "Retry", onPress: () => retryUpload(u.id) } });
+      toast.show(u.error ? `Couldn't post: ${u.error}` : "Couldn't post", "error", { action: { label: "Retry", onPress: () => retryUpload(u.id) } });
     } else told.current = null;
   }, [u.state, u.posting, u.open, u.id, toast]);
 

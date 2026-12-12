@@ -1,6 +1,8 @@
 import { Image } from "expo-image";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState, type ComponentRef } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+
+type Bounds = { x: number; y: number; w: number; h: number };
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -22,15 +24,19 @@ const GAP = 6;
 
 /**
  * The Like button's two gestures. A tap likes (or takes your reaction back). Hold it and the six
- * faces rise in a row above it with a soft tick: slide across them (each lifts under the finger)
- * and let go on one to pick it, or let go elsewhere and the row stays open to tap.
+ * faces rise in a row above it: slide across them and the one nearest your finger lifts, with a
+ * light buzz each time it changes, as on Facebook. Letting go picks whichever is lifted, even
+ * between two faces or a little above or below the row; only letting go well away from it
+ * (or back on the Like button) leaves the row open to tap instead.
  * Both run in the gesture system, so a tap is never lost to the hold.
  */
 export function useReactionPicker(onPick: (type: string) => void, onTap: () => void) {
   const [open, setOpen] = useState(false);
   const [over, setOver] = useState<number | null>(null);
   const overRef = useRef<number | null>(null);
-  const originX = useRef(0);
+  // Where the row is on screen (measured once it appears), and where the hold began.
+  const row = useRef<Bounds | null>(null);
+  const start = useRef({ x: 0, y: 0 });
   // Always call the newest callbacks (the post changes between taps).
   const pickRef = useRef(onPick);
   const tapRef = useRef(onTap);
@@ -40,32 +46,47 @@ export function useReactionPicker(onPick: (type: string) => void, onTap: () => v
   const openRef = useRef(false);
   openRef.current = open;
 
-  const at = (x: number) => {
-    const i = Math.floor((x - originX.current) / (FACE + GAP));
-    return i >= 0 && i < REACTIONS.length ? i : null;
+  const at = (x: number, y: number) => {
+    // Until the row has been measured, assume it starts at the Like button and sits above it.
+    const b = row.current ?? { x: start.current.x - 20, y: start.current.y - 96, w: REACTIONS.length * (FACE + GAP) + 6, h: FACE + 12 };
+    const pad = 6;
+    // Vertically: anywhere from well above the row down to just under the Like button counts.
+    if (y < b.y - 90 || y > start.current.y + 44) return null;
+    // Horizontally: a little past either end still counts as the end face.
+    if (x < b.x - 36 || x > b.x + b.w + 36) return null;
+    const i = Math.round((x - b.x - pad - FACE / 2) / (FACE + GAP));
+    return Math.max(0, Math.min(REACTIONS.length - 1, i));
+  };
+  const setFrom = (x: number, y: number) => {
+    const i = at(x, y);
+    if (i !== overRef.current) {
+      overRef.current = i;
+      setOver(i);
+      if (i !== null) haptic.tick();
+    }
   };
   const hold = usePanGesture({
     runOnJS: true,
     activateAfterLongPress: 320,
     onActivate: (e) => {
       haptic.hold();
-      originX.current = e.absoluteX - e.x + 10;
+      row.current = null;
+      start.current = { x: e.absoluteX, y: e.absoluteY };
+      overRef.current = null;
       setOpen(true);
     },
     onUpdate: (e) => {
-      const i = at(e.absoluteX);
-      if (i !== overRef.current) {
-        overRef.current = i;
-        setOver(i);
-      }
+      // Still on the Like button where the hold began: nothing is picked yet.
+      if (Math.abs(e.absoluteX - start.current.x) < 12 && Math.abs(e.absoluteY - start.current.y) < 12 && overRef.current === null) return;
+      setFrom(e.absoluteX, e.absoluteY);
     },
     onDeactivate: () => {
       const i = overRef.current;
       overRef.current = null;
       setOver(null);
-      // Let go on a face to pick it; let go anywhere else and the row stays open to tap.
       if (i !== null) {
         setOpen(false);
+        haptic.like();
         pickRef.current(REACTIONS[i].type);
       }
     },
@@ -85,23 +106,31 @@ export function useReactionPicker(onPick: (type: string) => void, onTap: () => v
   });
   const gesture = useExclusiveGestures(hold, tap);
   const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: pressed.value }] }));
-  return { open, over, gesture, pressStyle, close: () => setOpen(false) };
+  const onBounds = useCallback((b: Bounds) => {
+    row.current = b;
+  }, []);
+  return { open, over, gesture, pressStyle, close: () => setOpen(false), onBounds };
 }
 
 export function ReactionRow({
   over,
   onPick,
   onClose,
+  onBounds,
   style,
 }: {
   over: number | null;
+  onBounds?: (b: Bounds) => void;
   onPick: (t: string) => void;
   onClose: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
+  const ref = useRef<ComponentRef<typeof View>>(null);
   return (
     <Animated.View
+      ref={ref}
+      onLayout={() => ref.current?.measureInWindow((x, y, w, h) => onBounds?.({ x, y, w, h }))}
       entering={FadeInDown.duration(200)
         .easing(Easing.out(Easing.cubic))
         .withInitialValues({ opacity: 0, transform: [{ translateY: 8 }] })}

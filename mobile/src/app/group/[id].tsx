@@ -11,6 +11,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { categoryLabel } from "@shared/group-categories";
 import { shortTime } from "@shared/time";
 import { openProfile } from "@/lib/nav";
+import { adminRemove, useIsAdmin } from "@/lib/admin";
+import { useConfirm } from "@/components/Confirm";
 import { useCalls } from "@/lib/calls/CallProvider";
 import { useGroupCallPeople, useGroupCallsReady } from "@/lib/calls/group";
 import { Avatar } from "@/components/Avatar";
@@ -103,6 +105,8 @@ export default function GroupPage() {
   const requests = people.data?.requests ?? [];
   const myRole = members.find((m) => m.user_id === me)?.role ?? null;
   const isAdmin = myRole === "admin";
+  const siteAdmin = useIsAdmin();
+  const confirm = useConfirm();
   const calls = useCalls();
   const inThisCall = calls.group?.id === id;
   const callsReady = useGroupCallsReady();
@@ -165,6 +169,26 @@ export default function GroupPage() {
       qc.invalidateQueries({ queryKey: ["group-posts", id] });
       return r;
     }, "Post deleted");
+
+  // Ember's admins can take down any group, members and posts with it.
+  const removeGroup = async () => {
+    setSheet(null);
+    const yes = await confirm({
+      title: `Remove ${g?.name ?? "this group"}?`,
+      body: "It's removed for every member, with all its posts. This can't be undone.",
+      confirm: "Remove",
+      danger: true,
+    });
+    if (!yes) return;
+    try {
+      await adminRemove("groups", id);
+      qc.invalidateQueries({ queryKey: ["groups"] });
+      toast.show("Group removed");
+      router.back();
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    }
+  };
 
   const admins = members.filter((m) => m.role === "admin").length;
   const leave = () => {
@@ -417,7 +441,7 @@ export default function GroupPage() {
                         {shortTime(p.created_at)}
                       </Text>
                     </View>
-                    {(p.user_id === me || isStaff) && (
+                    {(p.user_id === me || isStaff || siteAdmin) && (
                       <PressableScale accessibilityLabel="Delete post" hitSlop={10} onPress={() => removePost(p.id)}>
                         <Icon name="Trash2" size={18} color={colors.mutedForeground} />
                       </PressableScale>
@@ -536,6 +560,7 @@ export default function GroupPage() {
           {g.member && (
             <MenuRow icon="LogOut" label={members.length === 1 ? "Leave and delete group" : "Leave group"} danger onPress={leave} />
           )}
+          {siteAdmin && <MenuRow icon="Shield" label="Remove group as admin" danger onPress={removeGroup} />}
         </View>
       </Sheet>
 

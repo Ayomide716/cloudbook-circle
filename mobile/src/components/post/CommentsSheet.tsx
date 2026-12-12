@@ -7,6 +7,7 @@ import { useConfirm } from "@/components/Confirm";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { encodeMentions, MENTION_RE, mentionName, mentionQueryAt, plainMentions, rankPeople, type Mention } from "@shared/mentions";
 import { shortTime } from "@shared/time";
+import { useIsAdmin } from "@/lib/admin";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { useUpdatePost, type Post } from "@/lib/feed";
@@ -69,6 +70,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
   const { colors } = useTheme();
   const toast = useToast();
   const confirm = useConfirm();
+  const isAdmin = useIsAdmin();
   const qc = useQueryClient();
   const update = useUpdatePost();
   const me = useMyProfile().data;
@@ -243,10 +245,10 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     const before = qc.getQueryData<Comment[]>(key);
     const gone = (before ?? []).filter((x) => x.id === c.id || x.parent_id === c.id).length || 1;
     qc.setQueryData<Comment[]>(key, (l) => (l ?? []).filter((x) => x.id !== c.id && x.parent_id !== c.id));
-    const { error } = await supabase.from(table).delete().eq("id", c.id);
-    if (error) {
+    const { data, error } = await supabase.from(table).delete().eq("id", c.id).select("id");
+    if (error || !data?.length) {
       qc.setQueryData(key, before);
-      return toast.show(friendlyError(error), "error");
+      return toast.show(error ? friendlyError(error) : "That comment couldn't be removed", "error");
     }
     if (post) update(post.id, (p) => ({ ...p, comments: Math.max(0, p.comments - gone) }));
     onAdded?.();
@@ -427,7 +429,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
                           {item.c.user_id === userId && !stickerOf(item.c.content) && (
                             <MetaButton label="Edit" onPress={() => startEdit(item.c)} />
                           )}
-                          {item.c.user_id === userId && <MetaButton label="Delete" onPress={() => remove(item.c)} />}
+                          {(item.c.user_id === userId || isAdmin) && <MetaButton label={item.c.user_id === userId ? "Delete" : "Remove"} onPress={() => remove(item.c)} />}
                         </>
                       )}
                     </View>
@@ -624,7 +626,7 @@ function CommentReact({ rows, mine, onReact }: { rows: LikeRow[]; mine: string |
     .map(([t]) => t);
   return (
     <View style={styles.reactWrap}>
-      {picker.open && <ReactionRow over={picker.over} onPick={onReact} onClose={picker.close} style={styles.reactRow} />}
+      {picker.open && <ReactionRow over={picker.over} onPick={onReact} onClose={picker.close} onBounds={picker.onBounds} style={styles.reactRow} />}
       <GestureDetector gesture={picker.gesture}>
         <Animated.View
           accessible

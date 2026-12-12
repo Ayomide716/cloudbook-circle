@@ -16,7 +16,9 @@ import { persistOptions, queryClient } from "@/lib/query";
 import { SessionProvider, useSession } from "@/lib/session";
 import { initSentry, wrapRoot } from "@/lib/sentry";
 import { usePresence } from "@/lib/presence";
-import { setPushPath, usePush } from "@/lib/push";
+import { setPushPath, signOut, usePush } from "@/lib/push";
+import { useBanCheck } from "@/lib/admin";
+import { Alert } from "react-native";
 import { preloadSounds } from "@/lib/sounds";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 
@@ -70,6 +72,11 @@ function Shell() {
   const signedIn = !!session;
   usePush(signedIn);
   usePresence(session?.user.id ?? null);
+  useBanCheck(session?.user.id, () => {
+    signOut().finally(() =>
+      Alert.alert("Account suspended", "Ember's admins have suspended this account, so you've been signed out.")
+    );
+  });
   const path = usePathname();
   useEffect(() => setPushPath(path), [path]);
   return (

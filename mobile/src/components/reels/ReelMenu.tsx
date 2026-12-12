@@ -7,6 +7,7 @@ import { Switch } from "@/components/Switch";
 import { Text } from "@/components/Text";
 import { useSaveOffline } from "@/components/useSaveOffline";
 import { Icon, type IconName } from "@/icons/Icon";
+import { useIsAdmin } from "@/lib/admin";
 import type { Reel } from "@/lib/reels";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius, space } from "@/theme/tokens";
@@ -68,6 +69,7 @@ function Menu({
 }: Props & { reel: Reel; onReport: () => void }) {
   const { colors } = useTheme();
   const mine = reel.author.id === userId;
+  const isAdmin = useIsAdmin();
   const offline = useSaveOffline({
     url: reel.video,
     title: reel.caption || `${reel.author.name}'s reel`,
@@ -151,11 +153,11 @@ function Menu({
           onPress={offline.toggle}
         />
       </View>
-      {mine && onDelete && (
+      {(mine || isAdmin) && onDelete && (
         <View style={card}>
           <Row
-            icon="Trash2"
-            label="Delete reel"
+            icon={mine ? "Trash2" : "Shield"}
+            label={mine ? "Delete reel" : "Remove as admin"}
             danger
             onPress={() => {
               onClose();

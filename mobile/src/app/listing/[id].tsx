@@ -7,6 +7,7 @@ import { shortTime } from "@shared/time";
 import { Button } from "@/components/Button";
 import { useConfirm } from "@/components/Confirm";
 import { useToast } from "@/components/Toast";
+import { adminRemove, useIsAdmin } from "@/lib/admin";
 import { friendlyError } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
 import { EmptyState } from "@/components/EmptyState";
@@ -26,23 +27,27 @@ export default function ListingPage() {
   const { width } = useWindowDimensions();
   const l = useListings().data?.find((x) => x.id === id);
   const confirm = useConfirm();
+  const isAdmin = useIsAdmin();
   const toast = useToast();
   const qc = useQueryClient();
   const [deleting, setDeleting] = useState(false);
   const remove = async () => {
+    const asAdmin = !!l && l.user_id !== me;
     const yes = await confirm({
-      title: "Delete this listing?",
-      body: "It's removed from Marketplace for everyone.",
-      confirm: "Delete",
+      title: asAdmin ? "Remove this listing?" : "Delete this listing?",
+      body: asAdmin ? "It's removed from Marketplace for everyone, its seller included." : "It's removed from Marketplace for everyone.",
+      confirm: asAdmin ? "Remove" : "Delete",
       danger: true,
     });
     if (!yes || !l) return;
     setDeleting(true);
-    const { error } = await supabase.from("marketplace_listings").delete().eq("id", l.id).eq("user_id", me!);
+    let error: unknown = null;
+    if (asAdmin) await adminRemove("marketplace_listings", l.id).catch((e) => (error = e));
+    else error = (await supabase.from("marketplace_listings").delete().eq("id", l.id).eq("user_id", me!)).error;
     setDeleting(false);
     if (error) return toast.show(friendlyError(error), "error");
     await qc.invalidateQueries({ queryKey: ["listings"] });
-    toast.show("Listing deleted");
+    toast.show(asAdmin ? "Listing removed" : "Listing deleted");
     router.back();
   };
   if (!l)
@@ -91,7 +96,16 @@ export default function ListingPage() {
           onPress={() => router.push({ pathname: "/profile/[id]", params: { id: l.user_id } })}
         />
       </View>
-      {l.user_id === me && <Button label="Delete listing" icon="Trash2" variant="soft" full loading={deleting} onPress={remove} />}
+      {(l.user_id === me || isAdmin) && (
+        <Button
+          label={l.user_id === me ? "Delete listing" : "Remove as admin"}
+          icon={l.user_id === me ? "Trash2" : "Shield"}
+          variant="soft"
+          full
+          loading={deleting}
+          onPress={remove}
+        />
+      )}
       {l.user_id !== me && (
         <Button
           label="Message seller"

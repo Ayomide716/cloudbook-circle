@@ -8,6 +8,7 @@ import { CommentsSheet } from "@/components/post/CommentsSheet";
 import { PressableScale } from "@/components/PressableScale";
 import { ReelItem } from "@/components/reels/ReelItem";
 import { ReelMenu } from "@/components/reels/ReelMenu";
+import { adminRemove } from "@/lib/admin";
 import { hidePost, useHiddenPosts } from "@/lib/hidden";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { useBottomSpace } from "@/components/TabBarContext";
@@ -107,16 +108,19 @@ export default function Reels() {
 
   const remove = useCallback(
     async (reel: Reel) => {
+      const asAdmin = reel.author.id !== me;
       const yes = await confirm({
-        title: "Delete this reel?",
-        body: "It's removed for everyone, with its likes and comments.",
-        confirm: "Delete",
+        title: asAdmin ? "Remove this reel?" : "Delete this reel?",
+        body: asAdmin
+          ? `It's removed for everyone, ${reel.author.name ?? "its owner"} included. This can't be undone.`
+          : "It's removed for everyone, with its likes and comments.",
+        confirm: asAdmin ? "Remove" : "Delete",
         danger: true,
       });
       if (!yes || !me) return;
       removeReel(reel.id);
-      deleteReel(me, reel.id)
-        .then(() => toast.show("Reel deleted"))
+      (asAdmin ? adminRemove("reels", reel.id) : deleteReel(me, reel.id))
+        .then(() => toast.show(asAdmin ? "Reel removed" : "Reel deleted"))
         .catch((e) => {
           toast.show(friendlyError(e), "error");
           q.refetch();

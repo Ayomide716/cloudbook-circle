@@ -243,7 +243,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
       )}
 
       <View style={[styles.actions, { borderColor: colors.border }]}>
-        {picker.open && <ReactionRow over={picker.over} onPick={react} onClose={picker.close} />}
+        {picker.open && <ReactionRow over={picker.over} onPick={react} onClose={picker.close} onBounds={picker.onBounds} />}
         <GestureDetector gesture={picker.gesture}>
           <View style={styles.action}>
             <Animated.View

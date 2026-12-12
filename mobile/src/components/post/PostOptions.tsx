@@ -9,6 +9,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
+import { adminRemove, useIsAdmin } from "@/lib/admin";
 import { friendlyError } from "@/lib/errors";
 import { hidePost } from "@/lib/hidden";
 import { WEB_URL } from "@/lib/links";
@@ -78,6 +79,7 @@ export function PostOptions({
     if (open) setMode("menu");
   }, [open]);
   const mine = post.user_id === userId;
+  const isAdmin = useIsAdmin();
   const close = () => {
     onClose();
   };
@@ -109,6 +111,25 @@ export function PostOptions({
         },
       },
     });
+  };
+
+  // An admin removing someone else's post: gone for good, no Undo, so it asks first.
+  const adminDrop = async () => {
+    close();
+    const yes = await confirm({
+      title: "Remove this post?",
+      body: `It's removed for everyone, ${post.author.name} included. This can't be undone.`,
+      confirm: "Remove",
+      danger: true,
+    });
+    if (!yes) return;
+    try {
+      await adminRemove("posts", post.id);
+      drop(post.id);
+      toast.show("Post removed");
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    }
   };
 
   const block = async () => {
@@ -189,6 +210,7 @@ export function PostOptions({
               />
               <Row icon="Flag" label="Report post" onPress={() => setMode("report")} />
               <Row icon="Ban" label={`Block ${post.author.name}`} danger onPress={block} />
+              {isAdmin && <Row icon="Shield" label="Remove as admin" danger onPress={adminDrop} />}
             </>
           )}
         </View>

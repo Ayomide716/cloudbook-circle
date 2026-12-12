@@ -7,6 +7,8 @@ import type { VideoPlayer } from "expo-video";
 import { useSyncExternalStore } from "react";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { compressVideo, trimVideo } from "../../modules/ember-media";
+import * as Sentry from "@sentry/react-native";
+import { friendlyError } from "./errors";
 import { uploadMedia, type MediaFolder } from "./media";
 
 export type UploadState = "preparing" | "uploading" | "saving" | "done" | "failed";
@@ -22,6 +24,8 @@ export type Upload = {
   posting: boolean;
   /** Where a tap on the finished one goes. */
   open?: string;
+  /** Why it failed, in words, when it did. */
+  error?: string;
 };
 
 type Save = (videoUrl: string, coverUrl: string | null) => Promise<string | void>;
@@ -43,7 +47,7 @@ const listeners = new Set<() => void>();
 let all: Upload[] = [];
 let snapshot: Upload[] = [];
 const emit = () => {
-  all = [...jobs.values()].map(({ id, cover, state, progress, posting, open }) => ({ id, cover, state, progress, posting, open }));
+  all = [...jobs.values()].map(({ id, cover, state, progress, posting, open, error }) => ({ id, cover, state, progress, posting, open, error }));
   snapshot = all.filter((j) => j.posting);
   listeners.forEach((l) => l());
 };
@@ -58,10 +62,31 @@ const set = (id: string, patch: Partial<Job>) => {
   emit();
 };
 
+/** Sends a failed upload to Sentry with the step it stopped at, so it can be found and fixed. */
+function report(j: Job, step: string, e: unknown) {
+  Sentry.captureException(e, {
+    tags: { upload_step: step, upload_folder: j.folder },
+    extra: { scheme: j.uri.split(":")[0], path: j.uri.replace(/^[a-z]+:\/\/[^/]*/, "").split("/").slice(0, 4).join("/"), mime: j.mime, trim: j.trim ?? null },
+  });
+}
+
 async function work(j: Job) {
-  set(j.id, { state: "preparing", progress: 0.03 });
-  const cut = j.trim ? await trimVideo(j.uri, j.trim.start * 1000, j.trim.end * 1000) : j.uri;
-  const small = await compressVideo(cut);
+  set(j.id, { state: "preparing", progress: 0.03, error: undefined });
+  let step = "trim";
+  try {
+    const cut = j.trim ? await trimVideo(j.uri, j.trim.start * 1000, j.trim.end * 1000) : j.uri;
+    step = "compress";
+    const small = await compressVideo(cut);
+    step = "upload";
+    return await send(j, small);
+  } catch (e) {
+    report(j, step, e);
+    set(j.id, { error: friendlyError(e) });
+    throw e;
+  }
+}
+
+async function send(j: Job, small: string) {
   set(j.id, { state: "uploading", progress: 0.12 });
   let coverUrl: string | null = null;
   if (j.uploadCover && j.cover) {
@@ -98,7 +123,11 @@ async function finish(id: string) {
       jobs.delete(id);
       emit();
     }, 2600);
-  } catch {
+  } catch (e) {
+    if (j.state !== "failed" && !j.error) {
+      report(j, "save", e);
+      set(id, { error: friendlyError(e) });
+    }
     set(id, { state: "failed" });
   }
 }
@@ -181,7 +210,9 @@ export function useUpload(id: string | null): Upload | null {
 /** A still from the player (at `at` seconds) saved as a small picture, for the corner. */
 export async function coverOf(player: VideoPlayer, at = 0.5): Promise<string | null> {
   try {
-    const [still] = await player.generateThumbnailsAsync([at], { maxWidth: 480 });
+    // Some phones never answer for some videos; posting mustn't wait on a picture for the corner.
+    const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("cover timed out")), 2500));
+    const [still] = await Promise.race([player.generateThumbnailsAsync([at], { maxWidth: 480 }), timeout]);
     if (!still) return null;
     const img = await ImageManipulator.manipulate(still).renderAsync();
     return (await img.saveAsync({ format: SaveFormat.WEBP, compress: 0.8 })).uri;
