@@ -146,7 +146,7 @@ export default function Settings() {
         <Row
           icon="MessageCircle"
           label="Chats"
-          second="Read receipts, last seen and message sounds"
+          second="Privacy, notifications, sounds and media"
           onPress={() => setChatSettings(true)}
         />
       </Group>

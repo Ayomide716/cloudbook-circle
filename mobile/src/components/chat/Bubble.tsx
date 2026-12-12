@@ -8,6 +8,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 import { scheduleOnRN } from "react-native-worklets";
 import { viewOnceKind, type Message } from "@/lib/chats";
 import { haptic } from "@/lib/haptics";
+import { loadPhoto, useHoldPhoto } from "@/lib/data-saver";
 import { isGiphyMedia } from "@/lib/gifs";
 import { isGiphySticker, stickerName, stickerOf, stickerSource } from "@/lib/stickers";
 import { Icon } from "@/icons/Icon";
@@ -35,6 +36,8 @@ type Props = {
   onOpenOnce?: (m: Message) => void;
   /** Photos and videos sent together, oldest first; `m` is the last of them and carries the caption and time. */
   album?: Message[];
+  /** The chat's theme colour, for your own bubbles. */
+  tint?: string | null;
 };
 
 /** Chat photos are at most about two thirds of the screen wide, as on WhatsApp. */
@@ -63,7 +66,7 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([],
  * with a tail only on the last of a run. Swipe it right to reply (a tick at the threshold);
  * hold it for reactions and actions. A sent bubble grows out of the composer and settles.
  */
-export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry, onOpenMedia, onOpenOnce, album }: Props) {
+export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry, onOpenMedia, onOpenOnce, album, tint }: Props) {
   const { colors } = useTheme();
   const x = useSharedValue(0);
   const crossed = useSharedValue(0);
@@ -91,7 +94,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
     transform: [{ scale: 0.6 + Math.min(1, x.value / 64) * 0.4 }],
   }));
 
-  const bg = mine ? colors.chatSent : colors.chatSurface;
+  const bg = mine ? (tint ?? colors.chatSent) : colors.chatSurface;
   const fg = mine ? "hsl(39, 28%, 94%)" : colors.foreground;
   const once = m.deleted_at ? null : viewOnceKind(m);
   const isVoice = !once && !!m.image_url && (m.content.startsWith("🎤") || /\.(webm|m4a|ogg|mp3|aac|mp4a)(\?|#|$)/i.test(m.image_url));
@@ -196,12 +199,12 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
             )}
             {giphySticker && <Image source={{ uri: giphySticker }} style={styles.sticker} contentFit="contain" autoplay />}
             {photo && (
-              <ChatPhoto uri={photo} radius={inner}>
+              <ChatPhoto uri={photo} radius={inner} mine={mine}>
                 {metaOnPhoto}
               </ChatPhoto>
             )}
             {grid && (
-              <AlbumGrid items={grid} radius={inner} onOpen={onOpenMedia} onHold={onLongPress}>
+              <AlbumGrid items={grid} radius={inner} onOpen={onOpenMedia} onHold={onLongPress} mine={mine}>
                 {metaOnPhoto}
               </AlbumGrid>
             )}
@@ -239,11 +242,12 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
 /** A photo in a chat at its own shape (between 4:5 tall and 16:10 wide), as on WhatsApp. */
 const shapes = new Map<string, number>();
 type Corners = Record<string, number>;
-function ChatPhoto({ uri, radius, children }: { uri: string; radius: Corners; children?: ReactNode }) {
+function ChatPhoto({ uri, radius, mine, children }: { uri: string; radius: Corners; mine: boolean; children?: ReactNode }) {
   const [ratio, setRatio] = useState(() => shapes.get(uri) ?? 0.88);
+  const hold = useHoldPhoto(uri, mine);
   return (
     <View style={[{ width: PHOTO_W, height: Math.round(PHOTO_W / ratio), overflow: "hidden", backgroundColor: "rgba(0,0,0,0.25)" }, radius]}>
-      <Image
+      {hold ? <TapToLoad uri={uri} /> : <Image
         source={{ uri: smallPhoto(uri) }}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
@@ -256,7 +260,7 @@ function ChatPhoto({ uri, radius, children }: { uri: string; radius: Corners; ch
           shapes.set(uri, r);
           setRatio(r);
         }}
-      />
+      />}
       {children}
     </View>
   );
@@ -271,14 +275,17 @@ function AlbumGrid({
   radius,
   onOpen,
   onHold,
+  mine,
   children,
 }: {
   items: Message[];
   radius: Corners;
   onOpen?: (v: { uri: string; video: boolean }) => void;
   onHold: (m: Message) => void;
+  mine: boolean;
   children?: ReactNode;
 }) {
+  const hold = useHoldPhoto(items[0]?.image_url ?? null, mine);
   const half = (PHOTO_W - 2) / 2;
   const shown = items.slice(0, 4);
   const extra = items.length - shown.length;
@@ -290,14 +297,16 @@ function AlbumGrid({
         scaleTo={0.97}
         delayLongPress={320}
         accessibilityLabel={video ? "Video" : "Photo"}
-        onPress={onOpen && m.image_url ? () => onOpen({ uri: m.image_url!, video }) : undefined}
+        onPress={
+          hold ? () => items.forEach((x) => x.image_url && loadPhoto(x.image_url)) : onOpen && m.image_url ? () => onOpen({ uri: m.image_url!, video }) : undefined
+        }
         onLongPress={() => {
           haptic.hold();
           onHold(m);
         }}
         style={{ width: w, height: h, backgroundColor: "rgba(0,0,0,0.3)" }}
       >
-        {!!m.image_url && (
+        {!!m.image_url && !hold && (
           <Image
             source={{ uri: video ? m.image_url : smallPhoto(m.image_url) }}
             style={StyleSheet.absoluteFill}
@@ -343,8 +352,32 @@ function AlbumGrid({
   return (
     <View style={[{ width: PHOTO_W, overflow: "hidden" }, radius]}>
       {body}
+      {hold && (
+        <View style={[StyleSheet.absoluteFill, styles.load]} pointerEvents="none">
+          <View style={styles.loadPill}>
+            <Icon name="Download" size={16} color="#fff" />
+            <Text style={styles.loadText} color="#fff">
+              {items.length} photos · tap to load
+            </Text>
+          </View>
+        </View>
+      )}
       {children}
     </View>
+  );
+}
+
+/** On mobile data with "Photos on Wi-Fi only": a tap downloads it. */
+function TapToLoad({ uri }: { uri: string }) {
+  return (
+    <PressableScale scaleTo={0.97} accessibilityRole="button" accessibilityLabel="Load photo" onPress={() => loadPhoto(uri)} style={[StyleSheet.absoluteFill, styles.load]}>
+      <View style={styles.loadPill}>
+        <Icon name="Download" size={16} color="#fff" />
+        <Text style={styles.loadText} color="#fff">
+          Tap to load
+        </Text>
+      </View>
+    </PressableScale>
   );
 }
 
@@ -399,6 +432,17 @@ const styles = StyleSheet.create({
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 44 },
   metaPhoto: { position: "absolute", right: 9, bottom: 6, flexDirection: "row", alignItems: "center", gap: 4 },
   albumRow: { flexDirection: "row", gap: 2 },
+  load: { alignItems: "center", justifyContent: "center" },
+  loadPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  loadText: { fontFamily: "Figtree-SemiBold", fontSize: 13 },
   albumPlay: {
     position: "absolute",
     alignSelf: "center",

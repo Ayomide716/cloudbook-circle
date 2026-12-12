@@ -9,7 +9,13 @@ import { isOnline } from "@/lib/presence";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
 import { albumable, Bubble } from "@/components/chat/Bubble";
-import { ChatSettings } from "@/components/chat/ChatSettings";
+import { AttachSheet, PhotoPicker, type AttachResult, type PickerStart } from "@/components/chat/AttachPicker";
+import { MediaSheet, MuteSheet, NicknameSheet, SearchSheet, ThemeSheet } from "@/components/chat/ChatExtras";
+import { WallpaperSheet, WallpaperView } from "@/components/chat/Wallpaper";
+import { themeColor, themeLabel, useChatMute, useChatTheme, useWallpaper } from "@/lib/chat-look";
+import { usePrefs } from "@/lib/prefs";
+import { useQueryClient } from "@tanstack/react-query";
+import * as ImageManipulator from "expo-image-manipulator";
 import { MediaViewer, type Viewing } from "@/components/chat/MediaViewer";
 import { VoicePlayer } from "@/components/chat/VoicePlayer";
 import { Image as ExpoImage } from "expo-image";
@@ -29,7 +35,6 @@ import { useToast } from "@/components/Toast";
 import { useCalls } from "@/lib/calls/CallProvider";
 import { openViewOnce, usePerson, useThread, useTyping, viewOnceKind, type Message } from "@/lib/chats";
 import { preparePhoto, uploadMedia, uploadPhoto } from "@/lib/media";
-import { pickMedia, type PickedMedia } from "@/lib/pick";
 import { compressVideo } from "../../../modules/ember-media";
 import { GIPHY_STICKER, stickerMessage } from "@/lib/stickers";
 import { useUserId } from "@/lib/session";
@@ -38,7 +43,10 @@ import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius, space } from "@/theme/tokens";
 
-type Row = { kind: "msg"; m: Message; first: boolean; last: boolean; album?: Message[] } | { kind: "day"; label: string; key: string };
+type Row =
+  | { kind: "msg"; m: Message; first: boolean; last: boolean; album?: Message[] }
+  | { kind: "day"; label: string; key: string }
+  | { kind: "note"; label: string; key: string };
 
 const dayLabel = (d: Date) => {
   const today = new Date();
@@ -63,9 +71,22 @@ export default function Chat() {
   const toast = useToast();
   const confirm = useConfirm();
   const [chatMenu, setChatMenu] = useState(false);
-  const [settings, setSettings] = useState(false);
+  // The sheets behind the ⋯ menu.
+  const [extra, setExtra] = useState<null | "theme" | "wallpaper" | "mute" | "search" | "media" | "nickname">(null);
+  const openExtra = (v: NonNullable<typeof extra>) => {
+    setChatMenu(false);
+    setTimeout(() => setExtra(v), 250);
+  };
+  const qc = useQueryClient();
+  const prefs = usePrefs();
+  const chatTheme = useChatTheme(me, id);
+  const tint = themeColor(chatTheme?.theme);
+  const wallpaper = useWallpaper(id);
+  const mute = useChatMute(me, id);
   useSystemBars();
   const who = usePerson(id).data;
+  const realName = who?.person?.full_name ?? "";
+  const shownName = prefs.nicknames[id] || realName;
   const thread = useThread(me, id);
   const typing = useTyping(me, id);
   const [text, setText] = useState("");
@@ -140,8 +161,23 @@ export default function Chat() {
       out.push({ kind: "msg", m, first: !close(prev, ms[i], 5 * 60_000), last: !close(next, m, 5 * 60_000), album: j > i ? ms.slice(i, j + 1) : undefined });
       i = j;
     }
+    // "You changed the theme to Ocean", where it happened among the messages.
+    if (chatTheme?.updated_at && chatTheme.theme) {
+      const at = new Date(chatTheme.updated_at).getTime();
+      const by = chatTheme.updated_by === me ? "You" : shownName.split(" ")[0] || "They";
+      const label = chatTheme.theme === "default" ? `${by} set the theme back to Ember` : `${by} changed the theme to ${themeLabel(chatTheme.theme)}`;
+      const note: Row = { kind: "note", label, key: `theme-${chatTheme.updated_at}` };
+      let idx = out.length;
+      for (let k = out.length - 1; k >= 0; k--) {
+        const r = out[k];
+        if (r.kind === "msg" && new Date(r.m.created_at ?? 0).getTime() <= at) break;
+        idx = k;
+      }
+      // Only when it falls among the loaded messages, not before the oldest one.
+      if (idx > 0 || thread.messages.length === 0 || new Date(thread.messages[0].created_at ?? 0).getTime() <= at) out.splice(idx, 0, note);
+    }
     return out.reverse();
-  }, [thread.messages]);
+  }, [thread.messages, chatTheme, me, shownName]);
 
   const send = async () => {
     const body = text.trim();
@@ -179,39 +215,50 @@ export default function Chat() {
     thread.send({ content, image_url, reply_to: reply }).catch((e) => toast.show((e as Error).message, "error"));
   };
 
-  // Picked photos and videos wait in a preview first, where a single one can be made view once.
-  const [preview, setPreview] = useState<PickedMedia[] | null>(null);
-  const [previewOnce, setPreviewOnce] = useState(false);
-  const sendPhotos = async () => {
-    const picked = await pickMedia(10);
-    if (!picked?.length) return;
-    setPreviewOnce(false);
-    setPreview(picked);
-  };
-  const sendPreview = () => {
-    const picked = preview ?? [];
-    const once = previewOnce && picked.length === 1;
-    setPreview(null);
+  // The paperclip: the attach sheet, then the full picker (see AttachPicker).
+  const [attach, setAttach] = useState(false);
+  const [picker, setPicker] = useState<PickerStart | null>(null);
+  const sendAttach = ({ items, caption, hd, once }: AttachResult) => {
     const reply = replyTo?.id ?? null;
     setReplyTo(null);
-    for (const p of picked) {
-      if (p.video) {
-        // Shows in the chat at once; shrunk to 720p, then uploaded.
-        thread
-          .send({ content: "🎥 Video", image_url: p.uri, reply_to: reply, viewOnce: once ? "video" : undefined }, async () => {
-            const small = await compressVideo(p.uri);
-            return uploadMedia("chat-images", small, small === p.uri ? (p.mime ?? "video/mp4") : "video/mp4");
-          })
-          .catch((e) => toast.show((e as Error).message, "error"));
-        continue;
-      }
-      thread
-        .send({ content: "", image_url: p.uri, reply_to: reply, viewOnce: once ? "photo" : undefined }, async () => {
-          const prepared = await preparePhoto(p.uri, p.width, p.height, 1600);
-          return uploadPhoto("chat-images", prepared);
-        })
-        .catch((e) => toast.show((e as Error).message, "error"));
-    }
+    // Uploads run side by side, but each waits for the one before to be saved, so an album keeps its order.
+    let prev: Promise<unknown> | undefined;
+    items.forEach((p, i) => {
+      const lastOne = i === items.length - 1;
+      const words = lastOne && !once ? caption : "";
+      // Only the first carries the reply, and only the last the caption (an album shows it under the photos).
+      const fields = { reply_to: i === 0 ? reply : null, image_url: p.uri };
+      const job = p.video
+        ? thread.send(
+            { ...fields, content: words || "🎥 Video", viewOnce: once ? "video" : undefined },
+            async () => {
+              // HD sends the video as it is; otherwise it's shrunk to 720p first.
+              const file = hd ? p.uri : await compressVideo(p.uri);
+              return uploadMedia("chat-images", file, file === p.uri ? (p.mime ?? "video/mp4") : "video/mp4");
+            },
+            prev
+          )
+        : thread.send(
+            { ...fields, content: words, viewOnce: once ? "photo" : undefined },
+            async () => {
+              let uri = p.uri;
+              let w = p.width;
+              let h = p.height;
+              if (p.rotate) {
+                const img = await ImageManipulator.ImageManipulator.manipulate(p.uri).rotate(p.rotate).renderAsync();
+                const turned = await img.saveAsync({ format: ImageManipulator.SaveFormat.JPEG, compress: 0.95 });
+                uri = turned.uri;
+                w = turned.width;
+                h = turned.height;
+              }
+              const prepared = hd ? await preparePhoto(uri, w, h, 2560, 0.92) : await preparePhoto(uri, w, h, 1600);
+              return uploadPhoto("chat-images", prepared);
+            },
+            prev
+          );
+      job.catch((e) => toast.show((e as Error).message, "error"));
+      prev = job;
+    });
   };
 
   // Full screen photos and videos, and opening a view-once message you were sent.
@@ -259,9 +306,12 @@ export default function Chat() {
         <PressableScale scaleTo={0.98} style={styles.who} onPress={() => router.push({ pathname: "/profile/[id]", params: { id } })}>
           <Avatar uri={who?.person?.avatar_url} name={who?.person?.full_name} size={38} online={isOnline(status)} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text variant="name" numberOfLines={1}>
-              {who?.person?.full_name ?? " "}
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <Text variant="name" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {shownName || " "}
+              </Text>
+              {!!mute.data && <Icon name="BellOff" size={14} color={colors.mutedForeground} />}
+            </View>
             {!!sub && (
               <Animated.View key={sub} entering={FadeIn.duration(160)}>
                 <Text variant="second" tone={typing.theyType ? "primary" : "muted"} numberOfLines={1} style={{ fontSize: 12 }}>
@@ -276,6 +326,8 @@ export default function Chat() {
         <IconButton icon="MoreHorizontal" label="Chat options" variant="plain" onPress={() => setChatMenu(true)} />
       </View>
 
+      <View style={styles.flex}>
+        <WallpaperView w={wallpaper} />
       {thread.loading ? (
         <View style={{ flex: 1, justifyContent: "flex-end", padding: 16, gap: 10 }}>
           <Skeleton w="55%" h={38} r={18} />
@@ -287,7 +339,7 @@ export default function Chat() {
           inverted
           data={rows}
           keyExtractor={(r) => {
-            if (r.kind === "day") return r.key;
+            if (r.kind !== "msg") return r.key;
             const head = r.album?.[0] ?? r.m;
             return head._key ?? head.id;
           }}
@@ -316,7 +368,15 @@ export default function Chat() {
             ) : undefined
           }
           renderItem={({ item }) =>
-            item.kind === "day" ? (
+            item.kind === "note" ? (
+              <View style={styles.dayWrap}>
+                <View style={[styles.day, { backgroundColor: colors.secondary }]}>
+                  <Text variant="second" tone="muted" style={{ fontSize: 12, fontFamily: fonts.sansMedium }}>
+                    {item.label}
+                  </Text>
+                </View>
+              </View>
+            ) : item.kind === "day" ? (
               <View style={styles.dayWrap}>
                 <View style={[styles.day, { backgroundColor: colors.secondary }]}>
                   <Text variant="second" tone="muted" style={{ fontSize: 12, fontFamily: fonts.sansMedium }}>
@@ -332,6 +392,7 @@ export default function Chat() {
                 last={item.last}
                 quoted={(item.album?.[0] ?? item.m).reply_to ? (byId.get((item.album?.[0] ?? item.m).reply_to!) ?? null) : null}
                 album={item.album}
+                tint={tint}
                 onLongPress={setHeld}
                 onOpenMedia={setViewing}
                 onOpenOnce={openOnce}
@@ -348,6 +409,7 @@ export default function Chat() {
           }
         />
       )}
+      </View>
 
       {replyTo && (
         <Animated.View
@@ -376,7 +438,16 @@ export default function Chat() {
           rec.active && !rec.holding && styles.hidden,
         ]}
       >
-        <IconButton icon="ImagePlus" label="Send photos or videos" variant="plain" onPress={sendPhotos} />
+        <IconButton
+          icon="Paperclip"
+          label="Photos, videos, camera and stickers"
+          variant="plain"
+          onPress={() => {
+            Keyboard.dismiss();
+            setPanel(false);
+            setAttach(true);
+          }}
+        />
         <IconButton
           icon={panel ? "Keyboard" : "Smile"}
           label={panel ? "Show keyboard" : "Stickers and GIFs"}
@@ -408,9 +479,9 @@ export default function Chat() {
               haptic.hold();
               setSendMenu(true);
             }}
-            style={[styles.send, { backgroundColor: colors.foreground }]}
+            style={[styles.send, { backgroundColor: tint ?? colors.foreground }]}
           >
-            <Icon name="Send" size={19} color={colors.background} />
+            <Icon name="Send" size={19} color={tint ? "#fff" : colors.background} />
           </PressableScale>
         ) : (
           <VoiceButton rec={rec} />
@@ -469,7 +540,7 @@ export default function Chat() {
         )}
       </Sheet>
       <Sheet open={chatMenu} onClose={() => setChatMenu(false)} height="fit">
-        <View style={{ paddingHorizontal: space.page, gap: 4 }}>
+        <View style={{ paddingHorizontal: space.page, gap: 2 }}>
           <Action
             icon="User"
             label="View profile"
@@ -478,21 +549,48 @@ export default function Chat() {
               openProfile(id);
             }}
           />
+          <Action icon="Search" label="Search in chat" onPress={() => openExtra("search")} />
+          <Action icon="Images" label="Photos, videos and links" onPress={() => openExtra("media")} />
+          <Action icon="Palette" label={`Theme · ${themeLabel(chatTheme?.theme)}`} onPress={() => openExtra("theme")} />
+          <Action icon="Image" label="Wallpaper" onPress={() => openExtra("wallpaper")} />
           <Action
-            icon="Settings"
-            label="Chat settings"
-            onPress={() => {
+            icon={mute.data ? "Bell" : "BellOff"}
+            label={mute.data ? "Notifications muted" : "Mute notifications"}
+            onPress={() => openExtra("mute")}
+          />
+          <Action
+            icon="PenLine"
+            label={prefs.nicknames[id] ? `Nickname · ${prefs.nicknames[id]}` : "Nickname"}
+            onPress={() => openExtra("nickname")}
+          />
+          <Action
+            icon="Flag"
+            label="Report"
+            danger
+            onPress={async () => {
               setChatMenu(false);
-              setTimeout(() => setSettings(true), 250);
+              const name = realName.split(" ")[0] || "this person";
+              const yes = await confirm({
+                title: `Report ${name}?`,
+                body: "Ember's team will take a look. They won't be told you reported them.",
+                confirm: "Report",
+                danger: true,
+              });
+              if (!yes) return;
+              const { error } = await supabase
+                .from("reports")
+                .insert({ reporter_id: me, reported_id: id, reported_type: "user", reason: "Reported from a chat" });
+              if (error) return toast.show(friendlyError(error), "error");
+              toast.show("Thanks. Ember's team will take a look.");
             }}
           />
           <Action
             icon="Ban"
-            label={`Block ${who?.person?.full_name?.split(" ")[0] ?? "this person"}`}
+            label={`Block ${realName.split(" ")[0] || "this person"}`}
             danger
             onPress={async () => {
               setChatMenu(false);
-              const name = who?.person?.full_name?.split(" ")[0] ?? "this person";
+              const name = realName.split(" ")[0] || "this person";
               const yes = await confirm({
                 title: `Block ${name}?`,
                 body: "You won't see each other's posts or messages, and they won't be told.",
@@ -508,7 +606,33 @@ export default function Chat() {
           />
         </View>
       </Sheet>
-      <ChatSettings open={settings} onClose={() => setSettings(false)} />
+      <ThemeSheet
+        open={extra === "theme"}
+        onClose={() => setExtra(null)}
+        me={me}
+        other={id}
+        current={chatTheme?.theme ?? "default"}
+        onSaved={(v) => qc.setQueryData(["chat-theme", me, id], v)}
+      />
+      <WallpaperSheet open={extra === "wallpaper"} onClose={() => setExtra(null)} other={id} />
+      <MuteSheet
+        open={extra === "mute"}
+        onClose={() => setExtra(null)}
+        me={me}
+        other={id}
+        mute={mute.data ?? null}
+        onChanged={(m) => qc.setQueryData(["chat-mute", me, id], m)}
+      />
+      <SearchSheet open={extra === "search"} onClose={() => setExtra(null)} me={me} other={id} />
+      <MediaSheet open={extra === "media"} onClose={() => setExtra(null)} me={me} other={id} onOpen={setViewing} />
+      <NicknameSheet open={extra === "nickname"} onClose={() => setExtra(null)} other={id} name={realName || "them"} />
+      <AttachSheet
+        open={attach}
+        onClose={() => setAttach(false)}
+        onPicker={(start) => setTimeout(() => setPicker(start), 200)}
+        onStickers={() => setTimeout(() => setPanel(true), 200)}
+      />
+      <PhotoPicker start={picker} onClose={() => setPicker(null)} onSend={sendAttach} />
       <MediaViewer item={viewing} onClose={() => setViewing(null)} />
       <Sheet open={sendMenu} onClose={() => setSendMenu(false)} height="fit">
         <View style={{ paddingHorizontal: space.page, gap: 4 }}>
@@ -524,67 +648,6 @@ export default function Chat() {
             </View>
           </PressableScale>
         </View>
-      </Sheet>
-      <Sheet open={!!preview} onClose={() => setPreview(null)} height="fit">
-        {preview && (
-          <View style={{ paddingHorizontal: space.page, gap: 14, paddingBottom: 8 }}>
-            <FlatList
-              horizontal
-              data={preview}
-              keyExtractor={(p, i) => `${p.uri}-${i}`}
-              contentContainerStyle={{ gap: 8 }}
-              showsHorizontalScrollIndicator={false}
-              renderItem={({ item: p }) => (
-                <View style={styles.previewTile}>
-                  <ExpoImage source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                  {p.video && (
-                    <View style={styles.previewPlay}>
-                      <Icon name="Play" size={18} color="#fff" solid />
-                    </View>
-                  )}
-                </View>
-              )}
-            />
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              {preview.length === 1 && (
-                <PressableScale
-                  scaleTo={0.92}
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: previewOnce }}
-                  accessibilityLabel="View once"
-                  onPress={() => {
-                    setPreviewOnce((v) => !v);
-                    if (!previewOnce) toast.show("View once: they can open it one time");
-                  }}
-                  style={[
-                    styles.onceToggle,
-                    { borderColor: previewOnce ? colors.primary : colors.border, backgroundColor: previewOnce ? colors.primary : "transparent" },
-                  ]}
-                >
-                  <Text style={styles.onceNum} color={previewOnce ? colors.primaryForeground : colors.foreground}>
-                    1
-                  </Text>
-                </PressableScale>
-              )}
-              <Text variant="second" tone="muted" style={{ flex: 1 }}>
-                {preview.length === 1
-                  ? previewOnce
-                    ? "View once is on"
-                    : "Tap the 1 to make it view once"
-                  : `${preview.length} items`}
-              </Text>
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel="Send"
-                scaleTo={0.9}
-                onPress={sendPreview}
-                style={[styles.send, { backgroundColor: colors.foreground }]}
-              >
-                <Icon name="Send" size={19} color={colors.background} />
-              </PressableScale>
-            </View>
-          </View>
-        )}
       </Sheet>
       <Sheet open={onceText !== null} onClose={() => setOnceText(null)} height="fit">
         <View style={{ paddingHorizontal: space.page, gap: 10, paddingBottom: 12 }}>

@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { Ticks } from "@/components/chat/Ticks";
 import { preview, useConversations, useFriends, useInboxTyping, type Conversation } from "@/lib/chats";
+import { usePrefs } from "@/lib/prefs";
 import { useUserId } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -93,6 +94,8 @@ function Row({ c, me, index, typing }: { c: Conversation; me: string; index: num
   const { colors } = useTheme();
   const unread = c.unread > 0;
   const mine = c.last.sender_id === me;
+  // Your own name for them, if you gave them one in the chat's menu.
+  const name = usePrefs().nicknames[c.person.id] || c.person.full_name;
   return (
     <Animated.View entering={FadeInDown.delay(stagger(index)).duration(340).easing(ease.out)}>
       <PressableScale
@@ -109,7 +112,7 @@ function Row({ c, me, index, typing }: { c: Conversation; me: string; index: num
         </PressableScale>
         <View style={styles.middle}>
           <Text variant="name" numberOfLines={1} style={unread ? { fontFamily: fonts.sansBold } : undefined}>
-            {c.person.full_name}
+            {name}
           </Text>
           <View style={styles.lastRow}>
             {mine && !c.last.deleted_at && <Ticks read={!!c.last.read} delivered={!!c.last.delivered_at} />}
