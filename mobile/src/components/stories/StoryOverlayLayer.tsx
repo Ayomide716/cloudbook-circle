@@ -78,11 +78,24 @@ export function StoryOverlayLayer({
         <PressableScale
           accessibilityRole="button"
           onPress={() => open({ pathname: "/post/[id]", params: { id: overlay.post_id! } })}
-          style={[styles.viewPost, { bottom: bottomInset + 96 }]}
+          style={[styles.viewPost, { bottom: bottomInset + 12 }]}
         >
           <Icon name="Link" size={16} color="#171512" />
           <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 14 }} color="#171512">
             View post
+          </Text>
+        </PressableScale>
+      )}
+      {overlay?.from && (
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel={`Shared from ${overlay.from.name}'s story. Open their profile`}
+          onPress={() => openProfile(overlay.from!.user_id)}
+          style={[styles.viewPost, styles.from, { bottom: bottomInset + 12 }]}
+        >
+          <Icon name="RefreshCw" size={15} color="#fff" />
+          <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 14 }} color="#fff" numberOfLines={1}>
+            From {overlay.from.name}
           </Text>
         </PressableScale>
       )}
@@ -325,6 +338,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: "#fff",
   },
+  from: { backgroundColor: "rgba(20,18,15,0.55)", maxWidth: "80%" },
   caption: {
     position: "absolute",
     left: 24,

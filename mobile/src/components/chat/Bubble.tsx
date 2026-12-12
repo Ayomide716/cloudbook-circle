@@ -6,7 +6,9 @@ import { Dimensions, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { storyReplyOf } from "@shared/story-reply";
 import { viewOnceKind, type Message } from "@/lib/chats";
+import { sharedOf } from "@/lib/shared-links";
 import { haptic } from "@/lib/haptics";
 import { loadPhoto, useHoldPhoto } from "@/lib/data-saver";
 import { isGiphyMedia } from "@/lib/gifs";
@@ -16,7 +18,9 @@ import { useTheme } from "@/theme/ThemeProvider";
 import { spring } from "@/theme/tokens";
 import { PressableScale } from "../PressableScale";
 import { Text } from "../Text";
+import { useToast } from "../Toast";
 import { ChatVideo } from "./ChatVideo";
+import { MessageQuote, openRepliedStory, SharedCard, StoryQuote } from "./ChatCards";
 import { Ticks } from "./Ticks";
 import { VoicePlayer } from "./VoicePlayer";
 
@@ -38,6 +42,8 @@ type Props = {
   album?: Message[];
   /** The chat's theme colour, for your own bubbles. */
   tint?: string | null;
+  /** The other person's name (or nickname), for quotes: "Ada · Story". */
+  otherName?: string;
 };
 
 /** Chat photos are at most about two thirds of the screen wide, as on WhatsApp. */
@@ -66,8 +72,9 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([],
  * with a tail only on the last of a run. Swipe it right to reply (a tick at the threshold);
  * hold it for reactions and actions. A sent bubble grows out of the composer and settles.
  */
-export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry, onOpenMedia, onOpenOnce, album, tint }: Props) {
+export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLongPress, onReply, onRetry, onOpenMedia, onOpenOnce, album, tint, otherName = "Them" }: Props) {
   const { colors } = useTheme();
+  const toast = useToast();
   const x = useSharedValue(0);
   const crossed = useSharedValue(0);
   const pan = usePanGesture({
@@ -98,15 +105,20 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   const fg = mine ? "hsl(39, 28%, 94%)" : colors.foreground;
   const once = m.deleted_at ? null : viewOnceKind(m);
   const isVoice = !once && !!m.image_url && (m.content.startsWith("🎤") || /\.(webm|m4a|ogg|mp3|aac|mp4a)(\?|#|$)/i.test(m.image_url));
+  // A reply or face sent from a story, and an Ember post, reel or video shared here.
+  const story = !m.deleted_at ? storyReplyOf(m) : null;
+  const shared = !m.deleted_at && !story ? sharedOf(m.content) : null;
   const sticker = !m.deleted_at ? stickerOf(m.content) : null;
   const giphySticker = !m.deleted_at && isGiphySticker(m.content) && isGiphyMedia(m.image_url) ? m.image_url : null;
   const bare = !!(sticker || giphySticker);
   const grid = album && album.length > 1 && !m.deleted_at ? album : null;
-  const media = m.image_url && !isVoice && !m.deleted_at && !bare ? m.image_url : null;
+  const media = m.image_url && !isVoice && !m.deleted_at && !bare && !story ? m.image_url : null;
   const video = !grid && !!media && isVideoMsg(m);
   const photo = media && !video && !grid ? media : null;
   // "GIF" and the other stand-ins for a picture aren't shown as words under it.
-  const words = media && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
+  const words = story ? story.text : shared ? shared.note : media && PLACEHOLDERS.includes(m.content.trim()) ? "" : m.content;
+  // Who wrote the message this one quotes: you, or the other person.
+  const quotedMine = quoted ? (quoted.sender_id === m.sender_id) === mine : false;
   const r = 20;
   const shape = mine
     ? { borderTopRightRadius: first ? r : 6, borderBottomRightRadius: last ? 6 : 6, borderTopLeftRadius: r, borderBottomLeftRadius: r }
@@ -178,17 +190,22 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
             ]}
           >
             {quoted && !m.deleted_at && (
-              <View
-                style={[
-                  styles.quote,
-                  { borderColor: colors.primary, backgroundColor: mine ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.04)" },
-                ]}
-              >
-                <Text variant="second" color={mine ? "rgba(255,255,255,0.75)" : colors.mutedForeground} numberOfLines={2}>
-                  {quoted.deleted_at ? "Deleted message" : quoted.content || "Photo"}
-                </Text>
-              </View>
+              <MessageQuote
+                who={quotedMine ? "You" : otherName}
+                text={quoted.deleted_at ? "Deleted message" : storyReplyOf(quoted)?.text || sharedOf(quoted.content)?.note || quoted.content || "Photo"}
+                mine={mine}
+              />
             )}
+            {story && (
+              <StoryQuote
+                who={mine ? otherName : "You"}
+                image={story.image}
+                video={story.video}
+                mine={mine}
+                onPress={() => story.image && openRepliedStory(m.receiver_id, story.image, toast)}
+              />
+            )}
+            {shared && <SharedCard item={shared} mine={mine} />}
             {sticker && (
               <Image
                 source={stickerSource(sticker)}

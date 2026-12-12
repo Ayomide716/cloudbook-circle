@@ -2,14 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Image } from "expo-image";
 import { memo, useRef, useState } from "react";
-import { Share, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
 import { compactCount, shortTime } from "@shared/time";
 import { friendlyError } from "@/lib/errors";
 import { haptic } from "@/lib/haptics";
 import { unhidePost, useHiddenPosts } from "@/lib/hidden";
 import { saveReaction, setSaved, toggleReaction, useUpdatePost, type Post } from "@/lib/feed";
-import { WEB_URL } from "@/lib/links";
 import { playSound } from "@/lib/sounds";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -23,6 +22,7 @@ import { HeartBurst } from "./HeartBurst";
 import { PostOptions } from "./PostOptions";
 import { PhotoGrid } from "./PhotoGrid";
 import { MediaViewer, type Viewing } from "../chat/MediaViewer";
+import { EmberShareSheet } from "../reshare/EmberShareSheet";
 import { PollView } from "./PollView";
 import { PostText } from "./PostText";
 import { GestureDetector, ReactionRow, useReactionPicker } from "./ReactionBar";
@@ -50,6 +50,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
   const [options, setOptions] = useState(false);
   // A tap on a photo: full screen, swiping through all of the post's photos.
   const [viewing, setViewing] = useState<Viewing>(null);
+  const [sharing, setSharing] = useState(false);
   const hiddenPosts = useHiddenPosts();
   const pop = useSharedValue(1);
 
@@ -292,11 +293,25 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
         <Action
           icon="Share"
           label="Share"
-          onPress={() => Share.share({ message: `${post.author.name} on Ember: ${WEB_URL}/post/${post.id}` }).catch(() => {})}
+          onPress={() => setSharing(true)}
         />
         <Action icon="Bookmark" label={post.saved ? "Saved" : "Save"} solid={post.saved} onPress={save} />
       </View>
       <MediaViewer item={viewing} onClose={() => setViewing(null)} />
+      <EmberShareSheet
+        item={{
+          kind: "post",
+          id: post.id,
+          ownerId: post.user_id,
+          author: post.author.name,
+          content: post.content,
+          photo: photos[0] ?? null,
+          audience: post.audience ?? "public",
+        }}
+        me={userId}
+        open={sharing}
+        onClose={() => setSharing(false)}
+      />
       <PostOptions
         open={options}
         post={post}

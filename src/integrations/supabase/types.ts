@@ -1876,6 +1876,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          allow_reshare: boolean
           hide_last_seen: boolean
           read_receipts: boolean
           hometown: string | null
@@ -1895,6 +1896,7 @@ export type Database = {
           work: string | null
         }
         Insert: {
+          allow_reshare?: boolean
           hide_last_seen?: boolean
           read_receipts?: boolean
           hometown?: string | null
@@ -1914,6 +1916,7 @@ export type Database = {
           work?: string | null
         }
         Update: {
+          allow_reshare?: boolean
           hide_last_seen?: boolean
           read_receipts?: boolean
           hometown?: string | null

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Database } from "@webtypes/supabase";
 import { getPrefs } from "./prefs";
 import { playSound } from "./sounds";
+import { sharedOf } from "./shared-links";
 import { supabase } from "./supabase";
 
 /** What a view-once message carries. The photo marker is the web app's, so both read it. */
@@ -58,6 +59,8 @@ export function preview(m: Message, me: string) {
   if (m.image_url && /\.(webm|m4a|ogg|mp3|aac)(\?|$)/i.test(m.image_url)) return `${who}Voice message`;
   if (m.image_url && !m.content.trim()) return `${who}Photo`;
   if (m.file) return `${who}File`;
+  const shared = sharedOf(m.content);
+  if (shared) return `${who}${shared.note || (shared.kind === "post" ? "Shared a post" : shared.kind === "reel" ? "Shared a reel" : "Shared a video")}`;
   return who + (m.content || "Photo");
 }
 

@@ -17,6 +17,8 @@ export type Story = {
   createdAt: string;
   seen: boolean;
   overlay: StoryOverlay | null;
+  /** "close_friends" for a close friends story; such a story can't be shared on. */
+  audience: string;
 };
 
 /** What can be tapped on a story (the web's stories.overlay); positions are 0..1 of the 9:16 frame. */
@@ -24,6 +26,8 @@ export type StoryOverlay = {
   poll?: { question: string; options: string[]; x: number; y: number };
   mentions?: { id: string; name: string; x: number; y: number }[];
   post_id?: string;
+  /** Someone's story you put on yours ("From Ada"). */
+  from?: { story_id: string; user_id: string; name: string };
 };
 export type StoryGroup = { userId: string; name: string; avatar: string | null; stories: Story[]; unseen: boolean };
 
@@ -34,6 +38,7 @@ type Row = {
   media_type: string;
   caption: string | null;
   overlay: unknown;
+  audience?: string | null;
   created_at: string;
   profiles: { full_name: string | null; avatar_url: string | null } | null;
 };
@@ -54,7 +59,7 @@ export function useStories(me: string | null) {
       const ids = [me!, ...(f ?? []).map((x) => (x.user_id === me ? x.friend_id : x.user_id))];
       const { data, error } = await supabase
         .from("stories")
-        .select("id, user_id, media_url, media_type, caption, overlay, created_at, profiles:user_id (full_name, avatar_url)")
+        .select("id, user_id, media_url, media_type, caption, overlay, audience, created_at, profiles:user_id (full_name, avatar_url)")
         .in("user_id", ids)
         .gt("expires_at", new Date().toISOString())
         .order("created_at", { ascending: true });
@@ -87,6 +92,7 @@ export function useStories(me: string | null) {
           type: r.media_type === "video" ? "video" : "image",
           caption: r.caption,
           overlay: readOverlay(r.overlay),
+          audience: r.audience ?? "all",
           createdAt: r.created_at,
           seen: r.user_id === me || seen.has(r.id),
         };
@@ -135,7 +141,11 @@ export function readOverlay(value: unknown): StoryOverlay | null {
       .map((m) => ({ id: String(m.id), name: String(m.name ?? ""), x: Number(m.x) || 0.5, y: Number(m.y) || 0.5 }));
   }
   if (typeof v.post_id === "string") out.post_id = v.post_id;
-  return out.poll || out.mentions?.length || out.post_id ? out : null;
+  const f = v.from as Record<string, unknown> | undefined;
+  if (f && typeof f === "object" && typeof f.user_id === "string") {
+    out.from = { story_id: String(f.story_id ?? ""), user_id: f.user_id, name: String(f.name ?? "") || "Someone" };
+  }
+  return out.poll || out.mentions?.length || out.post_id || out.from ? out : null;
 }
 
 export async function addStory(
@@ -178,4 +188,60 @@ export async function pickAndPostPhotoStory(me: string): Promise<boolean> {
   const url = await uploadMedia("post-images", p.uri, "image/webp");
   await addStory(me, url, "image");
   return true;
+}
+
+/** The faces you can send on someone's story, as the web names them. */
+export const STORY_FACES: Record<string, string> = { like: "👍", haha: "😂", love: "❤️", wow: "😮", fire: "🔥" };
+
+/** A face on someone's story: kept on the story, and sent to their chat with its picture, as on the web. */
+export async function reactToStory(me: string, story: Story, type: string) {
+  await supabase.from("story_reactions").delete().eq("story_id", story.id).eq("user_id", me);
+  const [r, m] = await Promise.all([
+    supabase.from("story_reactions").insert({ story_id: story.id, user_id: me, reaction_type: type }),
+    supabase.from("messages").insert({
+      sender_id: me,
+      receiver_id: story.userId,
+      content: `${STORY_FACES[type] ?? "❤️"} Reacted to your story`,
+      image_url: storyReplyImage(story.url, story.type),
+    }),
+  ]);
+  if (r.error) throw r.error;
+  if (m.error) throw m.error;
+}
+
+/** Takes your heart off a story (the message already sent stays, as on WhatsApp). */
+export async function unreactStory(me: string, storyId: string) {
+  const { error } = await supabase.from("story_reactions").delete().eq("story_id", storyId).eq("user_id", me);
+  if (error) throw error;
+}
+
+export async function myStoryReaction(me: string, storyId: string): Promise<string | null> {
+  const { data } = await supabase.from("story_reactions").select("reaction_type").eq("story_id", storyId).eq("user_id", me).maybeSingle();
+  return data?.reaction_type ?? null;
+}
+
+export type StoryViewer = { id: string; name: string; avatar: string | null; at: string };
+
+/** Who watched one of your stories, newest first (only you can read this). */
+export async function storyViewers(storyId: string, me: string): Promise<StoryViewer[]> {
+  const { data: views } = await supabase
+    .from("story_views")
+    .select("viewer_id, viewed_at")
+    .eq("story_id", storyId)
+    .neq("viewer_id", me)
+    .order("viewed_at", { ascending: false })
+    .limit(200);
+  if (!views?.length) return [];
+  const { data: people } = await supabase
+    .from("profiles")
+    .select("id, full_name, avatar_url")
+    .in(
+      "id",
+      views.map((v) => v.viewer_id)
+    );
+  const byId = new Map((people ?? []).map((p) => [p.id, p]));
+  return views.flatMap((v) => {
+    const p = byId.get(v.viewer_id);
+    return p ? [{ id: p.id, name: p.full_name || "Someone", avatar: p.avatar_url, at: v.viewed_at }] : [];
+  });
 }

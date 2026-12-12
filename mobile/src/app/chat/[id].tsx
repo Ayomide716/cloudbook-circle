@@ -393,6 +393,7 @@ export default function Chat() {
                 quoted={(item.album?.[0] ?? item.m).reply_to ? (byId.get((item.album?.[0] ?? item.m).reply_to!) ?? null) : null}
                 album={item.album}
                 tint={tint}
+                otherName={shownName.split(" ")[0] || "Them"}
                 onLongPress={setHeld}
                 onOpenMedia={setViewing}
                 onOpenOnce={openOnce}

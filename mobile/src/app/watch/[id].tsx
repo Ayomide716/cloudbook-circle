@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Share, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { compactCount, shortTime } from "@shared/time";
 import { Avatar } from "@/components/Avatar";
 import { BackButton } from "@/components/BackButton";
@@ -15,13 +15,13 @@ import { useToast } from "@/components/Toast";
 import { useSaveOffline } from "@/components/useSaveOffline";
 import { VideoCover } from "@/components/video/VideoCover";
 import { friendlyError } from "@/lib/errors";
-import { WEB_URL } from "@/lib/links";
 import { playable } from "@/lib/offline";
 import { useFriendActions, useRelation } from "@/lib/people";
 import { countViews, minutes, useUpNext, useWatch, useWatchVideo } from "@/lib/places";
 import { notInterested, useWatchLog } from "@/lib/views";
 import { useEvent } from "expo";
 import { useUserId } from "@/lib/session";
+import { EmberShareSheet } from "@/components/reshare/EmberShareSheet";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -39,6 +39,7 @@ type WatchComment = { id: string; content: string; created_at: string; user_id: 
 export default function WatchVideo() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useUserId()!;
+  const [sharing, setSharing] = useState(false);
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -178,7 +179,7 @@ export default function WatchVideo() {
             <Action
               icon="Share"
               label="Share"
-              onPress={() => Share.share({ message: `${v.title}\n${WEB_URL}/watch?v=${v.id}` }).catch(() => {})}
+              onPress={() => setSharing(true)}
             />
             <Action
               icon={offline.saved ? "CheckCircle" : "Download"}
@@ -259,6 +260,9 @@ export default function WatchVideo() {
           </Pressable>
         </View>
       </Sheet>
+      {!!v && (
+        <EmberShareSheet item={{ kind: "watch", id: v.id, ownerId: v.user_id, title: v.title }} me={me} open={sharing} onClose={() => setSharing(false)} />
+      )}
     </View>
   );
 }

@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { memo, useEffect, useRef, useState } from "react";
-import { Pressable, Share, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, useExclusiveGestures, useLongPressGesture, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming, Easing } from "react-native-reanimated";
 import { openProfile } from "@/lib/nav";
@@ -14,9 +14,10 @@ import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { TaggedText } from "@/components/TaggedText";
 import { haptic } from "@/lib/haptics";
-import { WEB_URL } from "@/lib/links";
 import { useWatchLog } from "@/lib/views";
 import type { Reel } from "@/lib/reels";
+import { useUserId } from "@/lib/session";
+import { EmberShareSheet } from "@/components/reshare/EmberShareSheet";
 import { Icon, type IconName } from "@/icons/Icon";
 
 const LIKED = "hsl(4, 78%, 58%)";
@@ -71,6 +72,8 @@ export const ReelItem = memo(function ReelItem({
     p.timeUpdateEventInterval = 0.25;
   });
   const [paused, setPaused] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const me = useUserId();
   // The cover shows until the video has drawn its first picture, and never again after that
   // (it used to come back whenever the video buffered or restarted, which looked like a flicker).
   const [shown, setShown] = useState(false);
@@ -393,9 +396,7 @@ export const ReelItem = memo(function ReelItem({
           icon="Share2"
           label="Share"
           a11y="Share"
-          onPress={() => {
-            Share.share({ message: `${WEB_URL}/reels/${reel.id}` }).catch(() => {});
-          }}
+          onPress={() => setSharing(true)}
         />
         <Action icon="MoreHorizontal" label="More" a11y="More options" onPress={() => onMore(reel)} />
       </View>
@@ -443,6 +444,9 @@ export const ReelItem = memo(function ReelItem({
             {clock(scrub * (player.duration || 0))} / {clock(player.duration || 0)}
           </Text>
         </View>
+      )}
+      {!!me && (
+        <EmberShareSheet item={{ kind: "reel", id: reel.id, ownerId: reel.author.id }} me={me} open={sharing} onClose={() => setSharing(false)} />
       )}
     </View>
   );

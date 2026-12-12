@@ -3,7 +3,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { nativeCalls } from "../../../modules/ember-calls";
 import { playable } from "@/lib/offline";
 import { memo, useEffect, useRef, useState } from "react";
-import { Pressable, Share, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, useLongPressGesture, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,11 +12,11 @@ import { openProfile } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
+import { EmberShareSheet } from "@/components/reshare/EmberShareSheet";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { saveReaction, toggleReaction, useUpdatePost, type Post } from "@/lib/feed";
 import { haptic } from "@/lib/haptics";
-import { WEB_URL } from "@/lib/links";
 import { Icon, type IconName } from "@/icons/Icon";
 import { fonts } from "@/theme/tokens";
 
@@ -63,6 +63,7 @@ export const FullVideo = memo(function FullVideo({
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const update = useUpdatePost();
+  const [sharing, setSharing] = useState(false);
   const local = playable(post.video_url) ?? post.video_url!;
   const player = useVideoPlayer({ uri: local, useCaching: local === post.video_url }, (p) => {
     p.loop = true;
@@ -338,11 +339,25 @@ export const FullVideo = memo(function FullVideo({
             <Action
               icon="Share"
               label="Share"
-              onPress={() => Share.share({ message: `${post.author.name} on Ember: ${WEB_URL}/post/${post.id}` }).catch(() => {})}
+              onPress={() => setSharing(true)}
             />
           </Animated.View>
         )}
       </View>
+      <EmberShareSheet
+        item={{
+          kind: "post",
+          id: post.id,
+          ownerId: post.user_id,
+          author: post.author.name,
+          content: post.content,
+          photo: null,
+          audience: post.audience ?? "public",
+        }}
+        me={userId}
+        open={sharing}
+        onClose={() => setSharing(false)}
+      />
     </View>
   );
 });
