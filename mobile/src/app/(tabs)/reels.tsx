@@ -182,6 +182,7 @@ export default function Reels() {
               reel={item}
               height={height}
               active={focused && i === index}
+              current={i === index}
               near={Math.abs(i - index) <= 1}
               muted={muted}
               bottom={bottom}

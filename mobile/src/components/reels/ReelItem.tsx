@@ -24,6 +24,8 @@ type Props = {
   height: number;
   /** This reel is the one on screen and the screen is open. */
   active: boolean;
+  /** This reel is the one on screen, whether or not Reels is open right now. */
+  current: boolean;
   /** Within one of the reel on screen: load it so it starts at once. */
   near: boolean;
   muted: boolean;
@@ -47,6 +49,7 @@ export const ReelItem = memo(function ReelItem({
   reel,
   height,
   active,
+  current,
   near,
   muted,
   bottom,
@@ -107,19 +110,30 @@ export const ReelItem = memo(function ReelItem({
     return () => sub.remove();
   }, [player]);
 
+  // Plays while it's the reel on screen and Reels is open, unless you paused it with a tap.
+  // Leaving (another tab, a screen on top, Ember in the background) pauses it; coming back
+  // carries on from the same spot. Android can still be restoring the video when Ember comes
+  // back, so it asks once more a moment later.
   useEffect(() => {
-    if (active && !paused) player.play();
-    else player.pause();
-  }, [player, active, paused]);
+    if (!(active && !paused)) {
+      player.pause();
+      return;
+    }
+    player.play();
+    const again = setTimeout(() => {
+      if (!player.playing) player.play();
+    }, 400);
+    return () => clearTimeout(again);
+  }, [player, active, paused, status]);
 
-  // Each time it comes back on screen it plays from the start, unpaused.
+  // Scrolled away: next time it comes up it starts from the beginning, unpaused (as on TikTok).
   useEffect(() => {
-    if (!active) {
+    if (!current) {
       setPaused(false);
       setExpanded(false);
       if (near) player.currentTime = 0;
     }
-  }, [active, near, player]);
+  }, [current, near, player]);
 
   const progress = useSharedValue(0);
   useEffect(() => {
@@ -286,6 +300,12 @@ export const ReelItem = memo(function ReelItem({
         >
           <Icon name={tapFlash.playing ? "Play" : "Pause"} size={34} color="rgba(255,255,255,0.92)" solid />
         </Animated.View>
+      )}
+      {/* Paused with a tap: the play mark stays until you tap again (as on TikTok). */}
+      {paused && active && !tapFlash && !held && (
+        <View pointerEvents="none" style={styles.playGlyph}>
+          <Icon name="Play" size={34} color="rgba(255,255,255,0.92)" solid />
+        </View>
       )}
       {burst > 0 && <HeartBurst key={burst} />}
 
