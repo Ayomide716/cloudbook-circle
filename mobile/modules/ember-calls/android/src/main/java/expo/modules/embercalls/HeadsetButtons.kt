@@ -32,7 +32,7 @@ object HeadsetButtons {
           intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
         } else {
           @Suppress("DEPRECATION")
-          intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT) as? KeyEvent
+          intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
         } ?: return false
         if (event.action != KeyEvent.ACTION_UP) return true
         when (event.keyCode) {

@@ -170,6 +170,7 @@ function Shell() {
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="(auth)" options={{ animation: "fade" }} />
           </Stack.Protected>
+          <Stack.Screen name="ci-login" options={{ animation: "none" }} />
           <Stack.Screen name="auth-confirm" options={{ animation: "fade", gestureEnabled: false }} />
           <Stack.Screen name="parts" />
           <Stack.Screen name="legal/[doc]" />

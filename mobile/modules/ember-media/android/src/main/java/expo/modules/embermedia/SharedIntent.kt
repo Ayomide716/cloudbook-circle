@@ -35,7 +35,7 @@ object SharedIntent {
   @Suppress("DEPRECATION")
   private fun stream(intent: Intent): Uri? =
     if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-    else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+    else intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
 
   @Suppress("DEPRECATION")
   private fun streams(intent: Intent): List<Uri>? =

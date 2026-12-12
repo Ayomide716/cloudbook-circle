@@ -42,6 +42,10 @@ class TransferService : Service() {
     stopSelf()
   }
 
+  override fun onTimeout(startId: Int, fgsType: Int) {
+    stopSelf()
+  }
+
   companion object {
     const val ID = 7301
     private const val CHANNEL = "ember_transfers"

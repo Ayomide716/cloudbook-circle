@@ -92,34 +92,40 @@ class EmberMediaModule : Module() {
 
     Function("startTransfer") { title: String, text: String, pct: Int ->
       appContext.reactContext?.let { TransferService.start(it, title, text, pct) }
+      Unit
     }
     Function("updateTransfer") { title: String, text: String, pct: Int ->
       appContext.reactContext?.let { TransferService.update(it, title, text, pct) }
+      Unit
     }
     Function("stopTransfer") {
       appContext.reactContext?.let { TransferService.stop(it) }
+      Unit
     }
 
     Function("startLiveLocation") { text: String, until: Double ->
       appContext.reactContext?.let { LiveLocationService.start(it, text, until.toLong()) }
+      Unit
     }
     Function("stopLiveLocation") {
       appContext.reactContext?.let { LiveLocationService.stop(it) }
+      Unit
     }
 
     Function("updateWidget") { unread: Int, birthdays: String, memory: String ->
       appContext.reactContext?.let { EmberWidget.save(it, unread, birthdays, memory) }
+      Unit
     }
 
     // Long-press Ember's icon: New post, Camera, Chats, Search.
-    Function("setShortcuts") { list: List<Map<String, String>> ->
+    Function("setShortcuts") { list: List<Map<String, Any?>> ->
       val ctx = appContext.reactContext ?: return@Function false
       try {
         val icon = IconCompat.createWithResource(ctx, ctx.applicationInfo.icon)
         val shortcuts = list.take(4).mapIndexedNotNull { i, s ->
-          val id = s["id"] ?: return@mapIndexedNotNull null
-          val label = s["label"] ?: return@mapIndexedNotNull null
-          val path = s["path"] ?: ""
+          val id = s["id"] as? String ?: return@mapIndexedNotNull null
+          val label = s["label"] as? String ?: return@mapIndexedNotNull null
+          val path = s["path"] as? String ?: ""
           val intent = Intent(Intent.ACTION_VIEW, Uri.parse("ember://$path")).setPackage(ctx.packageName)
           ShortcutInfoCompat.Builder(ctx, id).setShortLabel(label).setLongLabel(label).setIcon(icon).setIntent(intent).setRank(i).build()
         }

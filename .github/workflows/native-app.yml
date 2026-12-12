@@ -229,6 +229,10 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash mobile/scripts/ci-screenshots.sh "$(ls apk/*.apk)" screenshots
+        env:
+          # A test account for checking the screens behind sign-in (optional).
+          EMBER_TEST_EMAIL: ${{ secrets.EMBER_TEST_EMAIL }}
+          EMBER_TEST_PASSWORD: ${{ secrets.EMBER_TEST_PASSWORD }}
 
       - uses: actions/upload-artifact@v4
         if: always()
