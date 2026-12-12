@@ -19,6 +19,7 @@ import { useSystemBars } from "@/lib/system-bars";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, fonts, space, spring } from "@/theme/tokens";
+import { GoogleG } from "@/components/GoogleG";
 
 /** Log in, or create an account (the name field folds open). */
 export default function Login() {
@@ -191,7 +192,7 @@ export default function Login() {
                   disabled={googleBusy}
                   style={[styles.google, { borderColor: colors.border, backgroundColor: colors.card, opacity: googleBusy ? 0.6 : 1 }]}
                 >
-                  <Text style={styles.googleG}>G</Text>
+                  <GoogleG size={20} />
                   <Text variant="name">{googleBusy ? "Signing in…" : "Continue with Google"}</Text>
                 </PressableScale>
               </>
@@ -303,7 +304,6 @@ const styles = StyleSheet.create({
   orRow: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 2 },
   orLine: { flex: 1, height: StyleSheet.hairlineWidth },
   google: { height: 52, borderRadius: 26, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
-  googleG: { fontFamily: fonts.sansBold, fontSize: 20, color: "#4285F4" },
   flex: { flex: 1 },
   mailIcon: { width: 72, height: 72, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   page: { paddingHorizontal: space.xl },
