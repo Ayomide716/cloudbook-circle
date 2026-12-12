@@ -6,6 +6,9 @@ import { Sheet } from "@/components/Sheet";
 import { Switch } from "@/components/Switch";
 import { Text } from "@/components/Text";
 import { useSaveOffline } from "@/components/useSaveOffline";
+import { useToast } from "@/components/Toast";
+import { haptic } from "@/lib/haptics";
+import { saveReelToPhone } from "@/lib/save-media";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useIsAdmin } from "@/lib/admin";
 import type { Reel } from "@/lib/reels";
@@ -80,6 +83,25 @@ function Menu({
     kind: "reel",
     id: reel.id,
   });
+  const toast = useToast();
+  const [saving, setSaving] = useState<number | null>(null);
+  // Saved with Ember's mark and the poster's name, as TikTok does.
+  const saveToGallery = async () => {
+    if (saving !== null) return;
+    setSaving(0);
+    try {
+      const r = await saveReelToPhone(reel.video, reel.author.name, setSaving);
+      if (r === "denied") toast.show("Ember needs permission to save to your gallery.", "error");
+      else {
+        haptic.success();
+        toast.show("Saved to your gallery");
+      }
+    } catch {
+      toast.show("Couldn't save this reel. Try again.", "error");
+    } finally {
+      setSaving(null);
+    }
+  };
   const card = [styles.card, { backgroundColor: colors.secondary }];
   return (
     <View style={styles.wrap}>
@@ -156,6 +178,11 @@ function Menu({
           </Text>
           <Switch value={!muted} onChange={onToggleMute} label="Sound" />
         </View>
+        <Row
+          icon="ImagePlus"
+          label={saving !== null ? `Saving to your phone… ${Math.round(saving * 100)}%` : "Save to phone"}
+          onPress={saveToGallery}
+        />
         <Row
           icon={offline.saved ? "CheckCircle" : "Download"}
           label={

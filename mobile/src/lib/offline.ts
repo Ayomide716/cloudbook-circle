@@ -5,6 +5,7 @@
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FS from "expo-file-system/legacy";
+import { transferEnd, transferProgress, transferStart } from "./transfers";
 import { useSyncExternalStore } from "react";
 
 export type OfflineVideo = {
@@ -57,12 +58,14 @@ export async function saveOffline(v: Omit<OfflineVideo, "file" | "bytes" | "save
   if (list.some((x) => x.url === v.url) || progress[v.url] !== undefined) return;
   progress = { ...progress, [v.url]: 0 };
   emit();
+  transferStart(`down-${v.url}`, "down");
   try {
     await FS.makeDirectoryAsync(DIR, { intermediates: true }).catch(() => {});
     const file = DIR + nameFor(v.url);
     const task = FS.createDownloadResumable(v.url, file, {}, (p) => {
       if (p.totalBytesExpectedToWrite > 0) {
         progress = { ...progress, [v.url]: p.totalBytesWritten / p.totalBytesExpectedToWrite };
+        transferProgress(`down-${v.url}`, p.totalBytesWritten / p.totalBytesExpectedToWrite);
         emit();
       }
     });
@@ -72,6 +75,7 @@ export async function saveOffline(v: Omit<OfflineVideo, "file" | "bytes" | "save
     list = [{ ...v, file: done.uri, bytes: info.exists ? (info.size ?? 0) : 0, savedAt: Date.now() }, ...list];
     persist();
   } finally {
+    transferEnd(`down-${v.url}`);
     const { [v.url]: _gone, ...rest } = progress;
     progress = rest;
     emit();

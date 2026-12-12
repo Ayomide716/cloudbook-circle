@@ -1,6 +1,11 @@
 package expo.modules.embermedia
 
+import android.content.ClipData
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -38,8 +43,91 @@ class TrimException(message: String) : CodedException(message)
  */
 @OptIn(UnstableApi::class)
 class EmberMediaModule : Module() {
+  companion object {
+    @Volatile private var instance: EmberMediaModule? = null
+    fun emitLiveStop() {
+      instance?.sendEvent("onLiveStop", mapOf<String, Any>())
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("EmberMedia")
+    Events("onShare", "onLiveStop")
+
+    OnCreate { instance = this@EmberMediaModule }
+    OnDestroy { if (instance === this@EmberMediaModule) instance = null }
+
+    // Something shared into Ember while it was already open.
+    OnNewIntent { intent ->
+      val ctx = appContext.reactContext ?: return@OnNewIntent
+      val shared = SharedIntent.read(ctx, intent) ?: return@OnNewIntent
+      sendEvent("onShare", shared)
+    }
+
+    // Something shared into Ember that opened it.
+    AsyncFunction("takeShared") {
+      val ctx = appContext.reactContext ?: return@AsyncFunction null
+      SharedIntent.read(ctx, appContext.currentActivity?.intent)
+    }
+
+    // Android's share sheet with one of Ember's files (a Wrapped card, a saved reel).
+    AsyncFunction("shareFile") { contentUri: String, mime: String, text: String? ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      val uri = Uri.parse(contentUri)
+      val send = Intent(Intent.ACTION_SEND).apply {
+        type = mime
+        putExtra(Intent.EXTRA_STREAM, uri)
+        if (!text.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, text)
+        clipData = ClipData.newRawUri("", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      activity.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+      true
+    }
+
+    AsyncFunction("brandVideo") { uri: String, name: String, promise: Promise ->
+      val context = appContext.reactContext ?: return@AsyncFunction promise.reject(TrimException("Ember isn't ready yet"))
+      Branding.brand(context, uri, name, promise)
+    }.runOnQueue(Queues.MAIN)
+
+    Function("startTransfer") { title: String, text: String, pct: Int ->
+      appContext.reactContext?.let { TransferService.start(it, title, text, pct) }
+    }
+    Function("updateTransfer") { title: String, text: String, pct: Int ->
+      appContext.reactContext?.let { TransferService.update(it, title, text, pct) }
+    }
+    Function("stopTransfer") {
+      appContext.reactContext?.let { TransferService.stop(it) }
+    }
+
+    Function("startLiveLocation") { text: String, until: Double ->
+      appContext.reactContext?.let { LiveLocationService.start(it, text, until.toLong()) }
+    }
+    Function("stopLiveLocation") {
+      appContext.reactContext?.let { LiveLocationService.stop(it) }
+    }
+
+    Function("updateWidget") { unread: Int, birthdays: String, memory: String ->
+      appContext.reactContext?.let { EmberWidget.save(it, unread, birthdays, memory) }
+    }
+
+    // Long-press Ember's icon: New post, Camera, Chats, Search.
+    Function("setShortcuts") { list: List<Map<String, String>> ->
+      val ctx = appContext.reactContext ?: return@Function false
+      try {
+        val icon = IconCompat.createWithResource(ctx, ctx.applicationInfo.icon)
+        val shortcuts = list.take(4).mapIndexedNotNull { i, s ->
+          val id = s["id"] ?: return@mapIndexedNotNull null
+          val label = s["label"] ?: return@mapIndexedNotNull null
+          val path = s["path"] ?: ""
+          val intent = Intent(Intent.ACTION_VIEW, Uri.parse("ember://$path")).setPackage(ctx.packageName)
+          ShortcutInfoCompat.Builder(ctx, id).setShortLabel(label).setLongLabel(label).setIcon(icon).setIntent(intent).setRank(i).build()
+        }
+        ShortcutManagerCompat.setDynamicShortcuts(ctx, shortcuts)
+      } catch (_: Exception) {
+        false
+      }
+    }
 
     AsyncFunction("trimVideo") { uri: String, startMs: Double, endMs: Double ->
       val context = appContext.reactContext ?: throw TrimException("Ember isn't ready yet")

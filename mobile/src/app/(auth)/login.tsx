@@ -13,6 +13,7 @@ import { useToast } from "@/components/Toast";
 import { Wordmark } from "@/components/Wordmark";
 import { friendlyError } from "@/lib/errors";
 import { WEB_URL } from "@/lib/links";
+import { googleReady, signInWithGoogle } from "@/lib/google-auth";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon } from "@/icons/Icon";
@@ -33,6 +34,21 @@ export default function Login() {
   const [waiting, setWaiting] = useState<string | null>(null);
   const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
   const passRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  const { colors } = useTheme();
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const google = async () => {
+    if (googleBusy) return;
+    setGoogleBusy(true);
+    try {
+      await signInWithGoogle();
+      // Signed in: the app moves on by itself; a new account gets the welcome on Home.
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
 
   const submit = async () => {
     if (busy) return;
@@ -158,6 +174,28 @@ export default function Login() {
               )}
             </View>
             <Button label={signup ? "Create account" : "Log in"} size="lg" full loading={busy} onPress={submit} />
+            {googleReady() && (
+              <>
+                <View style={styles.orRow}>
+                  <View style={[styles.orLine, { backgroundColor: colors.border }]} />
+                  <Text variant="second" tone="muted">
+                    or
+                  </Text>
+                  <View style={[styles.orLine, { backgroundColor: colors.border }]} />
+                </View>
+                <PressableScale
+                  scaleTo={0.98}
+                  accessibilityRole="button"
+                  accessibilityLabel="Continue with Google"
+                  onPress={google}
+                  disabled={googleBusy}
+                  style={[styles.google, { borderColor: colors.border, backgroundColor: colors.card, opacity: googleBusy ? 0.6 : 1 }]}
+                >
+                  <Text style={styles.googleG}>G</Text>
+                  <Text variant="name">{googleBusy ? "Signing in…" : "Continue with Google"}</Text>
+                </PressableScale>
+              </>
+            )}
             {signup ? (
               <PressableScale style={styles.switchRow} onPress={() => setSignup(false)}>
                 <Text variant="body" tone="muted">
@@ -262,6 +300,10 @@ function CheckEmail({ email, onBack }: { email: string; onBack: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  orRow: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 2 },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth },
+  google: { height: 52, borderRadius: 26, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  googleG: { fontFamily: fonts.sansBold, fontSize: 20, color: "#4285F4" },
   flex: { flex: 1 },
   mailIcon: { width: 72, height: 72, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   page: { paddingHorizontal: space.xl },

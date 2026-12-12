@@ -7,6 +7,7 @@ import type { VideoPlayer } from "expo-video";
 import { useSyncExternalStore } from "react";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { compressVideo, trimVideo } from "../../modules/ember-media";
+import { transferEnd, transferProgress, transferStart } from "./transfers";
 import * as Sentry from "@sentry/react-native";
 import { friendlyError } from "./errors";
 import { uploadMedia, type MediaFolder } from "./media";
@@ -61,6 +62,11 @@ const set = (id: string, patch: Partial<Job>) => {
   const j = jobs.get(id);
   if (!j) return;
   Object.assign(j, patch);
+  // Kept going in the background while it uploads (see transfers.ts).
+  if (j.state === "preparing" || j.state === "uploading" || j.state === "saving") {
+    if (patch.state === "preparing") transferStart(`post-${id}`, "up");
+    else transferProgress(`post-${id}`, j.progress);
+  } else transferEnd(`post-${id}`);
   emit();
 };
 

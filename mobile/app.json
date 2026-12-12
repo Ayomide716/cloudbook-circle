@@ -98,7 +98,8 @@
         "expo-audio",
         {
           "microphonePermission": "Ember uses the microphone for voice messages and calls.",
-          "enableBackgroundPlayback": false
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": true
         }
       ],
       [
@@ -198,6 +199,12 @@
         "expo-contacts",
         {
           "contactsPermission": "Ember opens your contacts only when you choose one to send in a chat."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Ember can use Face ID to lock the app."
         }
       ]
     ],

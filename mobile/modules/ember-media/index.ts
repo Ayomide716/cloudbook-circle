@@ -1,11 +1,24 @@
-import { requireOptionalNativeModule } from "expo-modules-core";
+import { requireOptionalNativeModule, type EventSubscription } from "expo-modules-core";
 
 type EmberMediaNative = {
   trimVideo(uri: string, startMs: number, endMs: number): Promise<string>;
   compressVideo?(uri: string, shortSide: number, bitrate: number): Promise<string>;
   shareFile?(contentUri: string, mime: string, text: string | null): Promise<boolean>;
   brandVideo?(uri: string, name: string): Promise<string>;
+  takeShared?(): Promise<SharedIn | null>;
+  startTransfer?(title: string, text: string, pct: number): void;
+  updateTransfer?(title: string, text: string, pct: number): void;
+  stopTransfer?(): void;
+  startLiveLocation?(text: string, until: number): void;
+  stopLiveLocation?(): void;
+  updateWidget?(unread: number, birthdays: string, memory: string): void;
+  setShortcuts?(list: { id: string; label: string; path: string }[]): boolean;
+  addListener?(event: string, fn: (e: unknown) => void): EventSubscription;
 };
+
+export type SharedFile = { uri: string; mime: string; name: string; size: number };
+/** What another app shared into Ember. */
+export type SharedIn = { items: SharedFile[]; text: string | null; subject: string | null };
 
 const native = requireOptionalNativeModule<EmberMediaNative>("EmberMedia");
 
@@ -54,3 +67,47 @@ export async function brandVideo(uri: string, name: string): Promise<string> {
     return uri;
   }
 }
+
+/** Something shared into Ember that opened it, once. */
+export async function takeShared(): Promise<SharedIn | null> {
+  if (!native?.takeShared) return null;
+  try {
+    return await native.takeShared();
+  } catch {
+    return null;
+  }
+}
+
+/** Something shared into Ember while it was open. */
+export function onShared(fn: (s: SharedIn) => void) {
+  return native?.addListener?.("onShare", (e) => fn(e as SharedIn)) ?? { remove() {} };
+}
+
+export const transfers = {
+  start: (title: string, text: string, pct: number) => native?.startTransfer?.(title, text, pct),
+  update: (title: string, text: string, pct: number) => native?.updateTransfer?.(title, text, pct),
+  stop: () => native?.stopTransfer?.(),
+};
+
+export const liveLocation = {
+  start: (text: string, until: number) => native?.startLiveLocation?.(text, until),
+  stop: () => native?.stopLiveLocation?.(),
+  /** "Stop sharing" pressed on the notification. */
+  onStop: (fn: () => void) => native?.addListener?.("onLiveStop", () => fn()) ?? { remove() {} },
+};
+
+export const updateWidget = (unread: number, birthdays: string, memory: string) => {
+  try {
+    native?.updateWidget?.(unread, birthdays, memory);
+  } catch {
+    // Older build.
+  }
+};
+
+export const setShortcuts = (list: { id: string; label: string; path: string }[]) => {
+  try {
+    native?.setShortcuts?.(list);
+  } catch {
+    // Older build.
+  }
+};

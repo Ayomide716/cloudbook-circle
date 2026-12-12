@@ -3,6 +3,7 @@
  * that file can show it: "Preparing" while a video is shrunk, then the share sent.
  */
 import { useSyncExternalStore } from "react";
+import { transferEnd, transferProgress, transferStart } from "./transfers";
 
 type Stage = { phase: "preparing" | "sending"; pct: number };
 const stages = new Map<string, Stage>();
@@ -10,8 +11,14 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 export function setUploadStage(key: string, stage: Stage | null) {
-  if (stage) stages.set(key, stage);
-  else stages.delete(key);
+  if (stage) {
+    if (!stages.has(key)) transferStart(`chat-${key}`, "up");
+    else transferProgress(`chat-${key}`, stage.pct > 1 ? stage.pct / 100 : stage.pct);
+    stages.set(key, stage);
+  } else {
+    stages.delete(key);
+    transferEnd(`chat-${key}`);
+  }
   emit();
 }
 

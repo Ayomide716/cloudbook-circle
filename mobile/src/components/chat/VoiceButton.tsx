@@ -95,7 +95,8 @@ export function useVoiceRecorder(cb: Callbacks) {
         return;
       }
       await reset();
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      // Keeps recording with the screen off or Ember in the background (a "Recording" notification shows).
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, allowsBackgroundRecording: true });
       await recorder.prepareToRecordAsync();
       if (!holdingRef.current) {
         // Let go before it was ready: nothing to keep.
@@ -124,7 +125,7 @@ export function useVoiceRecorder(cb: Callbacks) {
     } catch {
       // Already stopped.
     }
-    await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+    await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false }).catch(() => {});
     setActive(false);
     setPaused(false);
   };

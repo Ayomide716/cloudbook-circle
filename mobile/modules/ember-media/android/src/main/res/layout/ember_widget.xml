@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/ember_widget_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/ember_widget_bg"
+  android:orientation="vertical"
+  android:padding="16dp">
+
+  <TextView
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:fontFamily="serif"
+    android:text="ember."
+    android:textColor="#F4EFE6"
+    android:textSize="20sp"
+    android:textStyle="bold" />
+
+  <TextView
+    android:id="@+id/ember_widget_chats"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:maxLines="1"
+    android:text="No unread chats"
+    android:textColor="#F4EFE6"
+    android:textSize="15sp"
+    android:textStyle="bold" />
+
+  <TextView
+    android:id="@+id/ember_widget_birthdays"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:maxLines="2"
+    android:textColor="#E8B79F"
+    android:textSize="13sp"
+    android:visibility="gone" />
+
+  <TextView
+    android:id="@+id/ember_widget_memory"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:maxLines="2"
+    android:textColor="#B8AFA3"
+    android:textSize="13sp"
+    android:visibility="gone" />
+</LinearLayout>

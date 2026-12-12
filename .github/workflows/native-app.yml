@@ -52,6 +52,9 @@ jobs:
     env:
       # Shows the "Shared parts" review page in this build's Menu.
       EXPO_PUBLIC_REVIEW: "1"
+      # Continue with Google: the Web client ID from Google Cloud, a public value kept as the
+      # GOOGLE_WEB_CLIENT_ID repository variable. Without it the button stays hidden.
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
       # Source maps go to Sentry only once a SENTRY_AUTH_TOKEN secret is added to the repo.
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       SENTRY_DISABLE_AUTO_UPLOAD: ${{ secrets.SENTRY_AUTH_TOKEN == '' && 'true' || 'false' }}
@@ -140,7 +143,7 @@ jobs:
             exit 1
           fi
           echo "Release key:"
-          keytool -list -v -keystore android/app/ember-release.keystore -storepass "$EMBER_KEYSTORE_PASSWORD" -alias ember | grep -E 'SHA256:'
+          keytool -list -v -keystore android/app/ember-release.keystore -storepass "$EMBER_KEYSTORE_PASSWORD" -alias ember | grep -E 'SHA1:|SHA256:'
           printf '\n' >> android/app/build.gradle
           cat >> android/app/build.gradle <<'GRADLE'
           android {
