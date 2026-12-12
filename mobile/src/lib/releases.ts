@@ -14,6 +14,7 @@ export const RELEASES: Release[] = [
     highlights: [
       "If a card payment can't start, Ember now says why",
       "Back from paying by card, Ember checks the payment straight away",
+      "The floating window is off for now, until the next app download brings it back done properly",
     ],
   },
   {

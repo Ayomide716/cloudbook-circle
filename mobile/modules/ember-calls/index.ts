@@ -30,6 +30,8 @@ const safe = <T>(run: () => T, fallback: T): T => {
 };
 
 export type CallAction = Action;
+const PIP_ON = false;
+
 export const nativeCalls = {
   available: !!native,
   takePendingAction: () => safe(() => native?.takePendingAction() ?? null, null),
@@ -44,8 +46,11 @@ export const nativeCalls = {
   startOngoing: (name: string, isVideo: boolean) => safe(() => native?.startOngoingCall(name, isVideo), undefined),
   stopOngoing: () => safe(() => native?.stopOngoingCall(), undefined),
   headsetButtons: (on: boolean) => safe(() => native?.setHeadsetButtons?.(on), undefined),
-  autoPip: (enabled: boolean, width = 9, height = 16) => safe(() => native?.setAutoPictureInPicture(enabled, width, height), undefined),
-  enterPip: () => safe(() => native?.enterPictureInPicture(), undefined),
+  // The floating window is switched off for now (Dec 12): it didn't show cleanly on APK 111. It
+  // comes back with the next APK, which fixes it properly. Set PIP_ON to true to bring it back.
+  autoPip: (enabled: boolean, width = 9, height = 16) =>
+    safe(() => native?.setAutoPictureInPicture(PIP_ON && enabled, width, height), undefined),
+  enterPip: () => safe(() => (PIP_ON ? native?.enterPictureInPicture() : undefined), undefined),
   canRingFullScreen: () => safe(() => native?.canRingFullScreen() ?? true, true),
   openFullScreenSettings: () => safe(() => native?.openFullScreenSettings(), undefined),
   onAction: (fn: (a: Action) => void) => native?.addListener("onCallAction", fn) ?? { remove() {} },
