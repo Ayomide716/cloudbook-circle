@@ -26,7 +26,7 @@ export const startRingback = () => {
     const { createAudioPlayer } = require("expo-audio") as typeof import("expo-audio");
     ringback ??= createAudioPlayer(require("../../../assets/sounds/ringback.wav"));
     ringback.loop = true;
-    ringback.volume = 0.7;
+    ringback.volume = 1;
     ringback.seekTo(0);
     ringback.play();
   } catch {
