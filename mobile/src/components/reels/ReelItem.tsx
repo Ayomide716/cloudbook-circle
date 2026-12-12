@@ -69,7 +69,14 @@ export const ReelItem = memo(function ReelItem({
     p.timeUpdateEventInterval = 0.25;
   });
   const [paused, setPaused] = useState(false);
+  // The cover shows until the video has drawn its first picture, and never again after that
+  // (it used to come back whenever the video buffered or restarted, which looked like a flicker).
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!near) setShown(false);
+  }, [near]);
   const [burst, setBurst] = useState(0);
+  const [held, setHeld] = useState(false);
   const [expanded, setExpanded] = useState(false);
   // The video's own shape. Full-screen-shaped videos fill the screen; anything wider (4:5,
   // square, landscape) shows whole on black bars, never cropped and blown up.
@@ -114,26 +121,39 @@ export const ReelItem = memo(function ReelItem({
   // Leaving (another tab, a screen on top, Ember in the background) pauses it; coming back
   // carries on from the same spot. Android can still be restoring the video when Ember comes
   // back, so it asks once more a moment later.
+  const ready = status === "readyToPlay";
+  const wantPlay = active && !paused && !held;
   useEffect(() => {
-    if (!(active && !paused)) {
-      player.pause();
+    if (!wantPlay) {
+      if (player.playing) player.pause();
       return;
     }
-    player.play();
+    if (!player.playing) player.play();
     const again = setTimeout(() => {
       if (!player.playing) player.play();
     }, 400);
     return () => clearTimeout(again);
-  }, [player, active, paused, status]);
+  }, [player, wantPlay, ready]);
 
-  // Scrolled away: next time it comes up it starts from the beginning, unpaused (as on TikTok).
+  // Scrolled away: it stops at once, and next time it comes up it starts from the beginning,
+  // unpaused, as on TikTok. The neighbours waiting above and below stay at the start too.
+  const wasCurrent = useRef(current);
   useEffect(() => {
+    if (current === wasCurrent.current) return;
+    wasCurrent.current = current;
     if (!current) {
+      player.pause();
       setPaused(false);
       setExpanded(false);
+      setHeld(false);
       if (near) player.currentTime = 0;
     }
   }, [current, near, player]);
+
+  // In case a phone never reports the first picture: once the video is moving, the cover goes.
+  useEffect(() => {
+    if (!shown && currentTime > 0.25) setShown(true);
+  }, [currentTime, shown]);
 
   const progress = useSharedValue(0);
   useEffect(() => {
@@ -147,7 +167,6 @@ export const ReelItem = memo(function ReelItem({
   // hold in the middle to pause and clear the screen. Drag along the line at the bottom to seek.
   const { width } = useWindowDimensions();
   const [fast, setFast] = useState(false);
-  const [held, setHeld] = useState(false);
   const [seekFlash, setSeekFlash] = useState<{ side: -1 | 1; n: number } | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   // The 10 s and play/pause marks show for a moment, then fade away (as on TikTok).
@@ -205,17 +224,13 @@ export const ReelItem = memo(function ReelItem({
         player.playbackRate = 2;
         setFast(true);
       } else {
-        player.pause();
         setHeld(true);
       }
     },
     onFinalize: () => {
       player.playbackRate = speed;
       setFast(false);
-      setHeld((h) => {
-        if (h && active && !paused) player.play();
-        return false;
-      });
+      setHeld(false);
     },
   });
   const touches = useExclusiveGestures(hold, double, single);
@@ -241,23 +256,25 @@ export const ReelItem = memo(function ReelItem({
     },
   });
 
-  const ready = status === "readyToPlay";
   // Cover only when the video is already close to the screen's shape (9:16 up to about 3:5);
   // until its shape is known it shows whole.
   const fit: "cover" | "contain" = ratio !== null && ratio <= 0.62 ? "cover" : "contain";
 
   return (
     <View style={{ height, backgroundColor: "#000" }}>
-      {reel.thumbnail && !ready && <Image source={{ uri: reel.thumbnail }} style={StyleSheet.absoluteFill} contentFit={fit} />}
       {near && (
         <VideoView
           player={player}
+          onFirstFrameRender={() => setShown(true)}
           style={StyleSheet.absoluteFill}
           contentFit={fit}
           nativeControls={false}
           surfaceType="textureView"
           pointerEvents="none"
         />
+      )}
+      {reel.thumbnail && !shown && (
+        <Image source={{ uri: reel.thumbnail }} style={StyleSheet.absoluteFill} contentFit={fit} pointerEvents="none" />
       )}
       {/* The touch layer sits over the video: Android's video view keeps touches to itself otherwise. */}
       <GestureDetector gesture={touches}>

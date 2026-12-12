@@ -173,12 +173,16 @@ export default function Reels() {
           decelerationRate="fast"
           showsVerticalScrollIndicator={false}
           getItemLayout={(_, i) => ({ length: height, offset: height * i, index: i })}
-          windowSize={3}
+          windowSize={5}
           initialNumToRender={2}
           maxToRenderPerBatch={2}
-          removeClippedSubviews
           onViewableItemsChanged={onViewable}
-          viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+          viewabilityConfig={{ itemVisiblePercentThreshold: 90 }}
+          onMomentumScrollEnd={(e) => {
+            // The reel it settled on, exactly: a fast fling can skip the viewability report.
+            const i = Math.round(e.nativeEvent.contentOffset.y / height);
+            if (i >= 0 && i < reels.length) setIndex(i);
+          }}
           onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && q.fetchNextPage()}
           onEndReachedThreshold={2}
           renderItem={({ item, index: i }) => (
@@ -187,7 +191,7 @@ export default function Reels() {
               height={height}
               active={focused && i === index}
               current={i === index}
-              near={Math.abs(i - index) <= 1}
+              near={i - index >= -1 && i - index <= 2}
               muted={muted}
               bottom={bottom}
               onLike={like}
