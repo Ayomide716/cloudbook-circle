@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   FadeIn,
@@ -14,6 +14,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { Text } from "@/components/Text";
+import { useToast } from "@/components/Toast";
 import { cancelUpload, retryUpload, useUploads, type Upload } from "@/lib/uploads";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -50,6 +51,20 @@ function Item({ u }: { u: Upload }) {
   const done = u.state === "done";
   const failed = u.state === "failed";
   const pct = Math.round(u.progress * 100);
+  // A toast too, wherever you are, as on Instagram: the corner is easy to miss.
+  const toast = useToast();
+  const told = useRef<string | null>(null);
+  useEffect(() => {
+    if (!u.posting || told.current === u.state) return;
+    if (u.state === "done") {
+      told.current = "done";
+      const open = u.open;
+      toast.show("Posted", "success", open ? { action: { label: "View", onPress: () => router.push(open as never) } } : undefined);
+    } else if (u.state === "failed") {
+      told.current = "failed";
+      toast.show("Couldn't post", "error", { action: { label: "Retry", onPress: () => retryUpload(u.id) } });
+    } else told.current = null;
+  }, [u.state, u.posting, u.open, u.id, toast]);
 
   const press = () => {
     if (failed) {

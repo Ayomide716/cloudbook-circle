@@ -212,6 +212,12 @@ export default function Compose() {
       playSound("posted");
       await qc.invalidateQueries({ queryKey: ["feed"] });
       router.back();
+      const id = data?.id;
+      toast.show(
+        "Posted",
+        "success",
+        id ? { action: { label: "View", onPress: () => router.push({ pathname: "/post/[id]", params: { id } }) } } : undefined
+      );
     } catch (err) {
       toast.show(friendlyError(err), "error");
       setPosting(false);

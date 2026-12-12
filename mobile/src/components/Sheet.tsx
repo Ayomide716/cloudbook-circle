@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Keyboard, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,6 +22,8 @@ type Props = {
    * keyboard while the part above shrinks, as Instagram's comments do.
    */
   keyboard?: "lift" | "inset";
+  /** A title row that, with the grabber, can be dragged to move or close the sheet. */
+  header?: ReactNode;
   children: ReactNode;
 };
 
@@ -34,7 +36,7 @@ type Props = {
 let lastKeyboard = 0;
 export const keyboardHeight = () => lastKeyboard;
 
-export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard = true, keyboard = "lift", children }: Props) {
+export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard = true, keyboard = "lift", header, children }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
@@ -165,42 +167,49 @@ export function Sheet({ open, onClose, height = 0.72, expandTo, riseOnKeyboard =
   if (!mounted) return null;
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, back]}>
-        <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
-      </Animated.View>
-      <Animated.View ref={area} style={[styles.bottom, lift]} pointerEvents="box-none">
-        <Animated.View
-          style={[
-            styles.sheet,
-            pad,
-            {
-              marginBottom: -40,
-              backgroundColor: colors.popover,
-              borderColor: colors.border,
-            },
-            sheet,
-          ]}
-          onLayout={
-            fit
-              ? (e) => {
-                  measured.value = e.nativeEvent.layout.height - 40;
-                  if (rising.value) {
-                    rising.value = false;
-                    y.value = measured.value;
-                    y.value = withTiming(0, { duration: 380, easing: ease.sheet });
-                  }
-                }
-              : undefined
-          }
-        >
-          <GestureDetector gesture={pan}>
-            <View style={styles.grabZone} accessibilityRole="adjustable" accessibilityLabel="Drag to close">
-              <View style={[styles.grabber, { backgroundColor: colors.input }]} />
-            </View>
-          </GestureDetector>
-          {children}
+      {/* On Android a Modal is its own window, outside the app's gesture root: without this the
+          drag-down never fired and a sheet only closed with a tap outside it. */}
+      <GestureHandlerRootView style={styles.flexFill}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, back]}>
+          <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
         </Animated.View>
-      </Animated.View>
+        <Animated.View ref={area} style={[styles.bottom, lift]} pointerEvents="box-none">
+          <Animated.View
+            style={[
+              styles.sheet,
+              pad,
+              {
+                marginBottom: -40,
+                backgroundColor: colors.popover,
+                borderColor: colors.border,
+              },
+              sheet,
+            ]}
+            onLayout={
+              fit
+                ? (e) => {
+                    measured.value = e.nativeEvent.layout.height - 40;
+                    if (rising.value) {
+                      rising.value = false;
+                      y.value = measured.value;
+                      y.value = withTiming(0, { duration: 380, easing: ease.sheet });
+                    }
+                  }
+                : undefined
+            }
+          >
+            <GestureDetector gesture={pan}>
+              <View>
+                <View style={styles.grabZone} accessibilityRole="adjustable" accessibilityLabel="Drag to close">
+                  <View style={[styles.grabber, { backgroundColor: colors.input }]} />
+                </View>
+                {header}
+              </View>
+            </GestureDetector>
+            {children}
+          </Animated.View>
+        </Animated.View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -213,6 +222,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
-  grabZone: { height: 28, alignItems: "center", justifyContent: "center" },
+  flexFill: { flex: 1 },
+  grabZone: { height: 34, alignItems: "center", justifyContent: "center" },
   grabber: { width: 38, height: 5, borderRadius: 3 },
 });

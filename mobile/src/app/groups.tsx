@@ -1,10 +1,10 @@
+export { RouteError as ErrorBoundary } from "@/components/RouteError";
 import { smallPhoto } from "@shared/photo-sizes";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { GROUP_CATEGORIES } from "@shared/group-categories";
 import { shortTime } from "@shared/time";
 import { openProfile } from "@/lib/nav";
@@ -23,7 +23,7 @@ import { joinGroup, useGroups, useGroupsHub, type GroupCard } from "@/lib/places
 import { useUserId } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
-import { ease, fonts, radius, space, stagger } from "@/theme/tokens";
+import { fonts, radius, space } from "@/theme/tokens";
 
 const FIRST = 5;
 const members = (n: number | null) => (n == null ? null : `${n.toLocaleString()} ${n === 1 ? "member" : "members"}`);
@@ -194,11 +194,11 @@ export default function Groups() {
             </View>
           ) : (
             <View>
-              {shown.map((g, i) => {
+              {shown.map((g) => {
                 const n = newCount(g);
                 const last = lastPost(g);
                 return (
-                  <Animated.View key={g.id} entering={FadeInDown.delay(stagger(i)).duration(340).easing(ease.out)}>
+                  <View key={g.id}>
                     <PressableScale scaleTo={0.99} onPress={() => open(g.id)} style={styles.row}>
                       {photo(g, 52, 14)}
                       <View style={{ flex: 1, minWidth: 0 }}>
@@ -227,7 +227,7 @@ export default function Groups() {
                         <Icon name="ChevronRight" size={16} color={colors.mutedForeground} />
                       )}
                     </PressableScale>
-                  </Animated.View>
+                  </View>
                 );
               })}
               {ordered.length > FIRST && (

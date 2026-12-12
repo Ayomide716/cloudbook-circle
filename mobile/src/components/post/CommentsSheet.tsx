@@ -309,24 +309,32 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
 
   return (
     // Opens just taller than the keyboard; pull it up for more. Typing keeps it in place.
-    <Sheet open={!!targetId} onClose={onClose} height={sheetH} expandTo={0.92} keyboard="inset">
-      <View style={[styles.title, { borderColor: colors.border }]}>
-        <Text variant="sectionTitle">{count ? `${count} ${count === 1 ? "comment" : "comments"}` : "Comments"}</Text>
-        {!reel && rows.topCount > 1 && (
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel={sort === "top" ? "Sorted by top comments. Show newest first" : "Sorted by newest. Show top comments"}
-            hitSlop={8}
-            onPress={() => {
-              setSort((m) => (m === "top" ? "newest" : "top"));
-            }}
-            style={[styles.sort, { backgroundColor: colors.secondary }]}
-          >
-            <Text variant="chip">{sort === "top" ? "Top" : "Newest"}</Text>
-            <Icon name="ChevronDown" size={14} color={colors.foreground} />
-          </PressableScale>
-        )}
-      </View>
+    <Sheet
+      open={!!targetId}
+      onClose={onClose}
+      height={sheetH}
+      expandTo={0.92}
+      keyboard="inset"
+      header={
+        <View style={[styles.title, { borderColor: colors.border }]}>
+          <Text variant="sectionTitle">{count ? `${count} ${count === 1 ? "comment" : "comments"}` : "Comments"}</Text>
+          {!reel && rows.topCount > 1 && (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={sort === "top" ? "Sorted by top comments. Show newest first" : "Sorted by newest. Show top comments"}
+              hitSlop={8}
+              onPress={() => {
+                setSort((m) => (m === "top" ? "newest" : "top"));
+              }}
+              style={[styles.sort, { backgroundColor: colors.secondary }]}
+            >
+              <Text variant="chip">{sort === "top" ? "Top" : "Newest"}</Text>
+              <Icon name="ChevronDown" size={14} color={colors.foreground} />
+            </PressableScale>
+          )}
+        </View>
+      }
+    >
       <View style={{ flex: 1 }}>
         {isLoading ? (
           <View style={{ padding: space.page, gap: 18 }}>

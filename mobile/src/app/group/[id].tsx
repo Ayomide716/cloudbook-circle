@@ -1,3 +1,4 @@
+export { RouteError as ErrorBoundary } from "@/components/RouteError";
 import { smallPhoto } from "@shared/photo-sizes";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -5,7 +6,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
-import Animated, { FadeInDown, useAnimatedStyle, withSpring } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { categoryLabel } from "@shared/group-categories";
 import { shortTime } from "@shared/time";
@@ -32,7 +33,7 @@ import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
-import { ease, fonts, radius, space, spring, stagger } from "@/theme/tokens";
+import { fonts, radius, space, spring } from "@/theme/tokens";
 
 type Role = "admin" | "moderator" | "member";
 type Member = { user_id: string; role: Role; full_name: string | null; avatar_url: string | null };
@@ -402,12 +403,8 @@ export default function GroupPage() {
                 body={g.member ? "Start the first conversation." : "Join to start the first conversation."}
               />
             ) : (
-              posts.data!.map((p, i) => (
-                <Animated.View
-                  key={p.id}
-                  entering={FadeInDown.delay(stagger(i)).duration(320).easing(ease.out)}
-                  style={[styles.post, { borderColor: colors.border }]}
-                >
+              posts.data!.map((p) => (
+                <View key={p.id} style={[styles.post, { borderColor: colors.border }]}>
                   <View style={styles.author}>
                     <PressableScale scaleTo={0.94} onPress={() => openProfile(p.user_id)}>
                       <Avatar uri={p.profiles?.avatar_url} name={p.profiles?.full_name} size={36} />
@@ -428,7 +425,7 @@ export default function GroupPage() {
                   </View>
                   {!!p.content && <Text variant="body">{p.content}</Text>}
                   {!!p.image_url && <Image source={{ uri: smallPhoto(p.image_url) }} style={styles.photo} contentFit="cover" />}
-                </Animated.View>
+                </View>
               ))
             )}
           </View>
