@@ -5,7 +5,7 @@
  */
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Share, StyleSheet, View, useWindowDimensions } from "react-native";
 import {
   GestureDetector,
@@ -25,7 +25,8 @@ import { Text } from "@/components/Text";
 import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
 import { spring } from "@/theme/tokens";
 
-export type Viewing = { uri: string; video: boolean; once?: boolean } | null;
+/** One photo or video; or, with `gallery`, a post's photos to swipe through, starting at `index`. */
+export type Viewing = { uri: string; video: boolean; once?: boolean; gallery?: string[]; index?: number } | null;
 
 export function MediaViewer({ item, onClose }: { item: Viewing; onClose: () => void }) {
   return (
@@ -38,6 +39,19 @@ export function MediaViewer({ item, onClose }: { item: Viewing; onClose: () => v
 function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => void }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  // Several photos: swipe left and right between them, with "3 / 9" at the top.
+  const uris = item.gallery?.length ? item.gallery : [item.uri];
+  const [idx, setIdx] = useState(Math.min(Math.max(0, item.index ?? 0), uris.length - 1));
+  const uri = uris[idx];
+  const slide = useSharedValue(0);
+  const axis = useSharedValue(0); // 0 undecided, 1 sideways, 2 down
+  const many = uris.length > 1;
+  const last = uris.length - 1;
+  // The gestures run on the UI thread, so they read the current photo from here.
+  const at = useSharedValue(idx);
+  useEffect(() => {
+    at.value = idx;
+  }, [idx, at]);
   // Zoom and position of a photo; the swipe-down that closes.
   const scale = useSharedValue(1);
   const base = useSharedValue(1);
@@ -63,11 +77,20 @@ function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => 
       }
     },
   });
+  const go = (dir: number) => {
+    setIdx((i) => Math.min(uris.length - 1, Math.max(0, i + dir)));
+    slide.value = 0;
+    scale.value = 1;
+    base.value = 1;
+    tx.value = 0;
+    ty.value = 0;
+  };
   const pan = usePanGesture({
     onActivate: () => {
       "worklet";
       startX.value = tx.value;
       startY.value = ty.value;
+      axis.value = 0;
     },
     onUpdate: (e) => {
       "worklet";
@@ -77,12 +100,28 @@ function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => 
         tx.value = Math.min(maxX, Math.max(-maxX, startX.value + e.translationX));
         ty.value = Math.min(maxY, Math.max(-maxY, startY.value + e.translationY));
       } else {
-        drop.value = Math.max(0, e.translationY);
+        if (axis.value === 0 && (Math.abs(e.translationX) > 10 || Math.abs(e.translationY) > 10))
+          axis.value = many && Math.abs(e.translationX) > Math.abs(e.translationY) ? 1 : 2;
+        if (axis.value === 1) {
+          // A little resistance past the first and last photo.
+          const atEnd = (e.translationX > 0 && at.value === 0) || (e.translationX < 0 && at.value === last);
+          slide.value = atEnd ? e.translationX * 0.3 : e.translationX;
+        } else if (axis.value === 2) drop.value = Math.max(0, e.translationY);
       }
     },
     onDeactivate: (e) => {
       "worklet";
       if (scale.value > 1.02) return;
+      if (axis.value === 1) {
+        const dir = slide.value < -width * 0.22 || e.velocityX < -700 ? 1 : slide.value > width * 0.22 || e.velocityX > 700 ? -1 : 0;
+        const can = (dir === 1 && at.value < last) || (dir === -1 && at.value > 0);
+        if (dir && can) {
+          slide.value = withTiming(-dir * width, { duration: 170 }, (done) => {
+            if (done) scheduleOnRN(go, dir);
+          });
+        } else slide.value = withSpring(0, spring.snappy);
+        return;
+      }
       if (drop.value > 120 || e.velocityY > 900) {
         drop.value = withTiming(height, { duration: 180 });
         scheduleOnRN(onClose);
@@ -121,6 +160,7 @@ function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => 
     transform: [{ translateY: drop.value }, { translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
   }));
   const back = useAnimatedStyle(() => ({ opacity: interpolate(drop.value, [0, 300], [1, 0.2], "clamp") }));
+  const strip = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value }] }));
 
   return (
     <View style={{ flex: 1 }}>
@@ -134,13 +174,28 @@ function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => 
         </GestureDetector>
       ) : (
         <GestureDetector gesture={gesture}>
-          <Animated.View style={[StyleSheet.absoluteFill, photo]}>
-            <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
+          <Animated.View style={[StyleSheet.absoluteFill, strip]}>
+            {idx > 0 && (
+              <Image source={{ uri: uris[idx - 1] }} style={[StyleSheet.absoluteFill, { left: -width, right: width }]} contentFit="contain" cachePolicy="memory-disk" />
+            )}
+            <Animated.View style={[StyleSheet.absoluteFill, photo]}>
+              <Image key={uri} source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
+            </Animated.View>
+            {idx < uris.length - 1 && (
+              <Image source={{ uri: uris[idx + 1] }} style={[StyleSheet.absoluteFill, { left: width, right: -width }]} contentFit="contain" cachePolicy="memory-disk" />
+            )}
           </Animated.View>
         </GestureDetector>
       )}
       <View style={[styles.top, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
         <IconButton icon="X" label="Close" variant="glass" size={40} onPress={onClose} />
+        {many && (
+          <View style={styles.count}>
+            <Text variant="second" color="#fff" style={{ fontFamily: "Figtree-SemiBold" }}>
+              {idx + 1} / {uris.length}
+            </Text>
+          </View>
+        )}
         {item.once ? (
           <View style={styles.once}>
             <View style={styles.onceMark}>
@@ -158,7 +213,7 @@ function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => 
             label="Share or save"
             variant="glass"
             size={40}
-            onPress={() => Share.share({ url: item.uri, message: item.uri }).catch(() => {})}
+            onPress={() => Share.share({ url: uri, message: uri }).catch(() => {})}
           />
         )}
       </View>
@@ -181,6 +236,7 @@ function ViewerVideo({ uri }: { uri: string }) {
 
 const styles = StyleSheet.create({
   top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 12 },
+  count: { alignSelf: "center", paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, backgroundColor: "rgba(20,18,15,0.45)" },
   once: { flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 6 },
   onceMark: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center" },
   onceText: { fontSize: 12, fontFamily: "Figtree-Bold", lineHeight: 14 },

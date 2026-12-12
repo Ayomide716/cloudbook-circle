@@ -22,6 +22,7 @@ import { useToast } from "../Toast";
 import { HeartBurst } from "./HeartBurst";
 import { PostOptions } from "./PostOptions";
 import { PhotoGrid } from "./PhotoGrid";
+import { MediaViewer, type Viewing } from "../chat/MediaViewer";
 import { PollView } from "./PollView";
 import { PostText } from "./PostText";
 import { GestureDetector, ReactionRow, useReactionPicker } from "./ReactionBar";
@@ -47,6 +48,8 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
   const qc = useQueryClient();
   const [burst, setBurst] = useState(0);
   const [options, setOptions] = useState(false);
+  // A tap on a photo: full screen, swiping through all of the post's photos.
+  const [viewing, setViewing] = useState<Viewing>(null);
   const hiddenPosts = useHiddenPosts();
   const pop = useSharedValue(1);
 
@@ -203,7 +206,12 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
 
       {photos.length > 0 && !post.video_url && (
         <View>
-          <PhotoGrid urls={photos} previews={post.image_previews} onDoubleTap={likeWithHeart} />
+          <PhotoGrid
+            urls={photos}
+            previews={post.image_previews}
+            onDoubleTap={likeWithHeart}
+            onOpen={(i) => setViewing({ uri: photos[i], video: false, gallery: photos, index: i })}
+          />
           {burst > 0 && <HeartBurst key={burst} />}
         </View>
       )}
@@ -288,6 +296,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
         />
         <Action icon="Bookmark" label={post.saved ? "Saved" : "Save"} solid={post.saved} onPress={save} />
       </View>
+      <MediaViewer item={viewing} onClose={() => setViewing(null)} />
       <PostOptions
         open={options}
         post={post}

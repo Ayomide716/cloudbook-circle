@@ -25,6 +25,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { Sheet } from "@/components/Sheet";
 import { Skeleton } from "@/components/Skeleton";
 import { Switch } from "@/components/Switch";
+import { MediaViewer, type Viewing } from "@/components/chat/MediaViewer";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
@@ -132,6 +133,7 @@ export default function GroupPage() {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<null | "about" | "menu" | "edit" | "invite" | "posting">(null);
   const [person, setPerson] = useState<Member | null>(null);
+  const [viewing, setViewing] = useState<Viewing>(null);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["groups", me] });
     qc.invalidateQueries({ queryKey: ["group-people", id] });
@@ -489,7 +491,11 @@ export default function GroupPage() {
                     </Text>
                   )}
                   {!!p.content && <Text variant="body">{p.content}</Text>}
-                  {!!p.image_url && <Image source={{ uri: smallPhoto(p.image_url) }} style={styles.photo} contentFit="cover" />}
+                  {!!p.image_url && (
+                    <PressableScale scaleTo={0.99} accessibilityLabel="Open photo" onPress={() => setViewing({ uri: p.image_url!, video: false })}>
+                      <Image source={{ uri: smallPhoto(p.image_url) }} style={styles.photo} contentFit="cover" />
+                    </PressableScale>
+                  )}
                   {p.status === "pending" && isStaff && (
                     <View style={{ flexDirection: "row", gap: 8 }}>
                       <View style={{ flex: 1 }}>
@@ -616,6 +622,7 @@ export default function GroupPage() {
         </View>
       </Sheet>
 
+      <MediaViewer item={viewing} onClose={() => setViewing(null)} />
       <PostingSheet
         open={sheet === "posting"}
         group={g}

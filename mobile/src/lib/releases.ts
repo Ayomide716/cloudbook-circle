@@ -17,6 +17,7 @@ export const RELEASES: Release[] = [
       "Up next on a Watch video shows videos with the same hashtags or creator",
       "A new way to send photos: tap the paperclip for Gallery, Camera and your recent photos, pick several, add a caption, send in HD",
       "Photos sent together show as one album, with a thin frame and the time on the photo",
+      "Tap a photo in a post to see it full screen and swipe through all of them",
       "Each chat has its own theme colour, wallpaper, mute, search, shared photos and links, and a nickname only you see",
       "Chat settings in one place, from the gear on Chats: read receipts, last seen, typing, notifications and media",
       "Smoother voice recording, and quicker sheets, menus and settings",
