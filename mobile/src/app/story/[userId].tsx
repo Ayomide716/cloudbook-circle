@@ -77,9 +77,11 @@ const LIKED = "hsl(16, 55%, 62%)";
  * person. After the last story, the next person's begin.
  */
 export default function StoryViewer() {
+  const toast = useToast();
   const { userId, storyId } = useLocalSearchParams<{ userId: string; storyId?: string }>();
   const me = useUserId();
-  const groups = useStories(me).data ?? [];
+  const stories = useStories(me);
+  const groups = stories.data ?? [];
   useSystemBars({ icons: "light", hideStatusBar: true });
   // Which person, and which of their stories. Fixed when the viewer opens, so the order doesn't
   // shift under you as stories are marked watched.
@@ -158,6 +160,27 @@ export default function StoryViewer() {
     }
     toPerson(dir);
   };
+
+  // A place in the list that no longer exists (a story expired or was deleted meanwhile): the
+  // last one there is shown instead of a blank screen.
+  useEffect(() => {
+    if (group && group.stories.length && index >= group.stories.length) setIndex(group.stories.length - 1);
+  }, [group, index]);
+  // Nothing to show once the stories have loaded: say so and close, and send what happened.
+  const missing = !group || !group.stories.length;
+  useEffect(() => {
+    if (!missing || stories.isLoading) return;
+    const t = setTimeout(() => {
+      Sentry.captureMessage("Story viewer had nothing to show", {
+        level: "warning",
+        extra: { mine: person === me, groups: groups.length, fetched: stories.isFetched, error: String(stories.error ?? "") },
+      });
+      toast.show("This story isn't available any more");
+      closeBecause("nothing to show");
+    }, 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missing, stories.isLoading]);
 
   return (
     <Iris at={person === from.userId ? from : { ...from, x: screenW / 2, y: screenH / 2 }} progress={iris}>
