@@ -262,10 +262,36 @@ export function reachLabel(r: { matched: number; low: number; high: number } | n
  */
 export async function payByCard(adId: string) {
   const { data, error } = await supabase.functions.invoke("ad-checkout", { body: { ad_id: adId } });
-  if (error) throw new Error("Card payment isn't available right now. You can pay by bank transfer.");
+  if (error) throw new Error(await checkoutProblem(error));
   const link = (data as { link?: string } | null)?.link;
   if (!link || !/^https:\/\/([a-z0-9-]+\.)*flutterwave\.com\//i.test(link)) throw new Error("Couldn't start the card payment. Please try again.");
   await WebBrowser.openBrowserAsync(link);
+}
+
+/** The server's own reason a card payment couldn't start, in words, so it can be fixed. */
+async function checkoutProblem(error: unknown): Promise<string> {
+  const res = (error as { context?: Response } | null)?.context;
+  let said: string | null = null;
+  try {
+    said = res && typeof res.json === "function" ? ((await res.clone().json()) as { error?: string }).error ?? null : null;
+  } catch {
+    said = null;
+  }
+  const code = res && typeof res.status === "number" ? res.status : 0;
+  if (said) return said;
+  if (code === 404) return "Ember's card payment service isn't set up yet (ad-checkout wasn't found).";
+  if (code === 401) return "Please sign in again, then try paying.";
+  return `Card payment isn't available right now${code ? ` (error ${code})` : ""}. You can pay by bank transfer.`;
+}
+
+/**
+ * Back from Flutterwave's page: asks Ember's server to check the payment with Flutterwave, in
+ * case its message about it hasn't arrived. True once the ad is paid.
+ */
+export async function checkCardPayment(adId: string): Promise<boolean> {
+  const { data, error } = await supabase.functions.invoke("ad-checkout", { body: { ad_id: adId, check: true } });
+  if (error) return false;
+  return !!(data as { paid?: boolean } | null)?.paid;
 }
 
 // Admin -------------------------------------------------------------------------------------------

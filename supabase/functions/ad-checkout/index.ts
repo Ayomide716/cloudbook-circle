@@ -38,8 +38,11 @@ Deno.serve(async (req) => {
   const user = (await userRes.json()) as { id: string; email?: string };
 
   let adId = "";
+  let checkOnly = false;
   try {
-    adId = String(((await req.json()) as { ad_id?: unknown }).ad_id ?? "");
+    const body = (await req.json()) as { ad_id?: unknown; check?: unknown };
+    adId = String(body.ad_id ?? "");
+    checkOnly = body.check === true;
   } catch {
     return json({ error: "Bad request" }, 400);
   }
@@ -51,9 +54,43 @@ Deno.serve(async (req) => {
       ...init,
       headers: { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json", ...(init.headers ?? {}) },
     });
-  const adRes = await db(`ads?id=eq.${adId}&select=id,owner_id,headline,price,status,paid_at,admin_free`);
-  const [ad] = (await adRes.json()) as { id: string; owner_id: string; headline: string; price: number; status: string; paid_at: string | null; admin_free: boolean }[];
+  const adRes = await db(`ads?id=eq.${adId}&select=id,owner_id,headline,price,status,paid_at,admin_free,payment_ref`);
+  const [ad] = (await adRes.json()) as {
+    id: string;
+    owner_id: string;
+    headline: string;
+    price: number;
+    status: string;
+    paid_at: string | null;
+    admin_free: boolean;
+    payment_ref: string | null;
+  }[];
   if (!ad || ad.owner_id !== user.id) return json({ error: "Ad not found" }, 404);
+
+  // Back from Flutterwave's page: ask Flutterwave about the last payment started for this ad, in
+  // case its webhook hasn't arrived (or was never set up). Marked paid only if Flutterwave says
+  // it succeeded, in naira, for at least the ad's price.
+  if (checkOnly) {
+    if (ad.paid_at) return json({ paid: true });
+    if (!ad.payment_ref) return json({ paid: false });
+    const v = await fetch(`https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(ad.payment_ref)}`, {
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+    const tx = (await v.json().catch(() => null)) as {
+      status?: string;
+      data?: { status?: string; currency?: string; amount?: number; tx_ref?: string };
+    } | null;
+    const d = tx?.data;
+    const good = v.ok && tx?.status === "success" && d?.status === "successful" && d.currency === "NGN" && d.tx_ref === ad.payment_ref && Number(d.amount ?? 0) >= ad.price;
+    if (!good) return json({ paid: false, state: d?.status ?? null });
+    await db(`ads?id=eq.${ad.id}&paid_at=is.null`, {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ paid_at: new Date().toISOString(), payment_method: "card", status: ad.status === "pending_payment" ? "in_review" : ad.status }),
+    });
+    return json({ paid: true });
+  }
+
   if (ad.admin_free || ad.paid_at || ad.status !== "pending_payment") return json({ error: "This ad doesn't need paying for." }, 409);
   if (!Number.isInteger(ad.price) || ad.price < 100) return json({ error: "This ad has no price yet." }, 409);
 
@@ -71,9 +108,13 @@ Deno.serve(async (req) => {
       meta: { ad_id: ad.id },
     }),
   });
-  const out = (await fw.json().catch(() => null)) as { status?: string; data?: { link?: string } } | null;
+  const out = (await fw.json().catch(() => null)) as { status?: string; message?: string; data?: { link?: string } } | null;
   const link = out?.data?.link;
-  if (!fw.ok || out?.status !== "success" || !link) return json({ error: "Couldn't start the card payment." }, 502);
+  if (!fw.ok || out?.status !== "success" || !link) {
+    // Flutterwave's own reason (for example a key mix-up or an account not yet live), so it can be fixed.
+    console.error("Flutterwave /payments failed", fw.status, out?.message);
+    return json({ error: `Flutterwave said: ${String(out?.message ?? `error ${fw.status}`).slice(0, 160)}` }, 502);
+  }
 
   // Remember which payment belongs to this ad, so the webhook can match it.
   await db(`ads?id=eq.${ad.id}`, { method: "PATCH", body: JSON.stringify({ payment_ref: txRef }), headers: { Prefer: "return=minimal" } });

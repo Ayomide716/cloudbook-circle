@@ -31,14 +31,16 @@ Deno.serve(async (req) => {
   const given = req.headers.get("verif-hash") ?? "";
   if (!same(given, hash)) return ok(401);
 
-  let event: { event?: string; data?: { id?: number; tx_ref?: string } } | null = null;
+  // Flutterwave sends { event, data: { id, tx_ref } }; accounts on its older webhook format send
+  // the payment itself ({ id, txRef }). Both are read.
+  let event: { event?: string; data?: { id?: number; tx_ref?: string }; id?: number; txRef?: string; tx_ref?: string } | null = null;
   try {
     event = await req.json();
   } catch {
     return ok(400);
   }
-  const id = event?.data?.id;
-  const ref = event?.data?.tx_ref ?? "";
+  const id = event?.data?.id ?? event?.id;
+  const ref = event?.data?.tx_ref ?? event?.tx_ref ?? event?.txRef ?? "";
   if (!id || !/^ember-ad-[0-9a-f-]{36}-\d+$/i.test(ref)) return ok(200); // Not an Ember ad payment.
 
   // Ask Flutterwave what really happened.
@@ -67,7 +69,9 @@ Deno.serve(async (req) => {
     payment_ref: string | null;
     status: string;
   }[];
-  if (!ad || ad.paid_at || ad.payment_ref !== ref) return ok(200);
+  // Any payment started for this ad counts (tapping Pay twice makes a new one each time); the
+  // amount and currency were just checked with Flutterwave itself.
+  if (!ad || ad.paid_at) return ok(200);
   if (Number(d.amount ?? 0) < ad.price) return ok(200);
 
   await db(`ads?id=eq.${ad.id}&paid_at=is.null`, {
@@ -76,6 +80,7 @@ Deno.serve(async (req) => {
     body: JSON.stringify({
       paid_at: new Date().toISOString(),
       payment_method: "card",
+      payment_ref: ref,
       status: ad.status === "pending_payment" ? "in_review" : ad.status,
     }),
   });

@@ -13,7 +13,7 @@ import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
-import { deleteAd, naira, payByCard, updateAd, useAd, useAdSettings, type ShownAd } from "@/lib/ads";
+import { checkCardPayment, deleteAd, naira, payByCard, updateAd, useAd, useAdSettings, type ShownAd } from "@/lib/ads";
 import { friendlyError } from "@/lib/errors";
 import { useMyProfile } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
@@ -36,10 +36,19 @@ export default function AdPage() {
   // Back from the card payment page: look again (the payment is confirmed by the server).
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") ad.refetch();
+      if (s !== "active") return;
+      const cur = ad.data;
+      // Paid by card just now? Check with Flutterwave through Ember's server, then look again.
+      if (cur && !cur.paid_at && !cur.admin_free && settings?.card_payments) {
+        checkCardPayment(cur.id)
+          .then((paid) => {
+            if (paid) toast.show("Payment received. Your ad is now in review.");
+          })
+          .finally(() => ad.refetch());
+      } else ad.refetch();
     });
     return () => sub.remove();
-  }, [ad]);
+  }, [ad, settings?.card_payments, toast]);
 
   if (ad.isLoading) {
     return (

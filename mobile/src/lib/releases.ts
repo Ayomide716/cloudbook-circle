@@ -2,11 +2,20 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 16;
+export const CURRENT_UPDATE = 17;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 17,
+    date: "Dec 12, 2026",
+    title: "Card payments for ads",
+    highlights: [
+      "If a card payment can't start, Ember now says why",
+      "Back from paying by card, Ember checks the payment straight away",
+    ],
+  },
   {
     update: 16,
     date: "Dec 12, 2026",
