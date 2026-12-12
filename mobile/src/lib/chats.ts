@@ -338,9 +338,13 @@ export function useThread(me: string, other: string) {
     [me, other]
   );
 
-  const remove = useCallback(async (id: string) => {
-    setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, deleted_at: new Date().toISOString() } : x)));
-    await supabase.from("messages").update({ deleted_at: new Date().toISOString() }).eq("id", id);
+  /** Deletes for everyone, all at once (an album goes in one go). */
+  const remove = useCallback(async (ids: string | string[]) => {
+    const list = Array.isArray(ids) ? ids : [ids];
+    const at = new Date().toISOString();
+    setMessages((prev) => prev.map((x) => (list.includes(x.id) ? { ...x, deleted_at: at } : x)));
+    const { error } = await supabase.from("messages").update({ deleted_at: at }).in("id", list);
+    if (error) throw error;
   }, []);
 
   return { messages, setMessages, loading, more, loadOlder, send, remove };

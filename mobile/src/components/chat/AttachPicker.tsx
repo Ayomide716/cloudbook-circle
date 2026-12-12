@@ -9,6 +9,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library/legacy";
 import { useEffect, useMemo, useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppState, FlatList, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from "react-native-reanimated";
 import { Button } from "@/components/Button";
@@ -81,6 +82,18 @@ function useLibrary(enabled: boolean, album: string | null) {
     setAfter(page.endCursor);
     setMore(page.hasNextPage);
   };
+  // Android can give photos and videos separately; if only photos were allowed (say, from the
+  // story picker), ask once for videos too, so the grid shows both.
+  useEffect(() => {
+    if (!enabled || !perm?.granted || Platform.OS !== "android") return;
+    MediaLibrary.getPermissionsAsync(false, ["video"])
+      .then((v) => (!v.granted && v.canAskAgain ? MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]) : null))
+      .then((r) => {
+        if (r?.granted) load().catch(() => {});
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, perm?.granted]);
   useEffect(() => {
     if (enabled && perm?.granted) load().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -105,9 +118,9 @@ const chooseMore = async () => {
 };
 
 /** The phone's own picker, for anything Ember can't list (or when Ember may not list photos). */
-async function phonePicker(): Promise<AttachItem[] | null> {
+async function phonePicker(types: ImagePicker.MediaType[] = ["images", "videos"]): Promise<AttachItem[] | null> {
   const res = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ["images", "videos"],
+    mediaTypes: types,
     allowsMultipleSelection: true,
     selectionLimit: MAX,
     quality: 1,
@@ -147,6 +160,7 @@ const DOC_TYPES = [
 export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: SheetProps) {
   const { colors } = useTheme();
   const toast = useToast();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const lib = useLibrary(open, null);
   const cell = (width - 3 * 3) / 4;
@@ -206,7 +220,16 @@ export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: S
         onDocument({ uri: a.uri, name: a.name, size: a.size ?? 0, type: a.mimeType ?? "application/octet-stream" });
       },
     },
-    { label: "Video", icon: "Video", tint: "#8B5CF6", onPress: () => camera(true) },
+    {
+      label: "Video",
+      icon: "Video",
+      tint: "#8B5CF6",
+      // Your videos, from the phone's own picker (Camera takes a photo).
+      onPress: () =>
+        phonePicker(["videos"]).then((items) => {
+          if (items?.length) send(items);
+        }),
+    },
     {
       label: "Stickers",
       icon: "Smile",
@@ -246,7 +269,7 @@ export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: S
           numColumns={4}
           style={{ flex: 1 }}
           columnWrapperStyle={{ gap: 3 }}
-          contentContainerStyle={{ gap: 3, paddingBottom: picked.length ? 96 : 24 }}
+          contentContainerStyle={{ gap: 3, paddingBottom: (picked.length ? 96 : 24) + insets.bottom }}
           onEndReached={lib.loadMore}
           onEndReachedThreshold={0.6}
           ListHeaderComponent={
@@ -287,7 +310,7 @@ export function AttachSheet({ open, onClose, onSend, onStickers, onDocument }: S
         />
       )}
       {picked.length > 0 && (
-        <Animated.View entering={SlideInDown.duration(180)} exiting={SlideOutDown.duration(160)} style={[styles.sendBar, { backgroundColor: colors.card }]}>
+        <Animated.View entering={SlideInDown.duration(180)} exiting={SlideOutDown.duration(160)} style={[styles.sendBar, { backgroundColor: colors.card, paddingBottom: 14 + insets.bottom }]}>
           <Animated.Text entering={FadeIn} exiting={FadeOut} style={[styles.sendCount, { color: colors.foreground }]}>
             {picked.length} selected
           </Animated.Text>
@@ -342,7 +365,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: 18,
     paddingTop: 12,
-    paddingBottom: 24,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

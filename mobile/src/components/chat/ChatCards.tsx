@@ -38,6 +38,7 @@ export function StoryQuote({
   video,
   mine,
   onPress,
+  onHold,
 }: {
   /** "You" or the story owner's name. */
   who: string;
@@ -45,6 +46,8 @@ export function StoryQuote({
   video: boolean;
   mine: boolean;
   onPress: () => void;
+  /** Holding the card opens the message's hold menu, as holding the bubble does. */
+  onHold?: () => void;
 }) {
   const { colors } = useTheme();
   const sub = mine ? "rgba(255,255,255,0.72)" : colors.mutedForeground;
@@ -54,6 +57,8 @@ export function StoryQuote({
       accessibilityRole="button"
       accessibilityLabel={`${who}'s story. Open it`}
       onPress={onPress}
+      onLongPress={onHold}
+      delayLongPress={320}
       style={[styles.quote, { backgroundColor: mine ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)" }]}
     >
       <View style={[styles.bar, { backgroundColor: mine ? "rgba(255,255,255,0.85)" : colors.primary }]} />
@@ -134,7 +139,7 @@ async function openFile(f: ChatFile, toast: ReturnType<typeof useToast>) {
   }
 }
 
-export function FileCard({ file, mine }: { file: ChatFile; mine: boolean }) {
+export function FileCard({ file, mine, onHold }: { file: ChatFile; mine: boolean; onHold?: () => void }) {
   const { colors } = useTheme();
   const toast = useToast();
   const fg = mine ? "#fff" : colors.foreground;
@@ -145,6 +150,8 @@ export function FileCard({ file, mine }: { file: ChatFile; mine: boolean }) {
       accessibilityRole="button"
       accessibilityLabel={`Open ${file.name}`}
       onPress={() => openFile(file, toast)}
+      onLongPress={onHold}
+      delayLongPress={320}
       style={[styles.file, { backgroundColor: mine ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)" }]}
     >
       <View style={[styles.fileIcon, { backgroundColor: mine ? "rgba(255,255,255,0.16)" : colors.secondary }]}>
@@ -164,7 +171,7 @@ export function FileCard({ file, mine }: { file: ChatFile; mine: boolean }) {
 
 const LABEL = { post: "Post", reel: "Reel", watch: "Watch video" } as const;
 
-export function SharedCard({ item, mine }: { item: SharedRef; mine: boolean }) {
+export function SharedCard({ item, mine, onHold }: { item: SharedRef; mine: boolean; onHold?: () => void }) {
   const { colors } = useTheme();
   const q = useSharedPreview(item);
   const p = q.data;
@@ -176,6 +183,8 @@ export function SharedCard({ item, mine }: { item: SharedRef; mine: boolean }) {
       accessibilityRole="button"
       accessibilityLabel={`Open the ${LABEL[item.kind].toLowerCase()}`}
       onPress={() => openShared(item)}
+      onLongPress={onHold}
+      delayLongPress={320}
       style={[styles.shared, { backgroundColor: mine ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)" }]}
     >
       {(p?.thumb || p?.videoUrl) && (

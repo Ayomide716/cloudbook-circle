@@ -119,6 +119,12 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
   const story = !m.deleted_at ? storyReplyOf(m) : null;
   const shared = !m.deleted_at && !story ? sharedOf(m.content) : null;
   const doc = !m.deleted_at ? readFile(m.file) : null;
+  // Cards inside the bubble (a shared post, a story, a file) open the hold menu too.
+  const hold = () => {
+    haptic.hold();
+    if (selecting) onSelect?.(m);
+    else onLongPress(m);
+  };
   const sticker = !m.deleted_at ? stickerOf(m.content) : null;
   const giphySticker = !m.deleted_at && isGiphySticker(m.content) && isGiphyMedia(m.image_url) ? m.image_url : null;
   const bare = !!(sticker || giphySticker);
@@ -244,10 +250,11 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 video={story.video}
                 mine={mine}
                 onPress={() => story.image && openRepliedStory(m.receiver_id, story.image, toast)}
+                onHold={hold}
               />
             )}
-            {shared && <SharedCard item={shared} mine={mine} />}
-            {doc && <FileCard file={doc} mine={mine} />}
+            {shared && <SharedCard item={shared} mine={mine} onHold={hold} />}
+            {doc && <FileCard file={doc} mine={mine} onHold={hold} />}
             {sticker && (
               <Image
                 source={stickerSource(sticker)}

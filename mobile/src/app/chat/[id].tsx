@@ -382,12 +382,19 @@ export default function Chat() {
     closeHold();
     fn();
   };
+  // Photos sent together act as one message: deleting, forwarding or starring one takes them all.
+  const albumOf = useMemo(() => {
+    const map = new Map<string, Message[]>();
+    for (const r of rows) if (r.kind === "msg" && r.album) for (const x of r.album) map.set(x.id, r.album);
+    return map;
+  }, [rows]);
   const holdActions = (m: Message): HoldAction[] => {
     const own = m.sender_id === me;
+    const group = albumOf.get(m.id) ?? [m];
     const age = Date.now() - new Date(m.created_at ?? Date.now()).getTime();
     const out: HoldAction[] = [];
     if (m.deleted_at) {
-      out.push({ key: "delete", icon: "Trash2", label: "Delete for me", danger: true, onPress: after(() => setDeleting([m])) });
+      out.push({ key: "delete", icon: "Trash2", label: "Delete for me", danger: true, onPress: after(() => setDeleting(group)) });
       return out;
     }
     out.push({
@@ -409,7 +416,7 @@ export default function Chat() {
           toast.show("Copied");
         }),
       });
-    if (!viewOnceKind(m) && !m._local) out.push({ key: "forward", icon: "Forward", label: "Forward", onPress: after(() => setForwarding([m])) });
+    if (!viewOnceKind(m) && !m._local) out.push({ key: "forward", icon: "Forward", label: "Forward", onPress: after(() => setForwarding(group)) });
     if (!m._local) {
       const pinned = pins.includes(m.id);
       out.push({
@@ -428,7 +435,8 @@ export default function Chat() {
         icon: star ? "StarOff" : "Star",
         label: star ? "Unstar" : "Star",
         onPress: after(() =>
-          toggleStar(m.id)
+          Promise.all(group.map((x) => (starred.has(x.id) === star ? toggleStar(x.id) : Promise.resolve(!star))))
+            .then((r) => r[0])
             .then((on) => toast.show(on ? "Starred. Find it under Starred messages" : "Unstarred"))
             .catch((e) => toast.show(friendlyError(e), "error"))
         ),
@@ -447,7 +455,7 @@ export default function Chat() {
         }),
       });
     if (own && !m._local) out.push({ key: "info", icon: "Info", label: "Info", onPress: after(() => setInfo(m)) });
-    out.push({ key: "select", icon: "CheckCircle", label: "Select", onPress: after(() => setSelected(new Map([[m.id, m]]))) });
+    out.push({ key: "select", icon: "CheckCircle", label: "Select", onPress: after(() => setSelected(new Map(group.map((x) => [x.id, x])))) });
     if (!own)
       out.push({
         key: "report",
@@ -462,7 +470,7 @@ export default function Chat() {
             .catch((e) => toast.show(friendlyError(e), "error"));
         }),
       });
-    out.push({ key: "delete", icon: "Trash2", label: "Delete", danger: true, onPress: after(() => setDeleting([m])) });
+    out.push({ key: "delete", icon: "Trash2", label: "Delete", danger: true, onPress: after(() => setDeleting(group)) });
     return out;
   };
   const myFace = (mid: string) => reactions.get(mid)?.find((r) => r.user_id === me)?.reaction_type ?? null;
@@ -484,7 +492,7 @@ export default function Chat() {
     setDeleting(null);
     setSelected(null);
     try {
-      if (everyone) await Promise.all(ms.map((m) => thread.remove(m.id)));
+      if (everyone) await thread.remove(ms.map((m) => m.id));
       else await hide(ms.map((m) => m.id));
     } catch (e) {
       toast.show(friendlyError(e), "error");
