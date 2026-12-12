@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
+import { AccountSwitcher } from "@/components/AccountSwitcher";
 import { Avatar } from "@/components/Avatar";
 import { IconButton } from "@/components/IconButton";
 import { PressableScale } from "@/components/PressableScale";
@@ -40,6 +42,7 @@ export default function Menu() {
   const isAdmin = staff.staff;
   const toast = useToast();
   const soon = (what: string) => toast.show(`${what} isn't ready yet`);
+  const [switching, setSwitching] = useState(false);
   return (
     <Screen title="Menu" tab="menu" actions={<IconButton icon="Settings" label="Settings" onPress={() => router.push("/settings")} />}>
       <PressableScale
@@ -90,12 +93,14 @@ export default function Menu() {
           />
         )}
         <Row icon="Flag" label="Report a problem" second="Or shake your phone, on any screen" onPress={reportProblem} />
+        <Row icon="UserRound" label="Switch account" second="Add another account, or move between yours" onPress={() => setSwitching(true)} />
         <Row icon="LogOut" label="Log out" danger onPress={() => signOut()} />
       </Group>
 
       <Group title="ABOUT" index={3}>
         <Row icon="Info" label="Ember" second="Icons: Solar (CC BY 4.0) and Phosphor (MIT). Fonts: Figtree and Newsreader (OFL)." />
       </Group>
+    <AccountSwitcher open={switching} onClose={() => setSwitching(false)} />
     </Screen>
   );
 }

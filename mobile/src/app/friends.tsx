@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import Animated, { FadeInDown, FadeOut, LinearTransition } from "react-native-reanimated";
@@ -19,6 +19,8 @@ import { ease, space, stagger } from "@/theme/tokens";
 
 type Filter = "requests" | "suggestions" | "friends";
 
+const mutualLine = (n?: number) => (n ? `${n} mutual friend${n === 1 ? "" : "s"}` : undefined);
+
 /** Friends: requests first (Confirm, Delete), then people you may know, then your friends. */
 export default function Friends() {
   const me = useUserId();
@@ -27,7 +29,8 @@ export default function Friends() {
   const suggestions = useSuggestions(me);
   const friends = useFriends(me);
   const actions = useFriendActions(me);
-  const [filter, setFilter] = useState<Filter>("requests");
+  const { tab } = useLocalSearchParams<{ tab?: Filter }>();
+  const [filter, setFilter] = useState<Filter>(tab === "friends" || tab === "suggestions" ? tab : "requests");
   const [sent, setSent] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const open = (id: string) => router.push({ pathname: "/profile/[id]", params: { id } });
@@ -96,6 +99,7 @@ export default function Friends() {
               <PersonRow
                 name={r.person.full_name ?? "Ember user"}
                 avatar={r.person.avatar_url}
+                second={mutualLine(r.mutual)}
                 size={52}
                 onPress={() => open(r.person.id)}
                 trailing={
@@ -124,6 +128,7 @@ export default function Friends() {
               <PersonRow
                 name={p.full_name ?? "Ember user"}
                 avatar={p.avatar_url}
+                second={mutualLine(p.mutual)}
                 size={52}
                 onPress={() => open(p.id)}
                 trailing={

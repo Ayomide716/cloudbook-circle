@@ -11,6 +11,7 @@ import Animated, { Extrapolation, interpolate, useAnimatedScrollHandler, useAnim
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/Avatar";
+import { PressableScale } from "@/components/PressableScale";
 import { BackButton } from "@/components/BackButton";
 import { Button } from "@/components/Button";
 import { Chips } from "@/components/Chips";
@@ -24,7 +25,7 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
 import { fetchPostsBy, type Post } from "@/lib/feed";
-import { useFriendActions, useFriendCount, useProfile, useRelation } from "@/lib/people";
+import { useFriendActions, useFriendStats, useMutualFriends, useProfile, useRelation } from "@/lib/people";
 import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
@@ -51,7 +52,10 @@ export default function ProfilePage() {
   const toast = useToast();
   const profile = useProfile(id);
   const relation = useRelation(me, id);
-  const friends = useFriendCount(id);
+  const stats = useFriendStats(id);
+  const friends = { data: stats.data?.count };
+  const mutual = useMutualFriends(id !== me ? id : null);
+  const mutualCount = stats.data?.mutualIds.length ?? 0;
   const actions = useFriendActions(me);
   const [tab, setTab] = useState<Tab>("posts");
   const [busy, setBusy] = useState(false);
@@ -150,9 +154,58 @@ export default function ProfilePage() {
                 </Text>
                 {p.is_verified && <Icon name="BadgeCheck" size={22} color={colors.primary} solid />}
               </View>
-              <Text variant="second" tone="muted">
-                {friends.data != null ? `${friends.data} ${friends.data === 1 ? "friend" : "friends"}` : " "}
-              </Text>
+              <View style={styles.friendsRow}>
+                <PressableScale
+                  hitSlop={8}
+                  // Your own friends open your list. Other people's lists are private, so theirs opens
+                  // the friends you share.
+                  disabled={friends.data == null || (id !== me && mutualCount === 0)}
+                  onPress={() =>
+                    id === me
+                      ? router.push({ pathname: "/friends", params: { tab: "friends" } })
+                      : router.push({ pathname: "/mutual/[id]", params: { id } })
+                  }
+                  accessibilityRole="button"
+                >
+                  <Text variant="second" tone="muted">
+                    {friends.data != null ? (
+                      <>
+                        <Text variant="second" style={{ fontFamily: fonts.sansSemiBold }} color={colors.foreground}>
+                          {friends.data}
+                        </Text>
+                        {friends.data === 1 ? " friend" : " friends"}
+                      </>
+                    ) : (
+                      " "
+                    )}
+                  </Text>
+                </PressableScale>
+                {id !== me && mutualCount > 0 && (
+                  <PressableScale
+                    hitSlop={8}
+                    style={styles.mutual}
+                    onPress={() => router.push({ pathname: "/mutual/[id]", params: { id } })}
+                    accessibilityRole="button"
+                  >
+                    <Text variant="second" tone="muted">
+                      ·
+                    </Text>
+                    <View style={styles.faces}>
+                      {(mutual.data ?? []).slice(0, 3).map((f, i) => (
+                        <View
+                          key={f.id}
+                          style={[styles.face, { marginLeft: i ? -8 : 0, borderColor: colors.background, zIndex: 3 - i }]}
+                        >
+                          <Avatar uri={f.avatar_url} name={f.full_name} size={20} />
+                        </View>
+                      ))}
+                    </View>
+                    <Text variant="second" tone="muted">
+                      {mutualCount} mutual {mutualCount === 1 ? "friend" : "friends"}
+                    </Text>
+                  </PressableScale>
+                )}
+              </View>
               {!!p.bio && (
                 <Text variant="body" style={{ marginTop: 10 }}>
                   {p.bio}
@@ -415,6 +468,10 @@ function Detail({ icon, text }: { icon: IconName; text: string }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  friendsRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  mutual: { flexDirection: "row", alignItems: "center", gap: 6 },
+  faces: { flexDirection: "row" },
+  face: { borderWidth: 1.5, borderRadius: 12 },
   cover: { height: COVER, overflow: "hidden" },
   body: { paddingHorizontal: space.page, marginTop: -28, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
   photo: { marginTop: -56, alignSelf: "flex-start", borderWidth: 4, borderRadius: 999 },

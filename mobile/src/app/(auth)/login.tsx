@@ -20,9 +20,19 @@ import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, fonts, radius, space, spring } from "@/theme/tokens";
 import { GoogleG } from "@/components/GoogleG";
+import { Avatar } from "@/components/Avatar";
+import { arriveFresh, cancelAdding, removeAccount, startAdding, switchTo, useSavedAccounts, type SavedAccount } from "@/lib/accounts";
 
 /** Log in, or create an account (the name field folds open). */
 export default function Login() {
+  return <LoginScreen />;
+}
+
+/**
+ * The log-in form. With `adding`, it signs in to another account while you're on one (Switch
+ * account > Add account): the one you're on is kept on the phone to come back to.
+ */
+export function LoginScreen({ adding = false }: { adding?: boolean }) {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   useSystemBars();
@@ -42,9 +52,12 @@ export default function Login() {
     if (googleBusy) return;
     setGoogleBusy(true);
     try {
-      await signInWithGoogle();
+      if (adding) await startAdding();
+      const result = await signInWithGoogle();
       // Signed in: the app moves on by itself; a new account gets the welcome on Home.
+      if (adding) await (result === "signed-in" ? arriveFresh() : cancelAdding());
     } catch (e) {
+      if (adding) await cancelAdding();
       toast.show(friendlyError(e), "error");
     } finally {
       setGoogleBusy(false);
@@ -61,6 +74,7 @@ export default function Login() {
     if (!email.trim() || !password) return toast.show("Enter your email and password.", "error");
     setBusy(true);
     try {
+      if (adding) await startAdding();
       if (signup) {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
@@ -68,12 +82,17 @@ export default function Login() {
           options: { data: { full_name: tidyName(name) }, emailRedirectTo: `${WEB_URL}/auth/confirm` },
         });
         if (error) throw error;
-        if (!data.session) setWaiting(email.trim());
+        if (!data.session) {
+          if (adding) await cancelAdding();
+          setWaiting(email.trim());
+        } else if (adding) await arriveFresh();
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
+        if (adding) await arriveFresh();
       }
     } catch (e) {
+      if (adding) await cancelAdding();
       const msg = friendlyError(e);
       if (/suspended/i.test(msg)) {
         // Say until when, if it's a suspension rather than a ban.
@@ -105,6 +124,16 @@ export default function Login() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.page, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 32 }]}
       >
+        {adding && (
+          <PressableScale
+            hitSlop={10}
+            style={[styles.close, { top: insets.top + 6 }]}
+            accessibilityLabel="Close"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+          >
+            <Icon name="X" size={22} color={colors.foreground} />
+          </PressableScale>
+        )}
         <Animated.View entering={FadeInDown.duration(460).easing(ease.out)}>
           <Wordmark size={34} />
           <Text variant="second" tone="muted" style={{ marginTop: 6 }}>
@@ -116,11 +145,17 @@ export default function Login() {
           layout={LinearTransition.springify().stiffness(spring.soft.stiffness).damping(spring.soft.damping)}
           style={{ marginTop: 40 }}
         >
-          <Text variant="pageTitle">{signup ? "Create your account" : "Welcome back"}</Text>
+          <Text variant="pageTitle">{signup ? "Create your account" : adding ? "Add an account" : "Welcome back"}</Text>
           <Text variant="body" tone="muted" style={{ marginTop: 4 }}>
-            {signup ? "It takes a minute, and it's free." : "Log in to see what your people are up to."}
+            {signup
+              ? "It takes a minute, and it's free."
+              : adding
+                ? "Log in to another account. You can switch back any time from Menu."
+                : "Log in to see what your people are up to."}
           </Text>
         </Animated.View>
+
+        {!adding && !signup && <SavedAccounts onSignInAgain={(a) => a.email && setEmail(a.email)} />}
 
         <Animated.View
           layout={LinearTransition.springify().stiffness(spring.soft.stiffness).damping(spring.soft.damping)}
@@ -179,7 +214,7 @@ export default function Login() {
                 onSubmitEditing={submit}
                 editable={!busy}
               />
-              {!signup && (
+              {!signup && !adding && (
                 <PressableScale
                   style={styles.forgot}
                   hitSlop={8}
@@ -246,6 +281,61 @@ export default function Login() {
 }
 
 /** After signing up: which address to check, and buttons to open the mail app or send it again. */
+/** After logging out: the other accounts this phone still has, one tap to go back in. */
+function SavedAccounts({ onSignInAgain }: { onSignInAgain: (a: SavedAccount) => void }) {
+  const { colors } = useTheme();
+  const toast = useToast();
+  const accounts = useSavedAccounts();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (accounts.length === 0) return null;
+  const pick = async (a: SavedAccount) => {
+    if (busy) return;
+    setBusy(a.id);
+    try {
+      const result = await switchTo(a);
+      if (result === "sign-in-again") {
+        onSignInAgain(a);
+        toast.show(`${a.name || "That account"} was signed out. Log in to it again below.`, "error");
+      }
+    } catch {
+      toast.show("Couldn't open that account. Check your connection and try again.", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Animated.View entering={FadeIn.duration(220)} style={[styles.saved, { borderColor: colors.border }]}>
+      {accounts.map((a, i) => (
+        <View key={a.id}>
+          {i > 0 && <View style={[styles.savedHair, { backgroundColor: colors.border }]} />}
+          <PressableScale scaleTo={0.985} style={styles.savedRow} onPress={() => pick(a)} accessibilityRole="button">
+            <Avatar uri={a.avatar} name={a.name} size={40} />
+            <View style={{ flex: 1 }}>
+              <Text variant="name" numberOfLines={1}>
+                Continue as {a.name || a.email}
+              </Text>
+              {!!a.email && !!a.name && (
+                <Text variant="second" tone="muted" numberOfLines={1}>
+                  {a.email}
+                </Text>
+              )}
+            </View>
+            {busy === a.id ? (
+              <Text variant="second" tone="muted">
+                Opening…
+              </Text>
+            ) : (
+              <PressableScale hitSlop={10} onPress={() => removeAccount(a.id)} accessibilityLabel="Remove from this phone">
+                <Icon name="X" size={16} color={colors.mutedForeground} />
+              </PressableScale>
+            )}
+          </PressableScale>
+        </View>
+      ))}
+    </Animated.View>
+  );
+}
+
 function CheckEmail({ email, onBack }: { email: string; onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const toast = useToast();
@@ -336,6 +426,10 @@ const styles = StyleSheet.create({
   page: { paddingHorizontal: space.xl },
   form: { marginTop: 28, gap: 16 },
   forgot: { alignSelf: "flex-end", marginTop: 8, paddingHorizontal: 2 },
+  close: { position: "absolute", left: 14, padding: 4, zIndex: 2 },
+  saved: { marginTop: 24, borderWidth: 1, borderRadius: radius.card, overflow: "hidden" },
+  savedRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  savedHair: { height: StyleSheet.hairlineWidth, marginLeft: 66 },
   switchRow: { alignItems: "center", paddingVertical: 8 },
   legal: { textAlign: "center", marginTop: 32 },
   link: { textDecorationLine: "underline" },

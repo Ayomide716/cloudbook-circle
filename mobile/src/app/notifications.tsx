@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Button } from "@/components/Button";
+import { useToast } from "@/components/Toast";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   FadeInDown,
@@ -47,6 +50,9 @@ const BADGE: Record<string, IconName> = {
 
 const key = notesKey;
 
+/** Seconds to change your mind after deleting a batch. */
+const UNDO_MS = 5000;
+
 function section(date: string) {
   const d = new Date(date);
   const now = new Date();
@@ -55,10 +61,15 @@ function section(date: string) {
   return "Earlier";
 }
 
-/** Notifications: Today, This week, Earlier. Unread rows carry a soft clay tint; swipe one away to clear it. */
+/**
+ * Notifications: Today, This week, Earlier. Unread rows carry a soft clay tint; swipe one away to
+ * clear it, or press and hold (or tap Select) to pick several and delete them together.
+ */
 export default function Notifications() {
   const me = useUserId();
   const qc = useQueryClient();
+  const toast = useToast();
+  const insets = useSafeAreaInsets();
   const q = useQuery({
     queryKey: key(me),
     enabled: !!me,
@@ -113,6 +124,59 @@ export default function Notifications() {
       .then(() => {});
   };
 
+  // Select mode: null when off, otherwise the ids ticked.
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const selecting = picked !== null;
+  const toggle = useCallback((id: string) => {
+    setPicked((p) => {
+      const next = new Set(p ?? []);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+  const startSelect = useCallback((id?: string) => setPicked(new Set(id ? [id] : [])), []);
+
+  // A deleted batch leaves the list at once and is gone for good after a few seconds, unless you
+  // tap Undo. Leaving the page finishes the delete straight away.
+  const pending = useRef<{ ids: string[]; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const commit = useCallback(() => {
+    const p = pending.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pending.current = null;
+    supabase
+      .from("notifications")
+      .delete()
+      .in("id", p.ids)
+      .then(() => {});
+  }, []);
+  useEffect(() => commit, [commit]);
+
+  const deletePicked = () => {
+    if (!picked || picked.size === 0) return;
+    commit();
+    const ids = [...picked];
+    const before = qc.getQueryData<Note[]>(key(me)) ?? [];
+    const removed = before.filter((n) => picked.has(n.id));
+    setList((l) => l.filter((n) => !picked.has(n.id)));
+    setPicked(null);
+    pending.current = { ids, timer: setTimeout(commit, UNDO_MS) };
+    toast.show(`${ids.length} notification${ids.length === 1 ? "" : "s"} deleted`, "default", {
+      ms: UNDO_MS,
+      action: {
+        label: "Undo",
+        onPress: () => {
+          if (!pending.current) return;
+          clearTimeout(pending.current.timer);
+          pending.current = null;
+          // Back in their places, newest first.
+          setList((l) => [...l, ...removed].sort((a, b) => b.created_at.localeCompare(a.created_at)));
+        },
+      },
+    });
+  };
+
   const readAll = () => {
     setList((l) => l.map((x) => ({ ...x, read: true })));
     supabase
@@ -136,14 +200,42 @@ export default function Notifications() {
   const full = q.data ?? [];
   const list = all ? full : full.slice(0, 12);
   const unread = full.some((n) => !n.read);
+  const allPicked = selecting && full.length > 0 && picked.size === full.length;
   let lastSection = "";
 
+  const onRowPress = useCallback((n: Note) => (selecting ? toggle(n.id) : open(n)), [selecting, toggle]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onRowClear = useCallback((n: Note) => clear(n), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const onRowHold = useCallback((n: Note) => (selecting ? toggle(n.id) : startSelect(n.id)), [selecting, toggle, startSelect]);
+
   return (
+    <>
     <Screen
-      title="Notifications"
+      title={selecting ? (picked.size ? `${picked.size} selected` : "Select") : "Notifications"}
       back
       padded
-      actions={unread ? <IconButton icon="CheckCircle2" label="Mark all as read" onPress={readAll} /> : undefined}
+      actions={
+        selecting ? (
+          <>
+            <PressableScale hitSlop={8} onPress={() => setPicked(allPicked ? new Set() : new Set(full.map((n) => n.id)))}>
+              <Text variant="chip" tone="primary">
+                {allPicked ? "Deselect all" : "Select all"}
+              </Text>
+            </PressableScale>
+            <PressableScale hitSlop={8} onPress={() => setPicked(null)}>
+              <Text variant="chip">Cancel</Text>
+            </PressableScale>
+          </>
+        ) : full.length > 0 ? (
+          <>
+            {unread && <IconButton icon="CheckCircle2" label="Mark all as read" onPress={readAll} />}
+            <PressableScale hitSlop={8} onPress={() => startSelect()}>
+              <Text variant="chip" tone="primary">
+                Select
+              </Text>
+            </PressableScale>
+          </>
+        ) : undefined
+      }
     >
       {q.isLoading ? (
         <View style={{ gap: 18, paddingVertical: 12 }}>
@@ -178,16 +270,53 @@ export default function Notifications() {
                   {s}
                 </Text>
               )}
-              <NoteRow note={n} onPress={() => open(n)} onClear={() => clear(n)} />
+              <NoteRow
+                note={n}
+                selecting={selecting}
+                picked={!!picked?.has(n.id)}
+                onPress={onRowPress}
+                onHold={onRowHold}
+                onClear={onRowClear}
+              />
             </Animated.View>
           );
         })
       )}
+      {selecting && <View style={{ height: 96 }} />}
     </Screen>
+    {selecting && (
+      <Animated.View
+        entering={FadeInDown.duration(200).easing(ease.out)}
+        exiting={FadeOut.duration(140)}
+        style={[styles.deleteBar, { paddingBottom: insets.bottom + 12 }]}
+        pointerEvents="box-none"
+      >
+        <Button
+          label={picked.size ? `Delete ${picked.size}` : "Delete"}
+          icon="Trash2"
+          variant="destructive"
+          size="lg"
+          full
+          disabled={picked.size === 0}
+          onPress={deletePicked}
+        />
+      </Animated.View>
+    )}
+    </>
   );
 }
 
-function NoteRow({ note, onPress, onClear }: { note: Note; onPress: () => void; onClear: () => void }) {
+type RowProps = {
+  note: Note;
+  selecting: boolean;
+  picked: boolean;
+  onPress: (n: Note) => void;
+  onHold: (n: Note) => void;
+  onClear: (n: Note) => void;
+};
+
+/** One notification. Redrawn only when it or its tick changes, so ticking stays quick. */
+const NoteRow = memo(function NoteRow({ note, selecting, picked, onPress, onHold, onClear }: RowProps) {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const x = useSharedValue(0);
@@ -197,9 +326,10 @@ function NoteRow({ note, onPress, onClear }: { note: Note; onPress: () => void; 
     onUpdate: (e) => {
       x.value = Math.min(0, e.translationX);
     },
+    enabled: !selecting,
     onDeactivate: (e) => {
       if (x.value < -110 || e.velocityX < -900) {
-        x.value = withTiming(-width, { duration: 200 }, () => scheduleOnRN(onClear));
+        x.value = withTiming(-width, { duration: 200 }, () => scheduleOnRN(onClear, note));
       } else x.value = withSpring(0, spring.snappy);
     },
   });
@@ -214,12 +344,29 @@ function NoteRow({ note, onPress, onClear }: { note: Note; onPress: () => void; 
         <Animated.View style={row}>
           <PressableScale
             scaleTo={0.985}
-            onPress={onPress}
-            style={[styles.row, { backgroundColor: note.read ? colors.background : "hsla(15, 52%, 43%, 0.08)" }]}
-            accessibilityRole="button"
-            accessibilityHint="Swipe left to clear"
+            onPress={() => onPress(note)}
+            onLongPress={() => onHold(note)}
+            delayLongPress={350}
+            style={[styles.row, { backgroundColor: picked ? colors.secondary : note.read ? colors.background : "hsla(15, 52%, 43%, 0.08)" }]}
+            accessibilityRole={selecting ? "checkbox" : "button"}
+            accessibilityState={selecting ? { checked: picked } : undefined}
+            accessibilityHint={selecting ? undefined : "Swipe left to clear, or press and hold to select"}
           >
-            <PressableScale scaleTo={0.94} disabled={!note.actor} onPress={() => openProfile(note.actor?.id)}>
+            {selecting && (
+              <View
+                style={[
+                  styles.tick,
+                  picked ? { backgroundColor: colors.primary, borderColor: colors.primary } : { borderColor: colors.mutedForeground },
+                ]}
+              >
+                {picked && <Icon name="Check" size={13} color={colors.primaryForeground} />}
+              </View>
+            )}
+            <PressableScale
+              scaleTo={0.94}
+              disabled={!note.actor && !selecting}
+              onPress={() => (selecting ? onPress(note) : openProfile(note.actor?.id))}
+            >
               <Avatar uri={note.actor?.avatar_url} name={note.actor?.full_name} size={48} />
               <View style={[styles.badge, { backgroundColor: colors.foreground, borderColor: colors.background }]}>
                 <Icon name={badge} size={11} color={colors.background} solid />
@@ -239,7 +386,7 @@ function NoteRow({ note, onPress, onClear }: { note: Note; onPress: () => void; 
       </GestureDetector>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {
@@ -264,4 +411,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   dot: { width: 9, height: 9, borderRadius: 5 },
+  tick: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  deleteBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12 },
 });

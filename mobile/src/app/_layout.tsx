@@ -21,6 +21,7 @@ import { setPushPath, signOut, usePush } from "@/lib/push";
 import { useShareIn } from "@/lib/share-in";
 import { usePhoneExtras } from "@/lib/phone-extras";
 import { useBanCheck } from "@/lib/admin";
+import "@/lib/accounts";
 import { WhatsNew } from "@/components/WhatsNew";
 import { NewAppVersion } from "@/components/NewAppVersion";
 import { ReportSheet } from "@/components/ReportSheet";
@@ -105,6 +106,8 @@ function Shell() {
     <>
       {ready && (
         <Stack
+          // A new account starts its screens over, so nothing of the last one stays open.
+          key={session?.user.id ?? "signed-out"}
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: colors.background },
@@ -158,6 +161,8 @@ function Shell() {
             <Stack.Screen name="welcome" options={{ animation: "fade_from_bottom", gestureEnabled: false }} />
             <Stack.Screen name="admin" />
             <Stack.Screen name="admin-person/[id]" />
+            <Stack.Screen name="add-account" options={{ animation: "slide_from_bottom" }} />
+            <Stack.Screen name="mutual/[id]" />
             <Stack.Screen name="archive" />
             <Stack.Screen name="hashtag/[tag]" />
             <Stack.Screen name="create/[kind]" />

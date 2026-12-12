@@ -10,8 +10,11 @@ export const RELEASES: Release[] = [
   {
     update: 12,
     date: "Dec 12, 2026",
-    title: "Music for Wrapped, and tools for keeping Ember kind",
+    title: "Switch accounts, see mutual friends, and music for Wrapped",
     highlights: [
+      "Switch between your accounts from Menu, and add up to five on one phone",
+      "Tap a friend count to see the friends, and see the friends you share with someone",
+      "Select several notifications and delete them together",
       "Ember Wrapped plays a soft lofi track while you look back; tap the speaker to turn it off",
       "Announcements from Ember's team show at the top of Home",
       "Posts and comments with words Ember doesn't allow wait for a moderator before they're shared",

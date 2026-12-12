@@ -63,19 +63,60 @@ export function useRelation(me: string | null, other: string | null | undefined)
   });
 }
 
-export function useFriendCount(id: string | null | undefined) {
+/**
+ * Someone's friend count and the friends you share with them. Other people's friendships are
+ * private, so this asks the database for just the count and the shared ones, never their list.
+ */
+export function useFriendStats(id: string | null | undefined) {
   return useQuery({
-    queryKey: ["friend-count", id],
+    queryKey: ["friend-stats", id],
     enabled: !!id,
-    queryFn: async () => {
+    queryFn: async (): Promise<{ count: number; mutualIds: string[] }> => {
+      const { data, error } = await supabase.rpc("profile_friend_stats", { _user_id: id! });
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!error && row) return { count: Number(row.friend_count ?? 0), mutualIds: (row.mutual_ids as string[] | null) ?? [] };
+      // Older database: count what you can see.
       const { count } = await supabase
         .from("friendships")
         .select("id", { count: "exact", head: true })
         .or(`user_id.eq.${id},friend_id.eq.${id}`)
         .eq("status", "accepted");
-      return count ?? 0;
+      return { count: count ?? 0, mutualIds: [] };
     },
   });
+}
+
+export function useFriendCount(id: string | null | undefined) {
+  const q = useFriendStats(id);
+  return { ...q, data: q.data?.count };
+}
+
+/** The friends you share with someone, with names and photos, in name order. */
+export function useMutualFriends(id: string | null | undefined) {
+  const stats = useFriendStats(id);
+  const ids = stats.data?.mutualIds ?? [];
+  return useQuery({
+    queryKey: ["mutual-friends", id, ids.join(",")],
+    enabled: !!id && stats.isSuccess,
+    queryFn: async (): Promise<Person[]> => {
+      if (!ids.length) return [];
+      const { data } = await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids).order("full_name");
+      return data ?? [];
+    },
+  });
+}
+
+/** How many friends you share with each of these people (for request and suggestion rows). */
+async function mutualCounts(ids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  await Promise.all(
+    ids.slice(0, 20).map(async (id) => {
+      const { data } = await supabase.rpc("profile_friend_stats", { _user_id: id });
+      const row = Array.isArray(data) ? data[0] : data;
+      out.set(id, ((row?.mutual_ids as string[] | null) ?? []).length);
+    })
+  );
+  return out;
 }
 
 /** Requests sent to you, newest first. */
@@ -101,12 +142,16 @@ export function useRequests(me: string | null) {
         const { data: people } = ids.length
           ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids)
           : { data: [] };
-        return (rows ?? []).map((r) => ({
+        const list = (rows ?? []).map((r) => ({
           id: r.id,
           person: (people ?? []).find((p) => p.id === r.user_id) ?? { id: r.user_id, full_name: null, avatar_url: null },
         }));
+        const mutual = await mutualCounts(list.map((r) => r.person.id));
+        return list.map((r) => ({ ...r, mutual: mutual.get(r.person.id) ?? 0 }));
       }
-      return ((data ?? []) as unknown as { id: string; requester: Person }[]).map((r) => ({ id: r.id, person: r.requester }));
+      const list = ((data ?? []) as unknown as { id: string; requester: Person }[]).map((r) => ({ id: r.id, person: r.requester }));
+      const mutual = await mutualCounts(list.map((r) => r.person.id));
+      return list.map((r) => ({ ...r, mutual: mutual.get(r.person.id) ?? 0 }));
     },
   });
 }
@@ -118,17 +163,25 @@ export function useSuggestions(me: string | null) {
     enabled: !!me,
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<(Person & { mutual: number })[]> => {
+      // Friends of your friends first, most friends in common first; then new people to fill up.
+      const { data: ranked } = await supabase.rpc("friend_suggestions", { _limit: 20 });
+      const counts = new Map(((ranked ?? []) as { user_id: string; mutual_count: number }[]).map((r) => [r.user_id, Number(r.mutual_count)]));
+      const { data: known } = counts.size
+        ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", [...counts.keys()])
+        : { data: [] as Person[] };
+      const first = (known ?? [])
+        .filter((p) => p.full_name)
+        .map((p) => ({ ...p, mutual: counts.get(p.id) ?? 0 }))
+        .sort((a, b) => b.mutual - a.mutual);
       const { data: mine } = await supabase.from("friendships").select("user_id, friend_id").or(`user_id.eq.${me},friend_id.eq.${me}`);
-      const linked = new Set([me!, ...(mine ?? []).flatMap((f) => [f.user_id, f.friend_id])]);
+      const linked = new Set([me!, ...(mine ?? []).flatMap((f) => [f.user_id, f.friend_id]), ...first.map((p) => p.id)]);
       const { data: people } = await supabase
         .from("profiles")
         .select("id, full_name, avatar_url")
         .order("created_at", { ascending: false })
         .limit(60);
-      return (people ?? [])
-        .filter((p) => !linked.has(p.id) && p.full_name)
-        .slice(0, 20)
-        .map((p) => ({ ...p, mutual: 0 }));
+      const rest = (people ?? []).filter((p) => !linked.has(p.id) && p.full_name).map((p) => ({ ...p, mutual: 0 }));
+      return [...first, ...rest].slice(0, 20);
     },
   });
 }
@@ -140,7 +193,8 @@ export function useFriendActions(me: string | null) {
     qc.invalidateQueries({ queryKey: ["relation", me, other] });
     qc.invalidateQueries({ queryKey: ["friend-requests", me] });
     qc.invalidateQueries({ queryKey: ["friends", me] });
-    qc.invalidateQueries({ queryKey: ["friend-count"] });
+    qc.invalidateQueries({ queryKey: ["friend-stats"] });
+    qc.invalidateQueries({ queryKey: ["mutual-friends"] });
     qc.invalidateQueries({ queryKey: ["friend-suggestions", me] });
     qc.invalidateQueries({ queryKey: ["stories", me] });
   };
