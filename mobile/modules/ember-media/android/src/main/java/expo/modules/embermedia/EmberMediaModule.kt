@@ -118,14 +118,14 @@ class EmberMediaModule : Module() {
     }
 
     // Long-press Ember's icon: New post, Camera, Chats, Search.
-    Function("setShortcuts") { list: List<Map<String, Any?>> ->
+    Function("setShortcuts") { list: List<Map<String, String>> ->
       val ctx = appContext.reactContext ?: return@Function false
       try {
         val icon = IconCompat.createWithResource(ctx, ctx.applicationInfo.icon)
         val shortcuts = list.take(4).mapIndexedNotNull { i, s ->
-          val id = s["id"] as? String ?: return@mapIndexedNotNull null
-          val label = s["label"] as? String ?: return@mapIndexedNotNull null
-          val path = s["path"] as? String ?: ""
+          val id = s["id"] ?: return@mapIndexedNotNull null
+          val label = s["label"] ?: return@mapIndexedNotNull null
+          val path = s["path"] ?: ""
           val intent = Intent(Intent.ACTION_VIEW, Uri.parse("ember://$path")).setPackage(ctx.packageName)
           ShortcutInfoCompat.Builder(ctx, id).setShortLabel(label).setLongLabel(label).setIcon(icon).setIntent(intent).setRank(i).build()
         }
