@@ -52,7 +52,7 @@ async function fromFeed() {
   return null;
 }
 
-async function findLatestApk() {
+export async function findLatestApk() {
   try {
     const apk = await fromApi();
     if (apk) return apk;
@@ -62,4 +62,3 @@ async function findLatestApk() {
   return fromFeed();
 }
 
-module.exports = { findLatestApk };

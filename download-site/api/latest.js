@@ -1,7 +1,7 @@
 // /api/latest → { version, bytes, published } for the line under the button.
-const { findLatestApk } = require("../lib/release");
+import { findLatestApk } from "../lib/release.js";
 
-module.exports = async (req, res) => {
+export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   try {
     const apk = await findLatestApk();
@@ -14,4 +14,4 @@ module.exports = async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.end(JSON.stringify({ error: "unavailable" }));
   }
-};
+}
