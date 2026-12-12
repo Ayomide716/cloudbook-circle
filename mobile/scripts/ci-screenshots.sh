@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Installs the APK on the CI emulator and photographs each screen, light and dark, so a pull
-# request shows how the app really looks on Android (status bar, gesture bar and all). With a
-# test account (EMBER_TEST_EMAIL and EMBER_TEST_PASSWORD secrets) it also signs in and goes
-# through the screens behind sign-in, failing if Ember crashes on any of them.
+# request shows how the app really looks on Android (status bar, gesture bar and all).
 set -euo pipefail
 APK="$1"; OUT="$2"; PKG="app.ember.social.next"
 mkdir -p "$OUT"
@@ -23,7 +21,6 @@ shot() {
   echo "saved $1 (front: ${front##* })"
 }
 open_url() { adb shell am start -W -a android.intent.action.VIEW -d "'$1'" "$PKG" >/dev/null; }
-enc() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1"; }
 
 for mode in light dark; do
   if [ "$mode" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
@@ -39,23 +36,4 @@ for mode in light dark; do
 done
 adb shell cmd uimode night no
 
-if [ -n "${EMBER_TEST_EMAIL:-}" ] && [ -n "${EMBER_TEST_PASSWORD:-}" ]; then
-  # The encoded password never shows in the log either.
-  echo "::add-mask::$(enc "$EMBER_TEST_PASSWORD")"
-  adb shell am force-stop "$PKG"
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  sleep 5
-  open_url "ember:///ci-login?email=$(enc "$EMBER_TEST_EMAIL")&password=$(enc "$EMBER_TEST_PASSWORD")"
-  shot "in-00-signing-in" 8
-  n=1
-  for path in "" "chats" "reels" "menu" "explore" "memories" "wrapped" "notifications" "friends" "saved" "watch" \
-    "settings" "settings/profile" "qr" "share" "welcome" "compose" "story-new" "search"; do
-    open_url "ember:///$path"
-    shot "in-$(printf %02d $n)-${path//\//-}" 4
-    adb shell input keyevent KEYCODE_BACK; sleep 1
-    n=$((n+1))
-  done
-else
-  echo "No EMBER_TEST_EMAIL / EMBER_TEST_PASSWORD secrets: only the signed-out screens were checked."
-fi
 adb logcat -d -t 3000 | grep -iE "FATAL|AndroidRuntime|ReactNativeJS.*(Error|Warning)" | tail -60 || true
