@@ -186,6 +186,7 @@ export const PRIVACY: LegalDoc = {
         "Choose who sees each post, hide when you were last online, and turn off read receipts and the typing indicator",
         "Mute a chat, block someone, or report them",
         'Tell Ember you\'re "Not interested" in a creator or hashtag',
+        "Stop others sharing your public posts and your stories to their own story",
         "Delete your account at any time in Settings, which removes your profile, posts and messages. To have your uploaded photo and video files deleted too, email us",
       ],
     },

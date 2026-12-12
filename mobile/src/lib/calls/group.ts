@@ -15,7 +15,8 @@ import { iceServers, loadIceServers } from "./ice";
 import { askPermissions } from "./session";
 import { freshChannel } from "./signal";
 
-export type GroupCallInfo = { id: string; name: string; isVoiceOnly: boolean };
+/** `started`: you started it (and hear the waiting chime until someone joins). */
+export type GroupCallInfo = { id: string; name: string; isVoiceOnly: boolean; started?: boolean };
 
 /** What each person shares about themselves (the website sends the same, plus `sfu`). */
 type Presence = { name: string; avatar: string | null; audio: boolean; video: boolean; screen: boolean; sfu?: SfuPublished };

@@ -1,7 +1,9 @@
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useId, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/Text";
+import { useUploadStage } from "@/lib/upload-progress";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Icon } from "@/icons/Icon";
 import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
@@ -10,11 +12,14 @@ import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
  * A video sent in a chat: its first frame with a play button. A tap opens it full screen (as on
  * WhatsApp) when the chat gives an onOpen; otherwise it plays in place.
  */
-export function ChatVideo({ uri, onOpen }: { uri: string; onOpen?: () => void }) {
+export function ChatVideo({ uri, onOpen, progressKey }: { uri: string; onOpen?: () => void; progressKey?: string | null }) {
+  const stage = useUploadStage(progressKey);
   const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = false;
   });
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
+  const { status } = useEvent(player, "statusChange", { status: player.status });
+  const length = status === "readyToPlay" && player.duration ? Math.round(player.duration) : 0;
   const [ratio, setRatio] = useState(3 / 4);
   // One thing plays at a time in a chat: a video stops a voice note, and the other way round.
   const id = useId();
@@ -62,16 +67,47 @@ export function ChatVideo({ uri, onOpen }: { uri: string; onOpen?: () => void })
           }
         }}
       />
-      {!isPlaying && (
-        <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(140)} pointerEvents="none" style={styles.play}>
-          <Icon name="Play" size={24} color="#fff" solid />
-        </Animated.View>
+      {stage ? (
+        <View pointerEvents="none" style={styles.uploading}>
+          <ActivityIndicator color="#fff" />
+          <Text style={styles.badgeText} color="#fff">
+            {stage.phase === "preparing" ? "Preparing…" : `${Math.round(stage.pct * 100)}%`}
+          </Text>
+        </View>
+      ) : (
+        !isPlaying && (
+          <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(140)} pointerEvents="none" style={styles.play}>
+            <Icon name="Play" size={24} color="#fff" solid />
+          </Animated.View>
+        )
+      )}
+      {length > 0 && !isPlaying && (
+        <View pointerEvents="none" style={styles.length}>
+          <Icon name="Video" size={13} color="#fff" />
+          <Text style={styles.badgeText} color="#fff">
+            {Math.floor(length / 60)}:{String(length % 60).padStart(2, "0")}
+          </Text>
+        </View>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  uploading: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.35)" },
+  length: {
+    position: "absolute",
+    left: 8,
+    bottom: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  badgeText: { fontSize: 12, fontFamily: "Figtree-SemiBold" },
   box: { borderRadius: 16, overflow: "hidden", backgroundColor: "#000" },
   play: {
     position: "absolute",

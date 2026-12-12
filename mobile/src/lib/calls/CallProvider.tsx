@@ -253,12 +253,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   };
 
   const joinGroupCall = useCallback(
-    (g: { id: string; name: string }, isVoiceOnly: boolean) => {
+    (g: { id: string; name: string }, isVoiceOnly: boolean, started = false) => {
       if (state.current.active) {
         toast.show("You're already in a call");
         return;
       }
-      if (state.current.group?.id !== g.id) setGroup({ ...g, isVoiceOnly });
+      if (state.current.group?.id !== g.id) setGroup({ ...g, isVoiceOnly, started });
       setIncoming((inc) => (inc?.group ? null : inc));
       openGroupScreen();
     },
@@ -282,7 +282,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           isVoiceOnly,
         }
       );
-      joinGroupCall(g, isVoiceOnly);
+      joinGroupCall(g, isVoiceOnly, true);
     },
     [me, profile, toast, joinGroupCall]
   );

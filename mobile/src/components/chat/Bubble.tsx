@@ -265,7 +265,7 @@ export const Bubble = memo(function Bubble({ m, mine, last, first, quoted, onLon
                 {metaOnPhoto}
               </AlbumGrid>
             )}
-            {video && <ChatVideo uri={media!} onOpen={onOpenMedia ? () => onOpenMedia({ uri: media!, video: true }) : undefined} />}
+            {video && <ChatVideo uri={media!} progressKey={m._local ? media : null} onOpen={onOpenMedia ? () => onOpenMedia({ uri: media!, video: true }) : undefined} />}
             {once ? (
               <OnceRow kind={once} mine={mine} opened={!!m.view_once_opened_at} fg={fg} />
             ) : m.deleted_at ? (

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/Avatar";
@@ -8,6 +8,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { useCalls } from "@/lib/calls/CallProvider";
 import { useGroupCall, type GroupCallInfo } from "@/lib/calls/group";
+import { startRingback, stopRingback } from "@/lib/calls/ring";
 import { formatDuration } from "@/lib/calls/ice";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
@@ -65,7 +66,33 @@ function GroupCallScreen({
   const gap = 8;
   const tileW = (width - 24 - gap * (cols - 1)) / cols;
   const tileH = people <= 2 ? tileW * 0.9 : tileW * 1.25;
-  const status = !s.joined ? "Joining…" : s.peers.length === 0 ? "Waiting for others to join" : formatDuration(s.seconds);
+  // Whoever started the call hears Ember's soft ringback until the first person joins, for up to a
+  // minute (then it stops, and the call stays open for anyone who comes later).
+  const [waited, setWaited] = useState(false);
+  const someone = s.peers.length > 0;
+  const [joinedOnce, setJoinedOnce] = useState(false);
+  useEffect(() => {
+    if (someone) setJoinedOnce(true);
+  }, [someone]);
+  const chime = !!call.started && s.joined && !someone && !joinedOnce && !waited;
+  useEffect(() => {
+    if (!chime) return;
+    startRingback();
+    const t = setTimeout(() => setWaited(true), 60_000);
+    return () => {
+      clearTimeout(t);
+      stopRingback();
+    };
+  }, [chime]);
+  const status = !s.joined
+    ? "Joining…"
+    : someone
+      ? formatDuration(s.seconds)
+      : chime
+        ? "Ringing the group…"
+        : joinedOnce
+          ? "Everyone else left"
+          : "Waiting for others to join";
 
   return (
     <View style={styles.root}>

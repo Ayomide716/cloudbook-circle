@@ -50,12 +50,18 @@ import { useCalls } from "@/lib/calls/CallProvider";
 import { openViewOnce, usePerson, useThread, useTyping, viewOnceKind, type Message } from "@/lib/chats";
 import { preparePhoto, uploadMedia, uploadPhoto } from "@/lib/media";
 import { compressVideo } from "../../../modules/ember-media";
+import * as FS from "expo-file-system/legacy";
+import { setUploadStage } from "@/lib/upload-progress";
+
 import { GIPHY_STICKER, stickerMessage } from "@/lib/stickers";
 import { useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius, space } from "@/theme/tokens";
+
+/** The largest video a chat sends, after shrinking. */
+const VIDEO_MAX_MB = 100;
 
 type Row =
   | { kind: "msg"; m: Message; first: boolean; last: boolean; album?: Message[] }
@@ -278,8 +284,22 @@ export default function Chat() {
             { ...fields, content: words || "🎥 Video", viewOnce: once ? "video" : undefined },
             async () => {
               // HD sends the video as it is; otherwise it's shrunk to 720p first.
-              const file = hd ? p.uri : await compressVideo(p.uri);
-              return uploadMedia("chat-images", file, file === p.uri ? (p.mime ?? "video/mp4") : "video/mp4");
+              try {
+                if (!hd) setUploadStage(p.uri, { phase: "preparing", pct: 0 });
+                const file = hd ? p.uri : await compressVideo(p.uri);
+                const info = await FS.getInfoAsync(file);
+                const mb = info.exists ? info.size / 1048576 : 0;
+                if (mb > VIDEO_MAX_MB) {
+                  toast.show(`Videos up to ${VIDEO_MAX_MB} MB can be sent. This one is ${Math.round(mb)} MB${hd ? ", so try it without HD" : ""}.`, "error");
+                  throw new Error("Too big");
+                }
+                setUploadStage(p.uri, { phase: "sending", pct: 0 });
+                return await uploadMedia("chat-images", file, file === p.uri ? (p.mime ?? "video/mp4") : "video/mp4", (pct) =>
+                  setUploadStage(p.uri, { phase: "sending", pct })
+                );
+              } finally {
+                setUploadStage(p.uri, null);
+              }
             },
             prev
           )
