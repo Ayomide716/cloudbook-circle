@@ -208,10 +208,11 @@ export function useUpload(id: string | null): Upload | null {
 }
 
 /** A still from the player (at `at` seconds) saved as a small picture, for the corner. */
-export async function coverOf(player: VideoPlayer, at = 0.5): Promise<string | null> {
+export async function coverOf(player: VideoPlayer, at = 0.5, waitMs = 2500): Promise<string | null> {
   try {
     // Some phones never answer for some videos; posting mustn't wait on a picture for the corner.
-    const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("cover timed out")), 2500));
+    // (A video on the internet needs longer: its first moments have to download first.)
+    const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("cover timed out")), waitMs));
     const [still] = await Promise.race([player.generateThumbnailsAsync([at], { maxWidth: 480 }), timeout]);
     if (!still) return null;
     const img = await ImageManipulator.manipulate(still).renderAsync();

@@ -10,9 +10,12 @@ import { WatchCover } from "./WatchCover";
 
 export function VideoCover({ id, url, thumb, title, duration }: { id: string; url: string; thumb: string | null; title: string; duration?: string | null }) {
   const made = useQuery({
-    queryKey: ["watch-cover", id],
+    // "-2": covers kept before update 7 could be empty results that never retried.
+    queryKey: ["watch-cover-2", id],
     enabled: !thumb && !!url,
     staleTime: Infinity,
+    retry: 2,
+    retryDelay: 20_000,
     gcTime: 7 * 24 * 3600_000,
     queryFn: () => localCover(url),
   });

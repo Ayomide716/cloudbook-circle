@@ -21,7 +21,7 @@ if (Platform.OS !== "web") {
  * and shown straight away when Ember opens, then quietly refreshed. Only the first page of a
  * long list is kept, so the saved copy stays small.
  */
-const KEEP = new Set(["feed", "chats", "stories", "reels", "profile", "profile-page", "friends", "friends-list", "watch", "groups-hub", "watch-cover"]);
+const KEEP = new Set(["feed", "chats", "stories", "reels", "profile", "profile-page", "friends", "friends-list", "watch", "groups-hub", "watch-cover-2"]);
 
 export const persistOptions: Omit<PersistQueryClientOptions, "queryClient"> = {
   persister: createAsyncStoragePersister({ storage: AsyncStorage, key: "ember.cache.v1", throttleTime: 2000 }),

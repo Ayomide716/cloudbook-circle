@@ -12,7 +12,7 @@ import { PostCard } from "@/components/post/PostCard";
 import { Screen } from "@/components/Screen";
 import { PostSkeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
-import { WatchCover } from "@/components/video/WatchCover";
+import { VideoCover } from "@/components/video/VideoCover";
 import { fetchPostsTagged, type Post } from "@/lib/feed";
 import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
@@ -51,7 +51,7 @@ export default function Hashtag() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("watch_videos")
-        .select("id, title, description, thumbnail_url, created_at, views_count")
+        .select("id, title, description, thumbnail_url, video_url, created_at, views_count")
         .or(`title.ilike.%#${tag}%,description.ilike.%#${tag}%`)
         .order("created_at", { ascending: false })
         .limit(40);
@@ -128,11 +128,7 @@ export default function Hashtag() {
               style={{ gap: 8 }}
             >
               <View style={styles.cover}>
-                {v.thumbnail_url ? (
-                  <Image source={{ uri: v.thumbnail_url }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                ) : (
-                  <WatchCover title={v.title} />
-                )}
+                <VideoCover id={v.id} url={v.video_url} thumb={v.thumbnail_url} title={v.title} />
               </View>
               <Text variant="name" numberOfLines={2}>
                 {v.title}

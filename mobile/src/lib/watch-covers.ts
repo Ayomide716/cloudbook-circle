@@ -38,7 +38,7 @@ export async function fillWatchCovers(
     player.muted = true;
     try {
       if (!(await ready(player))) continue;
-      const cover = await coverOf(player, 0.5);
+      const cover = (await coverOf(player, 0.5, 15000)) ?? (await coverOf(player, 0, 8000));
       if (!cover) continue;
       const url = await uploadMedia("post-images", cover, "image/webp");
       const { error } = await supabase.from("watch_videos").update({ thumbnail_url: url }).eq("id", v.id).eq("user_id", me);
@@ -55,16 +55,21 @@ export async function fillWatchCovers(
 // One at a time, so a list of videos doesn't open them all at once.
 let chain: Promise<unknown> = Promise.resolve();
 
-/** A cover made on this phone from the start of a video (for videos saved without one). */
-export function localCover(url: string): Promise<string | null> {
+/**
+ * A cover made on this phone from the start of a video (for videos saved without one).
+ * It throws when it can't, so a failed try isn't remembered as "no cover" and is tried again
+ * later. (Before update 7 it gave up after 2.5 seconds, too soon for a video on mobile data,
+ * and that empty result was kept, so the title card stayed.)
+ */
+export function localCover(url: string): Promise<string> {
   const run = chain.then(async () => {
     const player = createVideoPlayer(url);
     player.muted = true;
     try {
-      if (!(await ready(player))) return null;
-      return await coverOf(player, 0.5);
-    } catch {
-      return null;
+      if (!(await ready(player))) throw new Error("video didn't load");
+      const cover = (await coverOf(player, 0.5, 15000)) ?? (await coverOf(player, 0, 8000));
+      if (!cover) throw new Error("no frame");
+      return cover;
     } finally {
       player.release();
     }
