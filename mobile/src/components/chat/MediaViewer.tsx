@@ -1,7 +1,8 @@
 /**
  * A chat photo or video, full screen, as on WhatsApp: pinch or double-tap to zoom, drag to move
- * around a zoomed photo, swipe down to close. A video plays with its own controls. Share hands
- * it to another app (which is also how to save it). A view-once item has no Share.
+ * around a zoomed photo, swipe down to close. A video plays with its own controls. The ⋯ menu
+ * saves it to the phone or hands it to another app; a view-once item has neither. A post's photos
+ * show its author, caption, buttons and page dots at the bottom.
  */
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -20,13 +21,35 @@ import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, wi
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
+import { compactCount } from "@shared/time";
+import { LinearGradient } from "expo-linear-gradient";
+import { ExpandableCaption } from "@/components/ExpandableCaption";
 import { IconButton } from "@/components/IconButton";
+import { PressableScale } from "@/components/PressableScale";
+import { Sheet } from "@/components/Sheet";
+import { useToast } from "@/components/Toast";
+import { friendlyError } from "@/lib/errors";
+import { saveToPhone } from "@/lib/save-media";
+import { Icon, type IconName } from "@/icons/Icon";
+import { useTheme } from "@/theme/ThemeProvider";
 import { Text } from "@/components/Text";
 import { nowPlaying, stoppedPlaying } from "@/lib/now-playing";
 import { spring } from "@/theme/tokens";
 
+/** A post's photos open with its author, caption and buttons at the bottom, as in the web viewer. */
+export type ViewingPost = {
+  name: string;
+  caption: string;
+  likes: number;
+  comments: number;
+  liked: boolean;
+  onLike: () => void;
+  onComments: () => void;
+  onShare: () => void;
+};
+
 /** One photo or video; or, with `gallery`, a post's photos to swipe through, starting at `index`. */
-export type Viewing = { uri: string; video: boolean; once?: boolean; gallery?: string[]; index?: number } | null;
+export type Viewing = { uri: string; video: boolean; once?: boolean; gallery?: string[]; index?: number; post?: ViewingPost } | null;
 
 export function MediaViewer({ item, onClose }: { item: Viewing; onClose: () => void }) {
   return (
@@ -60,6 +83,8 @@ function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => 
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
   const drop = useSharedValue(0);
+  const [menu, setMenu] = useState(false);
+  const toast = useToast();
 
   const pinch = usePinchGesture({
     onUpdate: (e) => {
@@ -192,7 +217,7 @@ function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => 
         {many && (
           <View style={styles.count}>
             <Text variant="second" color="#fff" style={{ fontFamily: "Figtree-SemiBold" }}>
-              {idx + 1} / {uris.length}
+              {idx + 1} of {uris.length}
             </Text>
           </View>
         )}
@@ -208,16 +233,111 @@ function Viewer({ item, onClose }: { item: NonNullable<Viewing>; onClose: () => 
             </Text>
           </View>
         ) : (
-          <IconButton
-            icon="Share"
-            label="Share or save"
-            variant="glass"
-            size={40}
-            onPress={() => Share.share({ url: uri, message: uri }).catch(() => {})}
-          />
+          <IconButton icon="MoreHorizontal" label="More" variant="glass" size={40} onPress={() => setMenu(true)} />
         )}
       </View>
+
+      {item.post && (
+        <View style={[styles.bottom, { paddingBottom: insets.bottom + 14 }]} pointerEvents="box-none">
+          <LinearGradient pointerEvents="none" colors={["transparent", "rgba(0,0,0,0.6)"]} style={StyleSheet.absoluteFill} />
+          {item.post.caption ? (
+            <ExpandableCaption name={item.post.name} text={item.post.caption} />
+          ) : (
+            <Text style={styles.name} color="#fff">
+              {item.post.name}
+            </Text>
+          )}
+          <View style={styles.pills}>
+            <PressableScale
+              scaleTo={0.9}
+              accessibilityRole="button"
+              accessibilityLabel={item.post.liked ? "Remove your like" : "Like"}
+              onPress={item.post.onLike}
+              style={styles.pill}
+            >
+              <Icon name="Heart" size={21} color={item.post.liked ? LIKED : "#fff"} solid={item.post.liked} />
+              {item.post.likes > 0 && (
+                <Text style={styles.pillText} color={item.post.liked ? LIKED : "#fff"}>
+                  {compactCount(item.post.likes)}
+                </Text>
+              )}
+            </PressableScale>
+            <PressableScale
+              scaleTo={0.9}
+              accessibilityRole="button"
+              accessibilityLabel="Comments"
+              onPress={() => {
+                onClose();
+                item.post!.onComments();
+              }}
+              style={styles.pill}
+            >
+              <Icon name="MessageCircle" size={21} color="#fff" />
+              {item.post.comments > 0 && (
+                <Text style={styles.pillText} color="#fff">
+                  {compactCount(item.post.comments)}
+                </Text>
+              )}
+            </PressableScale>
+            <PressableScale
+              scaleTo={0.9}
+              accessibilityRole="button"
+              accessibilityLabel="Share"
+              onPress={() => {
+                onClose();
+                item.post!.onShare();
+              }}
+              style={[styles.pill, styles.pillRound]}
+            >
+              <Icon name="Share" size={20} color="#fff" />
+            </PressableScale>
+          </View>
+          {many && (
+            <View style={styles.dots}>
+              {uris.map((u, i) => (
+                <View key={`${u}-${i}`} style={[styles.dot, i === idx && styles.dotOn]} />
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+
+      <Sheet open={menu} onClose={() => setMenu(false)} height="fit">
+        <View style={{ paddingBottom: 10 }}>
+          <MenuRow
+            icon="Download"
+            label="Save to phone"
+            onPress={async () => {
+              setMenu(false);
+              try {
+                const r = await saveToPhone(uri, item.video);
+                toast.show(r === "saved" ? "Saved to your phone" : "Ember needs permission to save to your gallery", r === "saved" ? "success" : "error");
+              } catch (e) {
+                toast.show(friendlyError(e), "error");
+              }
+            }}
+          />
+          <MenuRow
+            icon="Share"
+            label="Share to another app"
+            onPress={() => {
+              setMenu(false);
+              Share.share({ url: uri, message: uri }).catch(() => {});
+            }}
+          />
+        </View>
+      </Sheet>
     </View>
+  );
+}
+
+function MenuRow({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <PressableScale scaleTo={0.98} accessibilityRole="button" onPress={onPress} style={styles.menuRow}>
+      <Icon name={icon} size={21} color={colors.foreground} />
+      <Text variant="body">{label}</Text>
+    </PressableScale>
   );
 }
 
@@ -234,7 +354,30 @@ function ViewerVideo({ uri }: { uri: string }) {
   return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls surfaceType="textureView" />;
 }
 
+const LIKED = "hsl(16, 55%, 62%)";
+
 const styles = StyleSheet.create({
+  bottom: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 18, paddingTop: 40, gap: 12 },
+  name: { fontFamily: "Figtree-SemiBold", fontSize: 16 },
+  pills: { flexDirection: "row", gap: 10 },
+  pill: {
+    height: 46,
+    minWidth: 46,
+    paddingHorizontal: 16,
+    borderRadius: 23,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.35)",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  pillRound: { paddingHorizontal: 0, width: 46 },
+  pillText: { fontFamily: "Figtree-SemiBold", fontSize: 15 },
+  dots: { flexDirection: "row", alignSelf: "center", gap: 6, alignItems: "center", paddingTop: 2 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.45)" },
+  dotOn: { width: 18, backgroundColor: "#fff" },
+  menuRow: { flexDirection: "row", alignItems: "center", gap: 14, height: 52, paddingHorizontal: 22 },
   top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 12 },
   count: { alignSelf: "center", paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, backgroundColor: "rgba(20,18,15,0.45)" },
   once: { flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 6 },

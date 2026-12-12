@@ -1,5 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
@@ -39,6 +40,27 @@ export default function Settings() {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [chatSettings, setChatSettings] = useState(false);
+  const qc = useQueryClient();
+  const me = profile?.id ?? null;
+  // "Let others share to their story" (profiles.allow_reshare, on unless you turn it off).
+  const reshare = useQuery({
+    queryKey: ["allow-reshare", me],
+    enabled: !!me,
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("allow_reshare").eq("id", me!).maybeSingle();
+      return error ? true : data?.allow_reshare !== false;
+    },
+  });
+  const saveReshare = async (on: boolean) => {
+    if (!me) return;
+    qc.setQueryData(["allow-reshare", me], on);
+    const { error } = await supabase.from("profiles").update({ allow_reshare: on }).eq("id", me);
+    if (error) {
+      qc.setQueryData(["allow-reshare", me], !on);
+      toast.show(friendlyError(error), "error");
+    }
+  };
 
 
   const resetPassword = async () => {
@@ -151,7 +173,16 @@ export default function Settings() {
         />
       </Group>
 
-      <Group title="ACCOUNT" index={5}>
+      <Group title="PRIVACY" index={5}>
+        <Row
+          icon="RefreshCw"
+          label="Let others share to their story"
+          second="Friends can put your public posts and your stories on their own story, with your name"
+          trailing={<Switch label="Let others share to their story" value={reshare.data !== false} onChange={saveReshare} />}
+        />
+      </Group>
+
+      <Group title="ACCOUNT" index={6}>
         <Row icon="KeyRound" label="Change password" second="We'll email you a link to choose a new one" onPress={resetPassword} />
         <Row icon="Flag" label="Report a problem" second={prefs.shakeToReport ? "Or shake your phone, on any screen" : "Tell us what went wrong"} onPress={reportProblem} />
         <Row
@@ -165,7 +196,7 @@ export default function Settings() {
         <Row icon="LogOut" label="Log out" onPress={() => signOut()} />
       </Group>
 
-      <Group title="ABOUT" index={6}>
+      <Group title="ABOUT" index={7}>
         <Row
           icon="Info"
           label="About Ember and what's new"
@@ -174,7 +205,7 @@ export default function Settings() {
         />
       </Group>
 
-      <Group title="DANGER ZONE" index={7}>
+      <Group title="DANGER ZONE" index={8}>
         <Row
           icon="Trash2"
           label="Delete your account"

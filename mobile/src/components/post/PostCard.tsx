@@ -297,7 +297,24 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
         />
         <Action icon="Bookmark" label={post.saved ? "Saved" : "Save"} solid={post.saved} onPress={save} />
       </View>
-      <MediaViewer item={viewing} onClose={() => setViewing(null)} />
+      <MediaViewer
+        item={
+          viewing && {
+            ...viewing,
+            post: {
+              name: post.author.name,
+              caption: (post.content ?? "").replace(/@\[([^\]]+)\]\([^)]+\)/g, "@$1").trim(),
+              likes: total,
+              comments: post.comments,
+              liked,
+              onLike: () => react(latest.current.myReaction ?? "like"),
+              onComments: () => onComments(post),
+              onShare: () => setSharing(true),
+            },
+          }
+        }
+        onClose={() => setViewing(null)}
+      />
       <EmberShareSheet
         item={{
           kind: "post",
