@@ -2,11 +2,17 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 24;
+export const CURRENT_UPDATE = 25;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 25,
+    date: "Dec 13, 2026",
+    title: "Smooth scrolling in Chats",
+    highlights: ["Your chat list scrolls smoothly all the way down again"],
+  },
   {
     update: 24,
     date: "Dec 13, 2026",

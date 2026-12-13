@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type ReactNode, type ComponentRef } from "react";
 import { scheduleOnRN } from "react-native-worklets";
 import { StyleSheet, View } from "react-native";
+import { ScrollView as GHScrollView } from "react-native-gesture-handler";
 import Animated, {
   FadeInUp,
   interpolate,
@@ -18,6 +19,9 @@ import { ease, space } from "@/theme/tokens";
 import { BackButton } from "./BackButton";
 import { useBottomSpace, useTabBar } from "./TabBarContext";
 import { Text } from "./Text";
+
+// The gesture-aware scroll view, so a swipeable row inside never stops a vertical scroll.
+const ScrollList = Animated.createAnimatedComponent(GHScrollView);
 
 export const HEADER_HEIGHT = 52;
 
@@ -54,7 +58,7 @@ export function Screen({ title, back, actions, tab, padded = false, onNearEnd, c
   const y = useSharedValue(0);
   // A tab's own page has no back button: its actions sit beside the big title, not up in the bar.
   const inline = !back && !!actions;
-  const ref = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const ref = useRef<ComponentRef<typeof ScrollList>>(null);
 
   useEffect(() => {
     if (!tab) return;
@@ -97,7 +101,7 @@ export function Screen({ title, back, actions, tab, padded = false, onNearEnd, c
 
   return (
     <View style={[styles.flex, { backgroundColor: colors.background }]}>
-      <Animated.ScrollView
+      <ScrollList
         ref={ref}
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -116,7 +120,7 @@ export function Screen({ title, back, actions, tab, padded = false, onNearEnd, c
           {inline && <View style={styles.inlineActions}>{actions}</View>}
         </Animated.View>
         {padded ? <View style={{ paddingHorizontal: space.page }}>{children}</View> : children}
-      </Animated.ScrollView>
+      </ScrollList>
 
       <View pointerEvents="box-none" style={[styles.bar, { paddingTop: insets.top, height: insets.top + HEADER_HEIGHT }]}>
         <Animated.View

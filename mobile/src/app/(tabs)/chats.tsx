@@ -233,6 +233,9 @@ function Row({
         ref={swipe}
         friction={1.6}
         rightThreshold={40}
+        // Only a clear sideways drag opens the buttons, so scrolling up and down stays smooth.
+        dragOffsetFromLeft={24}
+        dragOffsetFromRight={-24}
         overshootRight={false}
         // The row covers its buttons until you swipe; without a background they showed through.
         childrenContainerStyle={{ backgroundColor: colors.background }}
