@@ -2402,6 +2402,42 @@ export type Database = {
         }
         Relationships: []
       }
+      call_logs: {
+        Row: {
+          id: string
+          caller_id: string
+          callee_id: string
+          video: boolean
+          status: string
+          started_at: string
+          answered_at: string | null
+          ended_at: string | null
+          duration: number | null
+        }
+        Insert: {
+          id?: string
+          caller_id: string
+          callee_id: string
+          video?: boolean
+          status?: string
+          started_at?: string
+          answered_at?: string | null
+          ended_at?: string | null
+          duration?: number | null
+        }
+        Update: {
+          id?: string
+          caller_id?: string
+          callee_id?: string
+          video?: boolean
+          status?: string
+          started_at?: string
+          answered_at?: string | null
+          ended_at?: string | null
+          duration?: number | null
+        }
+        Relationships: []
+      }
       post_shares: {
         Row: { id: string; post_id: string; user_id: string; via: string; created_at: string }
         Insert: { id?: string; post_id: string; user_id: string; via?: string; created_at?: string }

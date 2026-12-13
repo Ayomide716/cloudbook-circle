@@ -23,6 +23,7 @@ import { usePresence } from "@/lib/presence";
 import { useAppBadge } from "@/lib/app-badge";
 import { useChatsLive } from "@/lib/chats";
 import { useNotesLive } from "@/lib/notifications";
+import { useCallLogsLive } from "@/lib/calls/history";
 import { getPushPath, setPushPath, signOut, usePush } from "@/lib/push";
 import { useShareIn } from "@/lib/share-in";
 import { usePhoneExtras } from "@/lib/phone-extras";
@@ -103,6 +104,7 @@ function Shell() {
   usePresence(session?.user.id ?? null);
   useChatsLive(session?.user.id ?? null);
   useNotesLive(session?.user.id ?? null);
+  useCallLogsLive(session?.user.id ?? null);
   useAppBadge(session?.user.id ?? null);
   useBanCheck(session?.user.id, (info) => {
     const until = info.until

@@ -34,6 +34,15 @@ export function pushRing(to: string, action: "ring" | "cancel", isVoiceOnly = fa
   supabase.functions.invoke("call-push", { body: { to, action, isVoiceOnly } }).catch(() => {});
 }
 
+/**
+ * Rings a group's members through their notifications too, for those with Ember closed. Sent as
+ * `members`, which only the newer call-push understands; an older one turns it down, rings nobody.
+ */
+export function pushRingGroup(group: { id: string }, members: string[], isVoiceOnly: boolean) {
+  if (!members.length) return;
+  supabase.functions.invoke("call-push", { body: { groupId: group.id, members, action: "ring", isVoiceOnly } }).catch(() => {});
+}
+
 /** supabase.channel() hands back an existing channel with the same name; a call needs a fresh one. */
 export async function freshChannel(name: string, opts?: Parameters<typeof supabase.channel>[1]) {
   const stale = supabase.getChannels().filter((c) => c.topic === `realtime:${name}`);

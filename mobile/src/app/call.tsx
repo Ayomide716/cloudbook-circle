@@ -15,6 +15,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/Avatar";
+import { AudioRouteSheet } from "@/components/call/AudioRouteSheet";
 import { Video } from "@/components/call/Video";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
@@ -73,12 +74,14 @@ function CallView({ call, s }: { call: ActiveCall; s: NonNullable<ReturnType<typ
   // Leaving Ember during a video call shrinks it into a small floating window, like WhatsApp.
   const pip = usePipMode();
   useEffect(() => {
-    if (call.isVoiceOnly) return;
+    if (!s.video) return;
     nativeCalls.autoPip(true, 9, 16);
     return () => nativeCalls.autoPip(false);
-  }, [call.isVoiceOnly]);
-  const remoteVideo = !call.isVoiceOnly && !!s.remote && (s.remoteMedia.video || s.remoteMedia.screen);
-  const localVideo = !call.isVoiceOnly && !!s.local && s.camera;
+  }, [s.video]);
+  const [routesOpen, setRoutesOpen] = useState(false);
+  // A voice call can turn into a video call, so what shows follows the call, not how it started.
+  const remoteVideo = s.video && !!s.remote && (s.remoteMedia.video || s.remoteMedia.screen);
+  const localVideo = !!s.local && s.hasCamera && s.camera;
   const statusText = s.onHold
     ? "On hold"
     : s.status === "connected"
@@ -91,7 +94,6 @@ function CallView({ call, s }: { call: ActiveCall; s: NonNullable<ReturnType<typ
             ? "Ringing…"
             : "Calling…"
           : "Connecting…";
-
 
   // Controls fade away during a video call and come back with a tap.
   useEffect(() => {
@@ -167,21 +169,19 @@ function CallView({ call, s }: { call: ActiveCall; s: NonNullable<ReturnType<typ
           <View style={[styles.controls, { bottom: insets.bottom + 28 }]}>
             <View style={styles.glass}>
               <Control
-                icon={s.speaker ? "Volume2" : "VolumeX"}
-                label={s.speaker ? "Speaker on" : "Speaker off"}
-                on={s.speaker}
-                onPress={s.toggleSpeaker}
+                icon={s.audio.route === "BLUETOOTH" ? "Radio" : s.speaker ? "Volume2" : "VolumeX"}
+                label={s.audio.extra ? "Choose where the sound plays" : s.speaker ? "Speaker on" : "Speaker off"}
+                on={s.speaker || s.audio.route === "BLUETOOTH" || s.audio.route === "WIRED_HEADSET"}
+                onPress={s.audio.extra ? () => setRoutesOpen(true) : s.toggleSpeaker}
               />
-              {!call.isVoiceOnly && (
-                <Control
-                  icon={s.camera ? "Video" : "VideoOff"}
-                  label={s.camera ? "Turn camera off" : "Turn camera on"}
-                  on={s.camera}
-                  onPress={s.toggleCamera}
-                />
-              )}
-              {!call.isVoiceOnly && s.camera && !s.sharing && <Control icon="SwitchCamera" label="Switch camera" onPress={s.flip} />}
-              {!call.isVoiceOnly && (s.canShare || s.sharing) && (
+              <Control
+                icon={s.hasCamera && s.camera ? "Video" : "VideoOff"}
+                label={!s.hasCamera ? "Switch to video" : s.camera ? "Turn camera off" : "Turn camera on"}
+                on={s.hasCamera && s.camera}
+                onPress={s.toggleCamera}
+              />
+              {s.hasCamera && s.camera && !s.sharing && <Control icon="SwitchCamera" label="Switch camera" onPress={s.flip} />}
+              {s.video && (s.canShare || s.sharing) && (
                 <Control
                   icon={s.sharing ? "MonitorOff" : "Monitor"}
                   label={s.sharing ? "Stop sharing your screen" : "Share your screen"}
@@ -216,6 +216,13 @@ function CallView({ call, s }: { call: ActiveCall; s: NonNullable<ReturnType<typ
       )}
 
       {localVideo && !s.sharing && <SelfView stream={s.local!} mirror={s.front} />}
+      <AudioRouteSheet
+        open={routesOpen}
+        routes={s.audio.routes}
+        route={s.audio.route}
+        onPick={(r) => s.audio.choose(r)}
+        onClose={() => setRoutesOpen(false)}
+      />
     </Pressable>
   );
 }
@@ -255,7 +262,13 @@ const SELF_H = 152;
 const EDGE = 16;
 
 /** You, small, in a corner. Drag it to another corner and it springs there. */
-function SelfView({ stream, mirror }: { stream: NonNullable<NonNullable<ReturnType<typeof useActiveSession>>["s"]["local"]>; mirror: boolean }) {
+function SelfView({
+  stream,
+  mirror,
+}: {
+  stream: NonNullable<NonNullable<ReturnType<typeof useActiveSession>>["s"]["local"]>;
+  mirror: boolean;
+}) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const left = EDGE;
@@ -291,7 +304,16 @@ function SelfView({ stream, mirror }: { stream: NonNullable<NonNullable<ReturnTy
 }
 
 const styles = StyleSheet.create({
-  minimize: { position: "absolute", left: 16, width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)" },
+  minimize: {
+    position: "absolute",
+    left: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
   root: { flex: 1, backgroundColor: launch.dark },
   center: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 60 },
   head: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 4 },

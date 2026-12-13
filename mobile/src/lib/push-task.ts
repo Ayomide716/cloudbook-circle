@@ -142,6 +142,10 @@ export type CallPush = {
   callerAvatar: string;
   isVoiceOnly: string;
   sentAt: string;
+  /** A group call: the group, and who started it. */
+  groupId?: string;
+  groupName?: string;
+  groupFrom?: string;
 };
 
 export const callNotificationId = (callerId: string) => `call-${callerId}`;

@@ -17,7 +17,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { shortTime } from "@shared/time";
-import { openProfile } from "@/lib/nav";
+import { openProfile, openReel } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
@@ -125,8 +125,7 @@ export default function Notifications() {
     }
     if (["like", "reaction", "comment", "reply", "tag", "mention"].includes(n.type) && n.related_id)
       router.push({ pathname: "/post/[id]", params: { id: n.related_id } });
-    else if ((n.type === "reel_like" || n.type === "reel_comment") && n.related_id)
-      router.push({ pathname: "/(tabs)/reels", params: { reel: n.related_id } });
+    else if ((n.type === "reel_like" || n.type === "reel_comment") && n.related_id) openReel(n.related_id);
     else if (n.type === "friend_request") router.push("/friends");
     else if (n.type === "friend_accepted" && n.actor) router.push({ pathname: "/profile/[id]", params: { id: n.actor.id } });
     else if (n.type === "event_reminder") router.push({ pathname: "/events", params: n.related_id ? { event: n.related_id } : {} });

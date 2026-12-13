@@ -2,11 +2,33 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 20;
+export const CURRENT_UPDATE = 21;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 21,
+    date: "Dec 13, 2026",
+    title: "Calls that hold on, and a list of your calls",
+    highlights: [
+      "Calls connect more reliably: a lost connection message is sent again instead of leaving you on Connecting",
+      "Switching between Wi-Fi and mobile data, or a moment without signal, reconnects the call for up to 30 seconds instead of ending it",
+      "Calling each other at the same moment makes one call, instead of both phones fighting over the camera",
+      "Calling someone back while their call is ringing answers it",
+      "Turn a voice call into a video call with the camera button, and turn the camera off again",
+      'Video calls use less data on mobile data, and Settings has "Use less data on calls"',
+      "Choose where a call plays: phone, speaker, earphones or Bluetooth. Calls start on your earbuds when they're in",
+      'Calls show in your chats ("Missed voice call", "Video call · 3:12"), with a tap to call back',
+      "A list of your calls, from the phone button at the top of Chats, with All and Missed",
+      "A missed call sends you an alert, even when Ember is closed",
+      "Group calls ring members whose Ember is closed",
+      "Step out of a group call to your chats and come back from the bar at the top; Android's call notice has Hang up",
+      "Group calls show who's talking, and you can share your screen in a group video call",
+      "Comments no longer leave a gap between comments after you tap the box",
+      "Opening a reel from Search, a hashtag, a chat or an alert no longer leaves Home blank afterwards",
+    ],
+  },
   {
     update: 20,
     date: "Dec 13, 2026",

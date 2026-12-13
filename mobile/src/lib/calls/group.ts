@@ -6,12 +6,14 @@
  */
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { PermissionsAndroid, Platform } from "react-native";
 import InCallManager from "react-native-incall-manager";
 import { mediaDevices, MediaStream, RTCPeerConnection } from "react-native-webrtc";
 import { SfuCall, sfuReady, type SfuPublished } from "@shared/sfu";
 import { supabase } from "@/lib/supabase";
-import { iceServers, loadIceServers } from "./ice";
+import { loadIceServers, relayServers } from "./ice";
+import { useAudioRoute } from "./audio-route";
 import { askPermissions } from "./session";
 import { freshChannel } from "./signal";
 
@@ -57,8 +59,18 @@ export function useGroupCall(
   const [local, setLocal] = useState<MediaStream | null>(null);
   const [mic, setMic] = useState(true);
   const [camera, setCamera] = useState(!call.isVoiceOnly);
-  const [speaker, setSpeaker] = useState(!call.isVoiceOnly);
   const [front, setFront] = useState(true);
+  // Who's talking right now: user ids, and "self" for you.
+  const [speaking, setSpeaking] = useState<Set<string>>(new Set());
+  const [sharing, setSharing] = useState(false);
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    PermissionsAndroid.check("android.permission.FOREGROUND_SERVICE" as never)
+      .then(setCanShare)
+      .catch(() => setCanShare(false));
+  }, []);
+  const screenTrack = useRef<{ stop: () => void; release?: () => void } | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [joined, setJoined] = useState(false);
 
@@ -112,7 +124,6 @@ export function useGroupCall(
       try {
         InCallManager.start({ media: call.isVoiceOnly ? "audio" : "video", auto: true });
         InCallManager.setKeepScreenOn(true);
-        InCallManager.setForceSpeakerphoneOn(!call.isVoiceOnly);
       } catch {
         /* fine */
       }
@@ -122,7 +133,7 @@ export function useGroupCall(
         request: sfuRequest,
         createPeer: (config) => new RTCPeerConnection(config as never) as never,
         // Cloudflare's own STUN comes first; the relay helps on networks that block direct calls.
-        iceServers: iceServers().filter((x) => String(x.urls).includes("turn")),
+        iceServers: relayServers(),
         onTrack: (sessionId, _name, track) => {
           const t = track as { kind: string };
           const got = tracks.current.get(sessionId) ?? {};
@@ -179,9 +190,29 @@ export function useGroupCall(
       });
     })();
 
+    // Who's talking: each person's loudness, a few times a second.
+    const listen = setInterval(async () => {
+      const room = sfu.current;
+      if (!room) return;
+      const levels = await room.levels();
+      const now = new Set<string>();
+      if ((levels.get("self") ?? 0) > 0.04 && presence.current.audio) now.add("self");
+      for (const [id, p] of Object.entries(latest.current)) {
+        if (p.sfu && (levels.get(p.sfu.sessionId) ?? 0) > 0.04 && p.audio) now.add(id);
+      }
+      setSpeaking((before) => (before.size === now.size && [...now].every((x) => before.has(x)) ? before : now));
+    }, 600);
+
     return () => {
       ended.current = true;
+      clearInterval(listen);
       if (timer) clearInterval(timer);
+      try {
+        screenTrack.current?.stop();
+        screenTrack.current?.release?.();
+      } catch {
+        /* fine */
+      }
       const ch = channel.current;
       if (ch) {
         ch.untrack().catch(() => {});
@@ -223,15 +254,43 @@ export function useGroupCall(
     t._switchCamera();
     setFront((f) => !f);
   };
-  const toggleSpeaker = () =>
-    setSpeaker((on) => {
-      try {
-        InCallManager.setForceSpeakerphoneOn(!on);
-      } catch {
-        /* fine */
-      }
-      return !on;
-    });
+  const audio = useAudioRoute(!!local, !call.isVoiceOnly);
+
+  // Screen sharing: your screen goes out in place of your camera until you stop. Video calls only
+  // (a voice call sends no picture to swap).
+  const stopSharing = useCallback(async () => {
+    const t = screenTrack.current;
+    screenTrack.current = null;
+    try {
+      t?.stop();
+      t?.release?.();
+    } catch {
+      /* fine */
+    }
+    setSharing(false);
+    const cam = stream.current?.getVideoTracks()[0] ?? null;
+    await sfu.current?.replace("video", cam as never).catch(() => {});
+    share({ screen: false, video: !!cam?.enabled });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toggleScreen = async () => {
+    if (sharing) return stopSharing();
+    if (!stream.current?.getVideoTracks().length) return;
+    try {
+      const display = await mediaDevices.getDisplayMedia({});
+      const t = display.getVideoTracks()[0];
+      if (!t) return;
+      screenTrack.current = t as never;
+      t.addEventListener("ended", () => {
+        if (screenTrack.current === (t as never)) stopSharing();
+      });
+      await sfu.current?.replace("video", t as never);
+      setSharing(true);
+      share({ screen: true, video: true });
+    } catch {
+      // They said no to Android's "start sharing" question.
+    }
+  };
 
   return {
     peers,
@@ -239,14 +298,19 @@ export function useGroupCall(
     mic,
     camera,
     hasCamera: !!stream.current?.getVideoTracks().length,
-    speaker,
+    speaker: audio.route === "SPEAKER_PHONE",
+    audio,
+    speaking,
+    sharing,
+    canShare,
     front,
     seconds,
     joined,
     toggleMic,
     toggleCamera,
     flip,
-    toggleSpeaker,
+    toggleSpeaker: audio.toggle,
+    toggleScreen,
     leave: () => end("left"),
   };
 }

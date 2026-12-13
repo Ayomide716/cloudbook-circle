@@ -34,7 +34,10 @@ export default function Chats() {
   const chats = useConversations(me);
   const qc = useQueryClient();
   // Your top chats are fetched ahead, so opening one shows its messages straight away.
-  const top = (chats.data ?? []).slice(0, 6).map((c) => c.person.id).join(",");
+  const top = (chats.data ?? [])
+    .slice(0, 6)
+    .map((c) => c.person.id)
+    .join(",");
   useEffect(() => {
     if (!me || !top) return;
     const t = setTimeout(() => prefetchThreads(qc, me, top.split(",")).catch(() => {}), 1200);
@@ -54,6 +57,7 @@ export default function Chats() {
       tab="chats"
       actions={
         <View style={{ flexDirection: "row", gap: 8 }}>
+          <IconButton icon="Phone" label="Calls" onPress={() => router.push("/calls")} />
           <IconButton icon="Settings" label="Chat settings" onPress={() => setSettings(true)} />
           <IconButton icon="PenLine" label="New chat" onPress={() => setPicking(true)} />
         </View>
@@ -94,14 +98,16 @@ export default function Chats() {
           action={query ? undefined : { label: "Start a chat", onPress: () => setPicking(true) }}
         />
       ) : (
-        list.map((c, i) => <Row
+        list.map((c, i) => (
+          <Row
             key={c.person.id}
             c={c}
             me={me!}
             index={i}
             typing={!!typing[c.person.id]}
             draft={drafts[c.person.id]?.text?.trim() || (drafts[c.person.id]?.voice ? "🎤 Voice message" : undefined)}
-          />)
+          />
+        ))
       )}
       <NewChat open={picking} onClose={() => setPicking(false)} />
       <ChatSettings open={settings} onClose={() => setSettings(false)} />
@@ -150,19 +156,19 @@ function Row({ c, me, index, typing, draft }: { c: Conversation; me: string; ind
               </Text>
             ) : (
               <>
-            {mine && !c.last.deleted_at && <Ticks read={!!c.last.read} delivered={!!c.last.delivered_at} />}
-            <Text
-              variant="second"
-              numberOfLines={1}
-              style={[
-                { flexShrink: 1 },
-                unread ? { fontFamily: fonts.sansSemiBold, color: colors.foreground } : null,
-                typing ? { color: colors.primary, fontFamily: fonts.sansMedium } : null,
-              ]}
-              tone="muted"
-            >
-              {typing ? "typing…" : preview(c.last, me)}
-            </Text>
+                {mine && !c.last.deleted_at && <Ticks read={!!c.last.read} delivered={!!c.last.delivered_at} />}
+                <Text
+                  variant="second"
+                  numberOfLines={1}
+                  style={[
+                    { flexShrink: 1 },
+                    unread ? { fontFamily: fonts.sansSemiBold, color: colors.foreground } : null,
+                    typing ? { color: colors.primary, fontFamily: fonts.sansMedium } : null,
+                  ]}
+                  tone="muted"
+                >
+                  {typing ? "typing…" : preview(c.last, me)}
+                </Text>
               </>
             )}
           </View>

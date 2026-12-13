@@ -11,6 +11,8 @@ type Prefs = {
   postedReel: boolean;
   /** Download app updates on mobile data too. Off: updates wait for Wi-Fi. */
   updatesOnMobileData: boolean;
+  /** Calls: send and receive lighter video (360p) to use less data. */
+  callsLowData: boolean;
   /** Reels: when one ends, the next comes up instead of playing it again. Off at first, as on the web. */
   reelsAutoScroll: boolean;
   /** Chats: send photos and videos at full quality by default. */
@@ -56,6 +58,7 @@ const DEFAULTS: Prefs = {
   keySounds: true,
   postedReel: false,
   updatesOnMobileData: false,
+  callsLowData: false,
   reelsAutoScroll: false,
   chatHd: false,
   typingIndicator: true,

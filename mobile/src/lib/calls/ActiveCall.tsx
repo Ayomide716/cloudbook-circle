@@ -10,11 +10,13 @@ import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
-import { useUserId } from "@/lib/session";
+import { useMyProfile, useUserId } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
 import { fonts } from "@/theme/tokens";
 import { nativeCalls } from "../../../modules/ember-calls";
 import { useCalls, type ActiveCall } from "./CallProvider";
+import { useGroupCall, type GroupCallInfo } from "./group";
+import { startRingback, stopRingback } from "./ring";
 import { useCallSession } from "./session";
 
 type Session = ReturnType<typeof useCallSession>;
@@ -23,6 +25,12 @@ const SessionContext = createContext<{ call: ActiveCall; s: Session } | null>(nu
 /** The running call and its controls, for the call screen and the bar. */
 export const useActiveSession = () => useContext(SessionContext);
 
+type GroupSession = ReturnType<typeof useGroupCall> & { waitingChime: boolean };
+const GroupContext = createContext<{ call: GroupCallInfo; s: GroupSession } | null>(null);
+
+/** The group call you're in, kept going while you look at other screens. */
+export const useGroupSession = () => useContext(GroupContext);
+
 /**
  * The app's screens always sit in the same place under this, whether a call is on or not.
  * (Before, starting or ending a call swapped the element around every screen, so React rebuilt
@@ -30,14 +38,17 @@ export const useActiveSession = () => useContext(SessionContext);
  * The call runs in a small piece beside the screens and hands its state up.
  */
 export function ActiveCallHost({ children }: { children: ReactNode }) {
-  const { active, endCall } = useCalls();
+  const { active, endCall, group, leaveGroupCall } = useCalls();
   const me = useUserId();
+  const profile = useMyProfile().data;
   const [session, setSession] = useState<{ call: ActiveCall; s: Session } | null>(null);
   const report = useCallback((v: { call: ActiveCall; s: Session } | null) => setSession(v), []);
   const live = active && me ? session : null;
+  const [groupSession, setGroupSession] = useState<{ call: GroupCallInfo; s: GroupSession } | null>(null);
+  const reportGroup = useCallback((v: { call: GroupCallInfo; s: GroupSession } | null) => setGroupSession(v), []);
   // No call on: make sure Android's ongoing-call service isn't left running (for example after
   // Ember restarted for an update in the middle of one). Checked now and each time Ember comes back.
-  const onCall = !!active;
+  const onCall = !!active || !!group;
   useEffect(() => {
     if (onCall) return;
     nativeCalls.stopOngoing();
@@ -48,11 +59,68 @@ export function ActiveCallHost({ children }: { children: ReactNode }) {
   }, [onCall]);
   return (
     <SessionContext.Provider value={live && live.call.key === active?.key ? live : null}>
-      {active && me && <CallRunner key={active.key} call={active} me={me} onEnd={endCall} report={report} />}
-      {children}
+      <GroupContext.Provider value={group && me && groupSession?.call.id === group.id ? groupSession : null}>
+        {active && me && <CallRunner key={active.key} call={active} me={me} onEnd={endCall} report={report} />}
+        {group && me && (
+          <GroupRunner
+            key={group.id}
+            call={group}
+            me={{ id: me, name: profile?.full_name || "You", avatar: profile?.avatar_url ?? null }}
+            onEnd={leaveGroupCall}
+            report={reportGroup}
+          />
+        )}
+        {children}
+      </GroupContext.Provider>
     </SessionContext.Provider>
   );
 }
+
+/**
+ * A group call runs here, above the screens, so you can step out to your chats and come back
+ * (a bar at the top, and Android's ongoing-call notice with Hang up), as with a one-to-one call.
+ */
+const GroupRunner = memo(function GroupRunner({
+  call,
+  me,
+  onEnd,
+  report,
+}: {
+  call: GroupCallInfo;
+  me: { id: string; name: string; avatar: string | null };
+  onEnd: ReturnType<typeof useCalls>["leaveGroupCall"];
+  report: (v: { call: GroupCallInfo; s: GroupSession } | null) => void;
+}) {
+  const s = useGroupCall(call, me, onEnd);
+  // Whoever started the call hears Ember's soft ringback until the first person joins, for up to
+  // a minute (then it stops, and the call stays open for anyone who comes later).
+  const [waited, setWaited] = useState(false);
+  const someone = s.peers.length > 0;
+  const [joinedOnce, setJoinedOnce] = useState(false);
+  useEffect(() => {
+    if (someone) setJoinedOnce(true);
+  }, [someone]);
+  const waitingChime = !!call.started && s.joined && !someone && !joinedOnce && !waited;
+  useEffect(() => {
+    if (!waitingChime) return;
+    startRingback();
+    const t = setTimeout(() => setWaited(true), 60_000);
+    return () => {
+      clearTimeout(t);
+      stopRingback();
+    };
+  }, [waitingChime]);
+  useEffect(() => {
+    report({ call, s: { ...s, waitingChime } });
+  });
+  useEffect(() => () => report(null), [report]);
+  useEffect(() => {
+    if (!s.joined) return;
+    nativeCalls.startOngoing(call.name, !call.isVoiceOnly);
+  }, [s.joined, call.name, call.isVoiceOnly]);
+  useEffect(() => () => nativeCalls.stopOngoing(), []);
+  return null;
+});
 
 const CallRunner = memo(function CallRunner({
   call,
@@ -71,10 +139,12 @@ const CallRunner = memo(function CallRunner({
   });
   useEffect(() => () => report(null), [report]);
   const connected = s.status === "connected";
+  const { callAnswered } = useCalls();
   useEffect(() => {
     if (!connected) return;
-    nativeCalls.startOngoing(call.peer.name, !call.isVoiceOnly);
-  }, [connected, call.peer.name, call.isVoiceOnly]);
+    nativeCalls.startOngoing(call.peer.name, s.video);
+    if (!call.isIncoming) callAnswered(call.key);
+  }, [connected, call.peer.name, s.video, call.isIncoming, call.key, callAnswered]);
   useEffect(() => () => nativeCalls.stopOngoing(), []);
   return null;
 });
@@ -84,8 +154,33 @@ const clock = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2,
 /** "Tap to return to the call", at the top of every other screen while a call is on. */
 export function ReturnToCallBar() {
   const session = useActiveSession();
+  const groupCall = useGroupSession();
   const path = usePathname();
   const insets = useSafeAreaInsets();
+  if (!session && groupCall && path !== "/group-call") {
+    const { call, s } = groupCall;
+    const label = s.peers.length ? `${clock(s.seconds)} · ${s.peers.length + 1} in the call` : s.joined ? "Waiting for others" : "Joining…";
+    return (
+      <Animated.View
+        entering={SlideInUp.duration(220)}
+        exiting={SlideOutUp.duration(180)}
+        style={[styles.wrap, { paddingTop: insets.top }]}
+      >
+        <PressableScale
+          scaleTo={0.98}
+          accessibilityRole="button"
+          accessibilityLabel={`Return to the group call in ${call.name}`}
+          onPress={() => router.push("/group-call")}
+          style={styles.bar}
+        >
+          <Icon name={call.isVoiceOnly ? "Phone" : "Video"} size={16} color="#fff" solid />
+          <Text color="#fff" style={styles.text} numberOfLines={1}>
+            {call.name} · {label} · Tap to return
+          </Text>
+        </PressableScale>
+      </Animated.View>
+    );
+  }
   if (!session || path === "/call") return null;
   const { call, s } = session;
   const label = s.status === "connected" ? clock(s.seconds) : s.status === "ringing" ? "Calling…" : "Connecting…";

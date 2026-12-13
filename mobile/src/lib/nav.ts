@@ -14,3 +14,13 @@ export function openProfile(id: string | null | undefined) {
   prefetchProfile(id);
   router.push({ pathname: "/profile/[id]", params: { id } });
 }
+
+/**
+ * Opens a reel in the Reels tab. It goes back to the app's own tabs and switches to Reels there:
+ * pushing the tabs again (from Search, a hashtag, a chat or an alert) made a second copy of the
+ * tabs, and going Home from that copy left a blank screen.
+ */
+export function openReel(id: string | null | undefined) {
+  if (!id) return router.navigate("/(tabs)/reels");
+  router.dismissTo({ pathname: "/(tabs)/reels", params: { reel: id } });
+}

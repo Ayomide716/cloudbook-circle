@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { openReel } from "@/lib/nav";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -102,7 +103,7 @@ export default function Hashtag() {
                 key={r.id}
                 accessibilityRole="button"
                 accessibilityLabel={r.caption ?? "Reel"}
-                onPress={() => router.push({ pathname: "/(tabs)/reels", params: { reel: r.id } })}
+                onPress={() => openReel(r.id)}
                 style={[styles.reel, { width: tile, height: tile * 1.6 }]}
               >
                 {r.thumbnail_url ? (

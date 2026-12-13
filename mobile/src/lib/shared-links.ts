@@ -3,6 +3,7 @@
  * (so the website and other apps show something sensible), and Ember draws it as a card.
  */
 import { useQuery } from "@tanstack/react-query";
+import { openReel } from "./nav";
 import { router } from "expo-router";
 import { WEB_URL } from "./links";
 import { supabase } from "./supabase";
@@ -19,7 +20,11 @@ const PATTERNS: [SharedKind, RegExp][] = [
 ];
 
 export function sharedLink(ref: SharedRef) {
-  return ref.kind === "post" ? `${WEB_URL}/post/${ref.id}` : ref.kind === "reel" ? `${WEB_URL}/reels/${ref.id}` : `${WEB_URL}/watch?v=${ref.id}`;
+  return ref.kind === "post"
+    ? `${WEB_URL}/post/${ref.id}`
+    : ref.kind === "reel"
+      ? `${WEB_URL}/reels/${ref.id}`
+      : `${WEB_URL}/watch?v=${ref.id}`;
 }
 
 /** The Ember item a message shares, and the words sent with it, or null for an ordinary message. */
@@ -34,7 +39,7 @@ export function sharedOf(content: string | null | undefined): (SharedRef & { not
 
 export function openShared(ref: SharedRef) {
   if (ref.kind === "post") router.push({ pathname: "/post/[id]", params: { id: ref.id } });
-  else if (ref.kind === "reel") router.push({ pathname: "/(tabs)/reels", params: { reel: ref.id } });
+  else if (ref.kind === "reel") openReel(ref.id);
   else router.push({ pathname: "/watch/[id]", params: { id: ref.id } });
 }
 

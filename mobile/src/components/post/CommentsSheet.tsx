@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { useMemo, useRef, useState, type ComponentRef } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { FlatList, StyleSheet, TextInput, View } from "react-native";
 import { useConfirm } from "@/components/Confirm";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { encodeMentions, MENTION_RE, mentionName, mentionQueryAt, plainMentions, rankPeople, type Mention } from "@shared/mentions";
@@ -361,10 +360,12 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
             </Text>
           </View>
         ) : (
-          <FlashList
+          // A plain list: FlashList kept the old row heights when the keyboard shrank and grew the
+          // sheet, which left a big empty gap between comments.
+          <FlatList
             data={rows.out}
+            removeClippedSubviews={false}
             keyExtractor={(r) => (r.kind === "comment" ? r.c.id : `more-${r.parent.id}`)}
-            getItemType={(r) => r.kind}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingVertical: 8 }}
             renderItem={({ item, index }) =>

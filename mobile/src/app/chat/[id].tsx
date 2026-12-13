@@ -61,6 +61,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { useCalls } from "@/lib/calls/CallProvider";
+import { describeCall, useChatCalls, type CallLog } from "@/lib/calls/history";
 import { openViewOnce, usePerson, useThread, useTyping, viewOnceKind, type Message } from "@/lib/chats";
 import { preparePhoto, uploadMedia, uploadPhoto } from "@/lib/media";
 import { compressVideo } from "../../../modules/ember-media";
@@ -92,7 +93,8 @@ const VIDEO_MAX_MB = 100;
 type Row =
   | { kind: "msg"; m: Message; first: boolean; last: boolean; album?: Message[] }
   | { kind: "day"; label: string; key: string }
-  | { kind: "note"; label: string; key: string };
+  | { kind: "note"; label: string; key: string }
+  | { kind: "call"; call: CallLog; key: string };
 
 const dayLabel = (d: Date) => {
   const today = new Date();
@@ -157,6 +159,7 @@ export default function Chat() {
     }
   };
   const chatTheme = useChatTheme(me, id);
+  const calls = useChatCalls(me, id).data;
   const tint = themeColor(chatTheme?.theme);
   const wallpaper = useWallpaper(id);
   const mute = useChatMute(me, id);
@@ -304,8 +307,23 @@ export default function Chat() {
       // Only when it falls among the loaded messages, not before the oldest one.
       if (idx > 0 || thread.messages.length === 0 || new Date(thread.messages[0].created_at ?? 0).getTime() <= at) out.splice(idx, 0, note);
     }
+    // Calls ("Missed voice call", "Video call · 3:12") where they happened among the messages.
+    const oldest = thread.messages.length ? new Date(thread.messages[0].created_at ?? 0).getTime() : 0;
+    for (const c of [...(calls ?? [])].reverse()) {
+      const t = new Date(c.started_at).getTime();
+      if (thread.messages.length && t < oldest) continue;
+      let idx = out.length;
+      for (let k = out.length - 1; k >= 0; k--) {
+        const r = out[k];
+        const rt =
+          r.kind === "msg" ? new Date(r.m.created_at ?? 0).getTime() : r.kind === "call" ? new Date(r.call.started_at).getTime() : null;
+        if (rt !== null && rt <= t) break;
+        idx = k;
+      }
+      out.splice(idx, 0, { kind: "call", call: c, key: `call-${c.id}` });
+    }
     return out.reverse();
-  }, [thread.messages, chatTheme, me, shownName, hidden]);
+  }, [thread.messages, chatTheme, me, shownName, hidden, calls]);
 
   const send = async () => {
     const body = text.trim();
@@ -957,7 +975,9 @@ export default function Chat() {
               ) : undefined
             }
             renderItem={({ item }) =>
-              item.kind === "note" ? (
+              item.kind === "call" ? (
+                <CallNote c={item.call} me={me} onCallBack={() => call(!item.call.video)} />
+              ) : item.kind === "note" ? (
                 <View style={styles.dayWrap}>
                   <View style={[styles.day, { backgroundColor: colors.secondary }]}>
                     <Text variant="second" tone="muted" style={{ fontSize: 12, fontFamily: fonts.sansMedium }}>
@@ -1554,6 +1574,35 @@ export default function Chat() {
   );
 }
 
+/** A call in the chat: who called, voice or video, how long or why not, and a tap to call back. */
+function CallNote({ c, me, onCallBack }: { c: CallLog; me: string; onCallBack: () => void }) {
+  const { colors } = useTheme();
+  const { text, missed } = describeCall(c, me);
+  const time = new Date(c.started_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return (
+    <View style={styles.dayWrap}>
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={`${text} at ${time}. Tap to call back`}
+        scaleTo={0.97}
+        onPress={onCallBack}
+        style={[styles.callNote, { backgroundColor: colors.secondary }]}
+      >
+        <Icon name={c.video ? "Video" : "Phone"} size={15} color={missed ? colors.destructive : colors.mutedForeground} />
+        <Text
+          variant="second"
+          style={{ fontSize: 13, fontFamily: fonts.sansMedium, color: missed ? colors.destructive : colors.foreground }}
+        >
+          {text}
+        </Text>
+        <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
+          {time}
+        </Text>
+      </PressableScale>
+    </View>
+  );
+}
+
 function InfoRow({ icon, label, at, fallback }: { icon: IconName; label: string; at: string | null | undefined; fallback?: string }) {
   const { colors } = useTheme();
   return (
@@ -1626,6 +1675,7 @@ const styles = StyleSheet.create({
   },
   who: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, marginLeft: 4, minWidth: 0 },
   dayWrap: { alignItems: "center", marginVertical: 10 },
+  callNote: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, height: 34, borderRadius: 17 },
   day: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
   hello: { alignItems: "center", paddingVertical: 40, gap: 2 },
   replyBar: {

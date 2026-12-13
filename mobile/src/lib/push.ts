@@ -5,6 +5,7 @@
  * no Firebase, and everything here quietly does nothing.
  */
 import { nativeCalls } from "../../modules/ember-calls";
+import { openReel } from "./nav";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { router, type Href } from "expo-router";
@@ -203,7 +204,10 @@ function handleResponse(r: Notifications.NotificationResponse) {
     return;
   }
   const route = routeFor(d.url);
-  if (route) setTimeout(() => router.push(route), 0);
+  const reel =
+    typeof route === "object" && route?.pathname === "/(tabs)/reels" ? String((route.params as { reel?: string })?.reel ?? "") : null;
+  if (reel !== null) setTimeout(() => openReel(reel || null), 0);
+  else if (route) setTimeout(() => router.push(route), 0);
 }
 
 /** Signed in: register this phone, keep the token fresh, open what a tapped alert is about. */

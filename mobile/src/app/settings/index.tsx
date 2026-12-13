@@ -207,6 +207,17 @@ export default function Settings() {
         <Row icon="MessageCircle" label="Chats" second="Privacy, notifications, sounds and media" onPress={() => setChatSettings(true)} />
       </Group>
 
+      <Group title="CALLS" index={4}>
+        <Row
+          icon="Video"
+          label="Use less data on calls"
+          second={
+            prefs.callsLowData ? "Video calls send and show smaller video" : "Video calls use the best quality your connection allows"
+          }
+          trailing={<Switch label="Use less data on calls" value={prefs.callsLowData} onChange={(v) => setPref("callsLowData", v)} />}
+        />
+      </Group>
+
       <Group title="REMINDERS" index={4}>
         <Row
           icon="Cake"

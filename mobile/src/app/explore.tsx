@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { openReel } from "@/lib/nav";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -37,7 +38,13 @@ async function popularPhotos(me: string): Promise<Tile[]> {
   if (error) throw error;
   const rows = (data ?? []).filter((p) => p.image_urls?.length || p.image_url);
   if (!rows.length) return [];
-  const { data: reacts } = await supabase.from("reactions").select("post_id").in("post_id", rows.map((p) => p.id));
+  const { data: reacts } = await supabase
+    .from("reactions")
+    .select("post_id")
+    .in(
+      "post_id",
+      rows.map((p) => p.id)
+    );
   const likes = new Map<string, number>();
   for (const r of reacts ?? []) likes.set(r.post_id, (likes.get(r.post_id) ?? 0) + 1);
   const now = Date.now();
@@ -122,7 +129,7 @@ export default function Explore() {
 
   const open = (t: Tile) => {
     if (t.kind === "post") router.push({ pathname: "/post/[id]", params: { id: t.id } });
-    else if (t.kind === "reel") router.push({ pathname: "/(tabs)/reels", params: { reel: t.id } });
+    else if (t.kind === "reel") openReel(t.id);
     else router.push({ pathname: "/watch/[id]", params: { id: t.id } });
   };
 
@@ -154,7 +161,12 @@ export default function Explore() {
       {(people.data?.length ?? 0) > 0 && (
         <View style={styles.section}>
           <Text variant="sectionTitle">People you may know</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.page }} contentContainerStyle={styles.people}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginHorizontal: -space.page }}
+            contentContainerStyle={styles.people}
+          >
             {people.data!.slice(0, 12).map((p) => (
               <PressableScale
                 key={p.id}
@@ -197,11 +209,23 @@ export default function Explore() {
                 style={[styles.cell, { width: tile, height: tile }]}
               >
                 {t.kind === "post" ? (
-                  <Image source={{ uri: smallPhoto(t.photo) }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" recyclingKey={t.id} />
+                  <Image
+                    source={{ uri: smallPhoto(t.photo) }}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    recyclingKey={t.id}
+                  />
                 ) : t.kind === "watch" && !t.thumb ? (
                   <VideoCover id={t.id} url={t.url} thumb={null} title={t.title} />
                 ) : t.thumb ? (
-                  <Image source={{ uri: t.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" recyclingKey={t.id} />
+                  <Image
+                    source={{ uri: t.thumb }}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    recyclingKey={t.id}
+                  />
                 ) : null}
                 {t.kind !== "post" && <Badge icon={t.kind === "reel" ? "Film" : "MonitorPlay"} />}
               </Pressable>

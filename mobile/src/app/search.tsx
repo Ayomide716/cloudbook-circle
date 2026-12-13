@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import { openReel as showReel } from "@/lib/nav";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
@@ -110,7 +111,7 @@ export default function Search() {
     recent.add({ kind: "tag", tag });
     router.push({ pathname: "/hashtag/[tag]", params: { tag } });
   };
-  const openReel = (r: FoundReel) => router.push({ pathname: "/(tabs)/reels", params: { reel: r.id } });
+  const openReel = (r: FoundReel) => showReel(r.id);
   const openRecent = (r: Recent) => {
     if (r.kind === "term") {
       setTerm(r.q);

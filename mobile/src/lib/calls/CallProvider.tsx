@@ -14,7 +14,8 @@ import { onCallFromPush } from "@/lib/push";
 import { supabase } from "@/lib/supabase";
 import { useMyProfile, useUserId } from "@/lib/session";
 import type { GroupCallInfo, GroupEndReason } from "./group";
-import { pushRing, ring, ringGroup, RING_EVENTS, userCallTopic, type RingEvent } from "./signal";
+import { pushRing, pushRingGroup, ring, ringGroup, RING_EVENTS, userCallTopic, type RingEvent } from "./signal";
+import { dropLog, finishLog, markAnswered as logAnswered, startLog, type CallStatus } from "./history";
 import { startRingtone, stopRingtone } from "./ring";
 
 export type CallPeer = { id: string; name: string; avatar?: string | null };
@@ -39,6 +40,8 @@ type CallsApi = {
   leaveGroupCall: (reason: GroupEndReason) => void;
   /** The person you're calling: their phone is ringing (until then the screen says Calling…). */
   peerRinging: boolean;
+  /** Your call was answered: it goes in the call history as answered, timed from now. */
+  callAnswered: (key: number) => void;
 };
 
 const CallsContext = createContext<CallsApi>({
@@ -50,6 +53,7 @@ const CallsContext = createContext<CallsApi>({
   group: null,
   leaveGroupCall: () => {},
   peerRinging: false,
+  callAnswered: () => {},
 });
 export const useCalls = () => useContext(CallsContext);
 
@@ -65,6 +69,21 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [peerRinging, setPeerRinging] = useState(false);
   useEffect(() => setPeerRinging(false), [active?.key]);
   const seq = useRef(0);
+  // Call history entries for calls you made, by call: saved as the call goes.
+  const logs = useRef(new Map<number, { id: Promise<string | null>; answeredAt?: number }>());
+  const closeLog = useCallback((key: number | undefined, status: CallStatus) => {
+    if (key === undefined) return;
+    const l = logs.current.get(key);
+    if (!l) return;
+    logs.current.delete(key);
+    finishLog(l.id, { answeredAt: l.answeredAt, status });
+  }, []);
+  const callAnswered = useCallback((key: number) => {
+    const l = logs.current.get(key);
+    if (!l || l.answeredAt) return;
+    l.answeredAt = Date.now();
+    logAnswered(l.id);
+  }, []);
   // The listener is set up once per sign-in; it reads the latest state through refs.
   const state = useRef({ incoming, active, group });
   state.current = { incoming, active, group };
@@ -117,6 +136,23 @@ export function CallProvider({ children }: { children: ReactNode }) {
           break;
         }
         case "call-request":
+          // You both called each other at the same moment: one call, not two fighting over the
+          // camera. The person whose id sorts first stays the caller; the other phone quietly
+          // turns its own call into answering theirs.
+          if (act && act.peer.id === from && !act.isIncoming) {
+            if (me < from) return;
+            pushRing(from, "cancel");
+            const l = logs.current.get(act.key);
+            logs.current.delete(act.key);
+            dropLog(l?.id);
+            setActive({
+              peer: act.peer,
+              isIncoming: true,
+              isVoiceOnly: act.isVoiceOnly && !!p.isVoiceOnly,
+              key: ++seq.current,
+            });
+            return;
+          }
           if (act || (inc && inc.id !== from)) {
             ring(from, "call-busy", { from: me });
             return;
@@ -138,7 +174,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
             toast.show(`Missed call from ${inc.name}`);
             setIncoming(null);
           }
-          if (act?.peer.id === from) setActive(null);
+          if (act?.peer.id === from) {
+            if (!act.isIncoming) closeLog(act.key, "missed");
+            setActive(null);
+          }
           break;
         case "call-answered":
           // Answered on another of your devices: this one stops ringing, quietly.
@@ -150,18 +189,20 @@ export function CallProvider({ children }: { children: ReactNode }) {
         case "call-rejected":
           if (act?.peer.id === from) {
             toast.show(`${act.peer.name} declined the call`);
+            closeLog(act.key, "declined");
             setActive(null);
           }
           break;
         case "call-busy":
           if (act?.peer.id === from) {
             toast.show(`${act.peer.name} is on another call`);
+            closeLog(act.key, "busy");
             setActive(null);
           }
           break;
       }
     },
-    [me, toast]
+    [me, toast, closeLog]
   );
 
   useEffect(() => {
@@ -184,6 +225,21 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (!me) return;
     return onCallFromPush((c, action) => {
       if (c.callerId === me || state.current.active) return;
+      // A group call that rang with Ember closed.
+      if (c.groupId) {
+        if (state.current.group?.id === c.groupId || action === "decline") return;
+        const g = { id: c.groupId, name: c.groupName || "your group" };
+        if (action === "answer") return joinRef.current(g, c.isVoiceOnly === "1");
+        setIncoming({
+          id: `group:${g.id}`,
+          name: g.name,
+          avatar: c.callerAvatar || null,
+          isVoiceOnly: c.isVoiceOnly === "1",
+          group: g,
+          label: `${(c.groupFrom || "Someone").split(" ")[0]} started a group ${c.isVoiceOnly === "1" ? "voice" : "video"} call`,
+        });
+        return;
+      }
       const peer: Incoming = {
         id: c.callerId,
         name: c.callerName || "Someone",
@@ -225,6 +281,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
         toast.show("You're already in a call");
         return;
       }
+      // They're calling you right now: calling them back answers their call.
+      const inc = state.current.incoming;
+      if (inc && inc.id === peer.id && !inc.group) {
+        nativeCalls.cancelIncoming(inc.id);
+        setIncoming(null);
+        setActive({ peer: inc, isIncoming: true, isVoiceOnly: inc.isVoiceOnly && isVoiceOnly, key: ++seq.current });
+        openCallScreen();
+        return;
+      }
       ring(peer.id, "call-request", {
         from: me,
         fromName: profile?.full_name || "Someone",
@@ -232,7 +297,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
         isVoiceOnly,
       });
       pushRing(peer.id, "ring", isVoiceOnly);
-      setActive({ peer, isIncoming: false, isVoiceOnly, key: ++seq.current });
+      const key = ++seq.current;
+      logs.current.set(key, { id: startLog(peer.id, me, !isVoiceOnly) });
+      setActive({ peer, isIncoming: false, isVoiceOnly, key });
       openCallScreen();
     },
     [me, profile, toast]
@@ -272,12 +339,20 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [toast]
   );
 
+  const joinRef = useRef(joinGroupCall);
+  joinRef.current = joinGroupCall;
+
   const startGroupCall = useCallback(
     (g: { id: string; name: string }, isVoiceOnly: boolean, memberIds: string[]) => {
       if (!me || state.current.active) {
         if (state.current.active) toast.show("You're already in a call");
         return;
       }
+      pushRingGroup(
+        g,
+        memberIds.filter((x) => x !== me),
+        isVoiceOnly
+      );
       ringGroup(
         memberIds.filter((x) => x !== me),
         {
@@ -313,10 +388,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (reason === "no-answer") toast.show(`${act.peer.name} didn't answer`);
         if (reason === "failed") toast.show("Call dropped. The connection was lost.", "error");
         if (reason === "no-media") toast.show("Ember can't use your microphone. Allow it in Settings to make calls.", "error");
+        if (!act.isIncoming) closeLog(act.key, "missed");
       }
       setActive(null);
     },
-    [me, toast]
+    [me, toast, closeLog]
   );
 
   useEffect(() => {
@@ -342,8 +418,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [listening]);
 
   const api = useMemo(
-    () => ({ startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall, peerRinging }),
-    [startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall, peerRinging]
+    () => ({ startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall, peerRinging, callAnswered }),
+    [startCall, active, endCall, startGroupCall, joinGroupCall, group, leaveGroupCall, peerRinging, callAnswered]
   );
 
   return (

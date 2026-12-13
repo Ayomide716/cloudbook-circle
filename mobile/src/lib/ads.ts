@@ -4,6 +4,7 @@
  * label in the feed and in Reels to the people they're meant for. Admins' own ads are free.
  */
 import { useQuery } from "@tanstack/react-query";
+import { openReel } from "./nav";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { Linking } from "react-native";
@@ -144,7 +145,7 @@ export async function openAd(
       await Linking.openURL(ad.link_url).catch(() => {});
     }
   } else if (ad.boost_post_id) router.push({ pathname: "/post/[id]", params: { id: ad.boost_post_id } });
-  else if (ad.boost_reel_id) router.push({ pathname: "/(tabs)/reels", params: { reel: ad.boost_reel_id } });
+  else if (ad.boost_reel_id) openReel(ad.boost_reel_id);
   else openProfile(ad.owner_id);
 }
 
