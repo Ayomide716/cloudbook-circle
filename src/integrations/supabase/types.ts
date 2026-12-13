@@ -478,6 +478,7 @@ export type Database = {
         Row: {
           content: string
           created_at: string | null
+          edited_at: string | null
           id: string
           parent_id: string | null
           post_id: string
@@ -486,6 +487,7 @@ export type Database = {
         Insert: {
           content: string
           created_at?: string | null
+          edited_at?: string | null
           id?: string
           parent_id?: string | null
           post_id: string
@@ -494,6 +496,7 @@ export type Database = {
         Update: {
           content?: string
           created_at?: string | null
+          edited_at?: string | null
           id?: string
           parent_id?: string | null
           post_id?: string
@@ -2031,6 +2034,7 @@ export type Database = {
         Row: {
           content: string
           created_at: string | null
+          edited_at: string | null
           id: string
           parent_id: string | null
           reel_id: string
@@ -2039,6 +2043,7 @@ export type Database = {
         Insert: {
           content: string
           created_at?: string | null
+          edited_at?: string | null
           id?: string
           parent_id?: string | null
           reel_id: string
@@ -2047,6 +2052,7 @@ export type Database = {
         Update: {
           content?: string
           created_at?: string | null
+          edited_at?: string | null
           id?: string
           parent_id?: string | null
           reel_id?: string
@@ -2442,6 +2448,18 @@ export type Database = {
         Row: { id: string; post_id: string; user_id: string; via: string; created_at: string }
         Insert: { id?: string; post_id: string; user_id: string; via?: string; created_at?: string }
         Update: { id?: string; post_id?: string; user_id?: string; via?: string; created_at?: string }
+        Relationships: []
+      }
+      reel_shares: {
+        Row: { id: string; reel_id: string; user_id: string; via: string; created_at: string }
+        Insert: { id?: string; reel_id: string; user_id: string; via?: string; created_at?: string }
+        Update: { id?: string; reel_id?: string; user_id?: string; via?: string; created_at?: string }
+        Relationships: []
+      }
+      reel_comment_likes: {
+        Row: { comment_id: string; user_id: string; reaction_type: string; created_at: string }
+        Insert: { comment_id: string; user_id: string; reaction_type?: string; created_at?: string }
+        Update: { comment_id?: string; user_id?: string; reaction_type?: string; created_at?: string }
         Relationships: []
       }
       post_snoozes: {
@@ -3031,6 +3049,10 @@ export type Database = {
       my_block_list: { Args: never; Returns: string[] }
       mark_notifications_seen: { Args: never; Returns: undefined }
       unseen_notification_count: { Args: never; Returns: number }
+      share_preview: {
+        Args: { _kind: string; _id: string }
+        Returns: { title: string; description: string; image: string | null }[]
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

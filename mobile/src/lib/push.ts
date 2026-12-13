@@ -46,9 +46,13 @@ export function routeFor(url: string | undefined | null): Href | null {
   if (path === "/messages" && q.get("user")) return { pathname: "/chat/[id]", params: { id: q.get("user")! } };
   if (path === "/messages") return "/chats";
   const post = path.match(/^\/post\/([\w-]+)$/);
-  if (post) return { pathname: "/post/[id]", params: { id: post[1] } };
+  const comments = q.get("comments");
+  if (post) return { pathname: "/post/[id]", params: comments ? { id: post[1], comments } : { id: post[1] } };
   if (path === "/friends") return "/friends";
-  if (path === "/reels") return q.get("reel") ? { pathname: "/(tabs)/reels", params: { reel: q.get("reel")! } } : "/reels";
+  if (path === "/reels")
+    return q.get("reel")
+      ? { pathname: "/(tabs)/reels", params: comments ? { reel: q.get("reel")!, comments } : { reel: q.get("reel")! } }
+      : "/reels";
   if (path === "/memories") return "/memories";
   if (path === "/wrapped") return q.get("period") ? { pathname: "/wrapped", params: { period: q.get("period")! } } : "/wrapped";
   if (path === "/groups") return "/groups";
@@ -204,9 +208,9 @@ function handleResponse(r: Notifications.NotificationResponse) {
     return;
   }
   const route = routeFor(d.url);
-  const reel =
-    typeof route === "object" && route?.pathname === "/(tabs)/reels" ? String((route.params as { reel?: string })?.reel ?? "") : null;
-  if (reel !== null) setTimeout(() => openReel(reel || null), 0);
+  const reelParams =
+    typeof route === "object" && route?.pathname === "/(tabs)/reels" ? (route.params as { reel?: string; comments?: string }) : null;
+  if (reelParams) setTimeout(() => openReel(reelParams.reel || null, reelParams.comments), 0);
   else if (route) setTimeout(() => router.push(route), 0);
 }
 

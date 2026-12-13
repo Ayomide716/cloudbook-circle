@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useMemo, useRef, useState, type ComponentRef } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { FlatList, StyleSheet, TextInput, View } from "react-native";
 import { useConfirm } from "@/components/Confirm";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
@@ -34,6 +34,7 @@ type Comment = {
   id: string;
   content: string;
   created_at: string | null;
+  edited_at?: string | null;
   user_id: string;
   parent_id: string | null;
   profiles: { full_name: string | null; avatar_url: string | null } | null;
@@ -42,6 +43,10 @@ type Comment = {
 type LikeRow = { comment_id: string; user_id: string; reaction_type: string };
 type Likes = { typed: boolean; rows: LikeRow[] };
 
+/** What you typed in each sheet and didn't send, kept while Ember is open. */
+type Draft = { text: string; mentions: Mention[] };
+const drafts = new Map<string, Draft>();
+
 type Props = {
   /** A post's comments… */
   post?: Post | null;
@@ -49,7 +54,10 @@ type Props = {
   reelId?: string | null;
   userId: string;
   onClose: () => void;
-  onAdded?: () => void;
+  /** The comment count changed by this much (a comment added or removed). */
+  onCount?: (delta: number) => void;
+  /** Opened from an alert: the person whose newest comment to show, highlighted. */
+  focus?: string | null;
 };
 
 type Row =
@@ -66,7 +74,7 @@ const QUICK = ["😁", "🥰", "😂", "😳", "😏", "😅", "🥺", "🔥"];
  * edited or deleted; post comments sort by Top or Newest and take reactions. Reels get TikTok's
  * box: a row of quick faces, stickers, @ and a send pill.
  */
-export function CommentsSheet({ post = null, reelId = null, userId, onClose, onAdded }: Props) {
+export function CommentsSheet({ post = null, reelId = null, userId, onClose, onCount, focus = null }: Props) {
   const { colors } = useTheme();
   const toast = useToast();
   const confirm = useConfirm();
@@ -92,26 +100,59 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     queryKey: key,
     enabled: !!targetId,
     queryFn: async () => {
-      const select = "id, content, created_at, user_id, parent_id, profiles:user_id (full_name, avatar_url)";
-      const q = reelId
-        ? supabase.from("reel_comments").select(select).eq("reel_id", reelId)
-        : supabase.from("comments").select(select).eq("post_id", post!.id);
-      const { data, error } = await q.order("created_at", { ascending: true });
+      const load = (cols: string) =>
+        (reelId
+          ? supabase.from("reel_comments").select(cols).eq("reel_id", reelId)
+          : supabase.from("comments").select(cols).eq("post_id", post!.id)
+        ).order("created_at", { ascending: true });
+      const base = "id, content, created_at, user_id, parent_id, profiles:user_id (full_name, avatar_url)";
+      let { data, error } = await load(`${base}, edited_at`);
+      // Before Update 22's SQL is run there's no edited_at yet.
+      if (error?.code === "42703") ({ data, error } = await load(base));
       if (error) throw error;
       return data as unknown as Comment[];
     },
   });
 
-  // Reactions on a post's comments (reels' comments have none yet). Until the database has
-  // comment_likes.reaction_type, every reaction is a like.
+  // New, changed and removed comments from other people show while the sheet is open.
+  useEffect(() => {
+    if (!targetId) return;
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => qc.invalidateQueries({ queryKey: key }), 400);
+    };
+    const filter = `${reelId ? "reel_id" : "post_id"}=eq.${targetId}`;
+    const ch = supabase
+      .channel(`comments-${targetId}-${Math.random().toString(36).slice(2, 8)}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table, filter }, (p) => {
+        if ((p.new as { user_id?: string }).user_id !== userId) refresh();
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table, filter }, refresh)
+      .on("postgres_changes", { event: "DELETE", schema: "public", table }, (p) => {
+        const gone = (p.old as { id?: string }).id;
+        if (gone && qc.getQueryData<Comment[]>(key)?.some((c) => c.id === gone)) refresh();
+      })
+      .subscribe();
+    return () => {
+      if (t) clearTimeout(t);
+      supabase.removeChannel(ch);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetId, reelId, userId]);
+
+  // Reactions on comments, posts' and reels'. Until the database has comment_likes.reaction_type,
+  // every reaction is a like; until it has reel_comment_likes, reel comments take none.
+  const likeTable = reelId ? "reel_comment_likes" : "comment_likes";
   const ids = (data ?? []).filter((c) => !c.id.startsWith("temp-")).map((c) => c.id);
-  const likesKey = ["comment-likes", post?.id ?? null, ids.join(",")];
+  const likesKey = [likeTable, targetId, ids.join(",")];
   const likes = useQuery({
     queryKey: likesKey,
-    enabled: !!post && ids.length > 0,
-    queryFn: async (): Promise<Likes> => {
-      const typed = await supabase.from("comment_likes").select("comment_id, user_id, reaction_type").in("comment_id", ids);
+    enabled: !!targetId && ids.length > 0,
+    queryFn: async (): Promise<Likes | null> => {
+      const typed = await supabase.from(likeTable as "comment_likes").select("comment_id, user_id, reaction_type").in("comment_id", ids);
       if (!typed.error) return { typed: true, rows: (typed.data ?? []) as unknown as LikeRow[] };
+      if (reelId) return null;
       const { data, error } = await supabase.from("comment_likes").select("comment_id, user_id").in("comment_id", ids);
       if (error) throw error;
       return { typed: false, rows: (data ?? []).map((r) => ({ ...r, reaction_type: "like" })) };
@@ -126,14 +167,14 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     const next = type === null || (mine && mine.reaction_type === type) ? null : cur.typed ? type : "like";
     if (mine && next === mine.reaction_type) return;
     likeBusy.current.add(commentId);
-    const set = (rows: LikeRow[]) => qc.setQueryData<Likes>(likesKey, (d) => (d ? { ...d, rows } : d));
+    const set = (rows: LikeRow[]) => qc.setQueryData<Likes | null>(likesKey, (d) => (d ? { ...d, rows } : d));
     const others = cur.rows.filter((r) => !(r.comment_id === commentId && r.user_id === userId));
     set(next ? [...others, { comment_id: commentId, user_id: userId, reaction_type: next }] : others);
     if (next) {
       haptic.like();
       if (!mine) playSound("like");
     }
-    const table = supabase.from("comment_likes");
+    const table = supabase.from(likeTable as "comment_likes");
     const { error } = !next
       ? await table.delete().eq("comment_id", commentId).eq("user_id", userId)
       : mine
@@ -163,10 +204,10 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
       if (c.parent_id && ids.has(c.parent_id)) replies.set(c.parent_id, [...(replies.get(c.parent_id) ?? []), c]);
       else top.push(c);
     }
-    if (!reel) {
+    {
       const time = (c: Comment) => (c.created_at ? Date.parse(c.created_at) : 0);
       const count = (c: Comment) => (likes.data?.rows.filter((r) => r.comment_id === c.id).length ?? 0) + (replies.get(c.id)?.length ?? 0);
-      top.sort(sort === "newest" ? (a, b) => time(b) - time(a) : (a, b) => count(b) - count(a));
+      top.sort(sort === "newest" ? (a, b) => time(b) - time(a) : (a, b) => count(b) - count(a) || time(a) - time(b));
     }
     const out: Row[] = [];
     for (const c of top) {
@@ -178,7 +219,62 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
       if (rs.length) out.push({ kind: "more", parent: c, remaining: rs.length - shown, shown });
     }
     return { out, topCount: top.length };
-  }, [data, reel, sort, likes.data, shownReplies]);
+  }, [data, sort, likes.data, shownReplies]);
+
+  // Opened from an alert: the person's newest comment, with its thread open, scrolled to and lit up.
+  const [lit, setLit] = useState<string | null>(null);
+  const list = useRef<FlatList<Row>>(null);
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focus || !data?.length || focused.current === `${targetId}:${focus}`) return;
+    const theirs = data.filter((c) => c.user_id === focus && !c.id.startsWith("temp-"));
+    const c = theirs[theirs.length - 1];
+    if (!c) return;
+    focused.current = `${targetId}:${focus}`;
+    if (c.parent_id) {
+      const siblings = data.filter((x) => x.parent_id === c.parent_id);
+      const at = siblings.findIndex((x) => x.id === c.id);
+      setShownReplies((s) => ({ ...s, [c.parent_id!]: Math.max(s[c.parent_id!] ?? 0, at + 1) }));
+    }
+    setLit(c.id);
+  }, [focus, data, targetId]);
+  useEffect(() => {
+    if (!lit) return;
+    const i = rows.out.findIndex((r) => r.kind === "comment" && r.c.id === lit);
+    if (i < 0) return;
+    const go = setTimeout(() => list.current?.scrollToIndex({ index: i, animated: true, viewPosition: 0.3 }), 350);
+    const off = setTimeout(() => setLit(null), 2600);
+    return () => {
+      clearTimeout(go);
+      clearTimeout(off);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lit]);
+
+  // What you typed and didn't send comes back when you open the same comments again.
+  const draftFor = useRef<string | null>(null);
+  const justLoaded = useRef(false);
+  useEffect(() => {
+    if (draftFor.current === targetId) return;
+    draftFor.current = targetId;
+    justLoaded.current = true;
+    const d = targetId ? drafts.get(targetId) : undefined;
+    setText(d?.text ?? "");
+    setCaret(d?.text.length ?? 0);
+    setMentions(d?.mentions ?? []);
+    setReplyTo(null);
+    setEditing(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetId]);
+  useEffect(() => {
+    if (justLoaded.current) {
+      justLoaded.current = false;
+      return;
+    }
+    if (!targetId || editing) return;
+    if (text.trim()) drafts.set(targetId, { text, mentions });
+    else drafts.delete(targetId);
+  }, [text, mentions, targetId, editing]);
 
   // Mentions: "@" plus a few letters shows your friends to pick from.
   const friends = useFriends(userId, true).data ?? [];
@@ -257,7 +353,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
       return toast.show(error ? friendlyError(error) : "That comment couldn't be removed", "error");
     }
     if (post) update(post.id, (p) => ({ ...p, comments: Math.max(0, p.comments - gone) }));
-    onAdded?.();
+    onCount?.(-gone);
   };
 
   const send = async (raw?: string) => {
@@ -267,14 +363,17 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     setSending(true);
     if (editing && !raw) {
       const was = editing;
-      qc.setQueryData<Comment[]>(key, (l) => (l ?? []).map((x) => (x.id === was.id ? { ...x, content } : x)));
+      qc.setQueryData<Comment[]>(key, (l) =>
+        (l ?? []).map((x) => (x.id === was.id ? { ...x, content, edited_at: new Date().toISOString() } : x))
+      );
       input.current?.blur();
       clearBox();
-      const { error } = await supabase.from(table).update({ content }).eq("id", was.id);
+      // Checked against what saved: an edit the database turns down comes back as no rows.
+      const { data: saved, error } = await supabase.from(table).update({ content }).eq("id", was.id).select("id");
       setSending(false);
-      if (error) {
+      if (error || !saved?.length) {
         qc.setQueryData<Comment[]>(key, (l) => (l ?? []).map((x) => (x.id === was.id ? was : x)));
-        return toast.show(friendlyError(error), "error");
+        return toast.show(error ? friendlyError(error) : "That edit couldn't be saved", "error");
       }
       return toast.show("Comment edited");
     }
@@ -303,7 +402,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
     }
     playSound("send");
     if (post) update(post.id, (p) => ({ ...p, comments: p.comments + 1 }));
-    onAdded?.();
+    onCount?.(1);
     qc.invalidateQueries({ queryKey: key });
   };
 
@@ -322,7 +421,7 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
       header={
         <View style={[styles.title, { borderColor: colors.border }]}>
           <Text variant="sectionTitle">{count ? `${count} ${count === 1 ? "comment" : "comments"}` : "Comments"}</Text>
-          {!reel && rows.topCount > 1 && (
+          {rows.topCount > 1 && (
             <PressableScale
               accessibilityRole="button"
               accessibilityLabel={sort === "top" ? "Sorted by top comments. Show newest first" : "Sorted by newest. Show top comments"}
@@ -363,7 +462,12 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
           // A plain list: FlashList kept the old row heights when the keyboard shrank and grew the
           // sheet, which left a big empty gap between comments.
           <FlatList
+            ref={list}
             data={rows.out}
+            onScrollToIndexFailed={(e) => {
+              list.current?.scrollToOffset({ offset: e.averageItemLength * e.index, animated: false });
+              setTimeout(() => list.current?.scrollToIndex({ index: e.index, animated: true, viewPosition: 0.3 }), 120);
+            }}
             removeClippedSubviews={false}
             keyExtractor={(r) => (r.kind === "comment" ? r.c.id : `more-${r.parent.id}`)}
             keyboardShouldPersistTaps="handled"
@@ -399,7 +503,12 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
                   entering={FadeInDown.delay(stagger(Math.min(index, 8)))
                     .duration(300)
                     .easing(ease.out)}
-                  style={[styles.row, item.reply && styles.replyRow, item.c.id.startsWith("temp-") && { opacity: 0.6 }]}
+                  style={[
+                    styles.row,
+                    item.reply && styles.replyRow,
+                    item.c.id.startsWith("temp-") && { opacity: 0.6 },
+                    lit === item.c.id && { backgroundColor: colors.accent },
+                  ]}
                 >
                   <PressableScale scaleTo={0.94} onPress={() => person(item.c.user_id)}>
                     <Avatar uri={item.c.profiles?.avatar_url} name={item.c.profiles?.full_name} size={item.reply ? 26 : 34} />
@@ -419,10 +528,11 @@ export function CommentsSheet({ post = null, reelId = null, userId, onClose, onA
                     <View style={[styles.meta, reel && { marginLeft: 0 }]}>
                       <Text variant="second" tone="muted" style={{ fontSize: 12 }}>
                         {item.c.id.startsWith("temp-") ? "Sending…" : shortTime(item.c.created_at)}
+                        {item.c.edited_at ? " · Edited" : ""}
                       </Text>
                       {!item.c.id.startsWith("temp-") && (
                         <>
-                          {post && likes.data && (
+                          {likes.data && (
                             <CommentReact
                               rows={likes.data.rows.filter((r) => r.comment_id === item.c.id)}
                               mine={likes.data.rows.find((r) => r.comment_id === item.c.id && r.user_id === userId)?.reaction_type ?? null}

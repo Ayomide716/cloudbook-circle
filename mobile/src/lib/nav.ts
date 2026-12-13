@@ -20,7 +20,18 @@ export function openProfile(id: string | null | undefined) {
  * pushing the tabs again (from Search, a hashtag, a chat or an alert) made a second copy of the
  * tabs, and going Home from that copy left a blank screen.
  */
-export function openReel(id: string | null | undefined) {
+/** A reel in the Reels tab; with `comments`, its comments open at that person's comment ("1": at the top). */
+export function openReel(id: string | null | undefined, comments?: string | null) {
   if (!id) return router.navigate("/(tabs)/reels");
-  router.dismissTo({ pathname: "/(tabs)/reels", params: { reel: id } });
+  router.dismissTo({ pathname: "/(tabs)/reels", params: comments ? { reel: id, comments } : { reel: id } });
+}
+
+/** Whether an alert is about a comment (a comment, reply, mention in a comment or like on a comment). */
+export function aboutComment(type: string, content: string | null | undefined) {
+  const c = content ?? "";
+  return (
+    ["comment", "reply", "reel_comment"].includes(type) ||
+    (["like", "reel_like"].includes(type) && c.endsWith("your comment")) ||
+    (type === "mention" && c.endsWith("in a comment"))
+  );
 }

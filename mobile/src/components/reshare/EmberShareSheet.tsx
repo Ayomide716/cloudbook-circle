@@ -6,10 +6,12 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
+import * as FS from "expo-file-system/legacy";
+import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, FlatList, Share, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Linking, Share, StyleSheet, TextInput, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
@@ -20,6 +22,7 @@ import { useFriends, type Conversation } from "@/lib/chats";
 import { friendlyError } from "@/lib/errors";
 import { forwardMessages } from "@/lib/message-actions";
 import { preparePhoto, rememberLocal, uploadMedia, uploadPhoto } from "@/lib/media";
+import { shareLocalFile } from "@/lib/share-file";
 import { sharedLink, type SharedKind } from "@/lib/shared-links";
 import { playSound } from "@/lib/sounds";
 import { useUpdatePost } from "@/lib/feed";
@@ -46,8 +49,18 @@ export function useReshareAllowed(ownerId: string | null | undefined, me: string
 }
 
 export type Shareable =
-  | { kind: "post"; id: string; ownerId: string; author: string; content: string | null; photo: string | null; audience: string }
-  | { kind: "reel"; id: string; ownerId: string }
+  | {
+      kind: "post";
+      id: string;
+      ownerId: string;
+      author: string;
+      content: string | null;
+      photo: string | null;
+      /** The post's video, sent as the file itself to other apps. */
+      video?: string | null;
+      audience: string;
+    }
+  | { kind: "reel"; id: string; ownerId: string; video?: string | null }
   | { kind: "watch"; id: string; ownerId: string; title: string }
   | { kind: "story"; story: Story; ownerName: string }
   /** Chat messages sent on, marked "Forwarded". */
@@ -55,10 +68,34 @@ export type Shareable =
 
 type Target = { key: string; kind: "person" | "group"; id: string; name: string; avatar: string | null };
 
+/** How many times a reel was shared. Before Update 22's SQL is run there's no count: 0. */
+export const reelSharesKey = (id: string) => ["reel-shares", id];
+export function useReelShares(id: string) {
+  return useQuery({
+    queryKey: reelSharesKey(id),
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from("reel_shares" as "post_shares")
+        .select("id", { count: "exact", head: true })
+        .eq("reel_id" as "post_id", id);
+      return error ? 0 : (count ?? 0);
+    },
+  });
+}
+
 export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; me: string; open: boolean; onClose: () => void }) {
   const updatePost = useUpdatePost();
-  // A post's share count: one for each time it's sent to chats, put on a story or sent to other apps.
+  // A post's or reel's share count: one for each time it's sent to chats, put on a story or sent to other apps.
   const countShare = (via: "chat" | "story" | "apps") => {
+    if (item.kind === "reel") {
+      qc.setQueryData<number>(reelSharesKey(item.id), (n) => (n ?? 0) + 1);
+      supabase
+        .from("reel_shares" as "post_shares")
+        .insert({ reel_id: item.id, user_id: me, via } as never)
+        .then(() => {});
+      return;
+    }
     if (item.kind !== "post") return;
     updatePost(item.id, (p) => ({ ...p, shares: (p.shares ?? 0) + 1 }));
     supabase
@@ -81,6 +118,7 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
   const [note, setNote] = useState("");
   const [picked, setPicked] = useState<Map<string, Target>>(new Map());
   const [sending, setSending] = useState(false);
+  const [outBusy, setOutBusy] = useState(false);
 
   useEffect(() => {
     if (open) return;
@@ -173,7 +211,19 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
       if (err) throw err;
       playSound("send");
       countShare("chat");
-      toast.show(picked.size === 1 ? `Sent to ${[...picked.values()][0].name.split(" ")[0]}` : `Sent to ${picked.size} chats`);
+      // "View" opens the chat it went to (with several, the first you picked).
+      const first = [...picked.values()][0];
+      toast.show(picked.size === 1 ? `Sent to ${first.name.split(" ")[0]}` : `Sent to ${picked.size} chats`, "default", {
+        action: {
+          label: "View",
+          onPress: () =>
+            router.push(
+              first.kind === "group"
+                ? { pathname: "/group/[id]", params: { id: first.id } }
+                : { pathname: "/chat/[id]", params: { id: first.id } }
+            ),
+        },
+      });
       qc.invalidateQueries({ queryKey: ["chats", me] });
       onClose();
     } catch (e) {
@@ -238,22 +288,61 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
   if (storyBlock !== "hide")
     actions.push({ icon: "PlusCircle", label: "Your story", onPress: toStory, busy, off: storyBlock ?? undefined });
   if (link) {
+    const title = item.kind === "post" ? `${item.author} on Ember` : item.kind === "watch" ? item.title : "A reel on Ember";
+    const words = `${title}: ${link}`;
+    actions.push({
+      icon: "MessageCircle",
+      label: "WhatsApp",
+      onPress: () => {
+        // WhatsApp's own "Send to" list, with the link (its preview shows the post).
+        Linking.openURL(`whatsapp://send?text=${encodeURIComponent(words)}`)
+          .then(() => {
+            countShare("apps");
+            onClose();
+          })
+          .catch(() => toast.show("WhatsApp isn't on this phone"));
+      },
+    });
     actions.push({
       icon: "Link",
       label: "Copy link",
       onPress: () => Clipboard.setStringAsync(link).then(() => toast.show("Link copied")),
     });
+    // The photo or video itself goes with the link (to WhatsApp Status, Instagram, X…).
+    const media = item.kind === "post" ? (item.video ?? item.photo) : item.kind === "reel" ? (item.video ?? null) : null;
     actions.push({
       icon: "Share",
       label: "More apps",
-      onPress: () => {
-        onClose();
-        const title = item.kind === "post" ? `${item.author} on Ember` : item.kind === "watch" ? item.title : "A reel on Ember";
-        Share.share({ message: `${title}: ${link}` })
-          .then((r) => {
-            if (r.action === Share.sharedAction) countShare("apps");
-          })
-          .catch(() => {});
+      busy: outBusy,
+      onPress: async () => {
+        if (outBusy) return;
+        if (!media) {
+          onClose();
+          Share.share({ message: words })
+            .then((r) => {
+              if (r.action === Share.sharedAction) countShare("apps");
+            })
+            .catch(() => {});
+          return;
+        }
+        setOutBusy(true);
+        try {
+          const clean = media.split("#")[0].split("?")[0];
+          const ext = (clean.match(/\.(\w{2,4})$/)?.[1] ?? (item.kind === "reel" || item.kind === "post" && item.video ? "mp4" : "jpg")).toLowerCase();
+          const mime = ext === "mp4" || ext === "mov" || ext === "webm" ? `video/${ext === "mov" ? "quicktime" : ext}` : `image/${ext === "jpg" ? "jpeg" : ext}`;
+          const local = `${FS.cacheDirectory}ember-share-${Date.now()}.${ext}`;
+          const got = await FS.downloadAsync(media.split("#")[0], local);
+          if (got.status >= 400) throw new Error("download");
+          await shareLocalFile(got.uri, mime, words);
+          countShare("apps");
+          onClose();
+        } catch {
+          // Couldn't fetch the file: the link still goes.
+          onClose();
+          Share.share({ message: words }).catch(() => {});
+        } finally {
+          setOutBusy(false);
+        }
       },
     });
   }

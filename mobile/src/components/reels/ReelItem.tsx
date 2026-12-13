@@ -20,7 +20,7 @@ import { useWatchLog } from "@/lib/views";
 import type { Reel } from "@/lib/reels";
 import { useUserId } from "@/lib/session";
 import { clearPlayingReel, setPlayingReel } from "@/lib/pip";
-import { EmberShareSheet } from "@/components/reshare/EmberShareSheet";
+import { EmberShareSheet, useReelShares } from "@/components/reshare/EmberShareSheet";
 import { Icon, type IconName } from "@/icons/Icon";
 
 const LIKED = "hsl(4, 78%, 58%)";
@@ -80,6 +80,7 @@ export const ReelItem = memo(function ReelItem({
   useClosesMini(player);
   const [paused, setPaused] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const shares = useReelShares(reel.id);
   const me = useUserId();
   // The cover shows until the video has drawn its first picture, and never again after that
   // (it used to come back whenever the video buffered or restarted, which looked like a flicker).
@@ -417,7 +418,7 @@ export const ReelItem = memo(function ReelItem({
           a11y="Comments"
           onPress={() => onComments(reel)}
         />
-        <Action icon="Share2" label="Share" a11y="Share" onPress={() => setSharing(true)} />
+        <Action icon="Share2" label={shares.data ? String(shares.data) : "Share"} a11y="Share" onPress={() => setSharing(true)} />
         <Action icon="MoreHorizontal" label="More" a11y="More options" onPress={() => onMore(reel)} />
       </View>
 
@@ -467,7 +468,7 @@ export const ReelItem = memo(function ReelItem({
       )}
       {!!me && (
         <EmberShareSheet
-          item={{ kind: "reel", id: reel.id, ownerId: reel.author.id }}
+          item={{ kind: "reel", id: reel.id, ownerId: reel.author.id, video: reel.video }}
           me={me}
           open={sharing}
           onClose={() => setSharing(false)}

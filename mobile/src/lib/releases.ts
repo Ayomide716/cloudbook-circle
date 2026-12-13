@@ -2,11 +2,32 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 21;
+export const CURRENT_UPDATE = 22;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 22,
+    date: "Dec 13, 2026",
+    title: "Comments that keep up, and easier sharing",
+    highlights: [
+      "New comments from other people show while the comments are open",
+      "Tapping an alert about a comment opens the comments at that comment",
+      "Edited comments say Edited, and editing a reel comment now saves",
+      "Reel comments can be liked, with faces, and sorted by Top or Newest",
+      "Mentioning someone in a reel comment lets them know",
+      "Comment like alerts follow your Likes alert setting",
+      "What you type in a comment stays if you close the comments before sending",
+      "Comments from people you've blocked stay hidden on reels too",
+      "A WhatsApp button in Share",
+      "More apps sends the photo or video itself, with the link",
+      "Reels show how many times they've been shared",
+      "After sending to a chat, View opens that chat",
+      "Links in WhatsApp and other apps show the post's picture and words",
+      "The video preview before posting a story shows the whole video",
+    ],
+  },
   {
     update: 21,
     date: "Dec 13, 2026",

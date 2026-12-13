@@ -17,7 +17,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { shortTime } from "@shared/time";
-import { openProfile, openReel } from "@/lib/nav";
+import { aboutComment, openProfile, openReel } from "@/lib/nav";
 import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
@@ -123,9 +123,11 @@ export default function Notifications() {
         .eq("id", n.id)
         .then(() => {});
     }
+    // An alert about a comment opens the comments, at that person's comment.
+    const at = aboutComment(n.type, n.content) ? (n.actor?.id ?? "1") : null;
     if (["like", "reaction", "comment", "reply", "tag", "mention"].includes(n.type) && n.related_id)
-      router.push({ pathname: "/post/[id]", params: { id: n.related_id } });
-    else if ((n.type === "reel_like" || n.type === "reel_comment") && n.related_id) openReel(n.related_id);
+      router.push({ pathname: "/post/[id]", params: at ? { id: n.related_id, comments: at } : { id: n.related_id } });
+    else if ((n.type === "reel_like" || n.type === "reel_comment") && n.related_id) openReel(n.related_id, at);
     else if (n.type === "friend_request") router.push("/friends");
     else if (n.type === "friend_accepted" && n.actor) router.push({ pathname: "/profile/[id]", params: { id: n.actor.id } });
     else if (n.type === "event_reminder") router.push({ pathname: "/events", params: n.related_id ? { event: n.related_id } : {} });

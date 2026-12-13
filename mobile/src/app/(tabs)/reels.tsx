@@ -49,7 +49,7 @@ export default function Reels() {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const list = useRef<FlatList<ReelOrAd>>(null);
-  const { reel: reelParam } = useLocalSearchParams<{ reel?: string }>();
+  const { reel: reelParam, comments: commentsParam } = useLocalSearchParams<{ reel?: string; comments?: string }>();
   const [feed, setFeed] = useState<Feed>("foryou");
   const [index, setIndex] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -89,9 +89,13 @@ export default function Reels() {
   }, [reels, ads]);
   // The reel to go to: one named in the address, or the one you just posted once it's up.
   const [openReel, setOpenReel] = useState<string | undefined>(reelParam);
+  // Opened from an alert about a comment: the reel's comments open too, at that person's comment.
+  const [openComments, setOpenComments] = useState<string | undefined>(commentsParam);
+  const [commentsFocus, setCommentsFocus] = useState<string | null>(null);
   useEffect(() => {
     if (reelParam) setOpenReel(reelParam);
-  }, [reelParam]);
+    setOpenComments(reelParam ? commentsParam : undefined);
+  }, [reelParam, commentsParam]);
   useEffect(() => {
     const check = () => {
       if (!focused) return;
@@ -148,8 +152,16 @@ export default function Reels() {
     setIndex(i);
     requestAnimationFrame(() => list.current?.scrollToIndex({ index: i, animated: false }));
     setOpenReel(undefined);
-    if (reelParam) router.setParams({ reel: undefined });
-  }, [openReel, items, feed, reelParam, q.data, q.isFetching, me, qc]);
+    if (openComments) {
+      const target = items[i];
+      if (!isAd(target)) {
+        setCommentsFocus(openComments === "1" ? null : openComments);
+        setTimeout(() => setCommentsFor(target), 300);
+      }
+      setOpenComments(undefined);
+    }
+    if (reelParam) router.setParams({ reel: undefined, comments: undefined });
+  }, [openReel, items, feed, reelParam, q.data, q.isFetching, me, qc, openComments]);
 
   const remove = useCallback(
     async (reel: Reel) => {
@@ -358,9 +370,13 @@ export default function Reels() {
       {me && (
         <CommentsSheet
           reelId={commentsFor?.id ?? null}
+          focus={commentsFocus}
           userId={me}
-          onClose={() => setCommentsFor(null)}
-          onAdded={() => commentsFor && update(commentsFor.id, (r) => ({ ...r, comments: r.comments + 1 }))}
+          onClose={() => {
+            setCommentsFor(null);
+            setCommentsFocus(null);
+          }}
+          onCount={(d) => commentsFor && update(commentsFor.id, (r) => ({ ...r, comments: Math.max(0, r.comments + d) }))}
         />
       )}
       {/* In the floating window: only the video, edge to edge, like YouTube and TikTok. */}

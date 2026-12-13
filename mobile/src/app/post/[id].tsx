@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { LoadError } from "@/components/LoadError";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
@@ -13,7 +13,8 @@ import { useUserId } from "@/lib/session";
 
 /** One post on its own page. */
 export default function PostPage() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `comments`: opened from an alert about a comment, so the comments open at that person's comment.
+  const { id, comments: at } = useLocalSearchParams<{ id: string; comments?: string }>();
   const userId = useUserId()!;
   const [comments, setComments] = useState<Post | null>(null);
   const qc = useQueryClient();
@@ -24,6 +25,12 @@ export default function PostPage() {
     initialData: () => cachedPost(qc, id),
     initialDataUpdatedAt: 0,
   });
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!at || !q.data || opened.current === `${id}:${at}`) return;
+    opened.current = `${id}:${at}`;
+    setComments(q.data);
+  }, [at, q.data, id]);
   return (
     <Screen title="Post" back>
       {q.isLoading ? (
@@ -41,7 +48,12 @@ export default function PostPage() {
           <PostCard post={q.data} userId={userId} onComments={setComments} videoAlwaysActive />
         </View>
       )}
-      <CommentsSheet post={comments} userId={userId} onClose={() => setComments(null)} />
+      <CommentsSheet
+        post={comments}
+        userId={userId}
+        focus={at && at !== "1" ? at : null}
+        onClose={() => setComments(null)}
+      />
     </Screen>
   );
 }

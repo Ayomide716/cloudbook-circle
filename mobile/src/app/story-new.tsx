@@ -240,7 +240,14 @@ export default function NewStory() {
               <Image source={{ uri: media.uri }} style={StyleSheet.absoluteFill} contentFit="contain" />
             </>
           ) : video ? (
-            <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} pointerEvents="none" />
+            // Shown whole, as the posted story plays it (cover zoomed into the middle of the video).
+            <VideoView
+              player={player}
+              style={[StyleSheet.absoluteFill, { backgroundColor: "#000" }]}
+              contentFit="contain"
+              nativeControls={false}
+              pointerEvents="none"
+            />
           ) : gradient ? (
             <LinearGradient
               colors={gradient.colors}

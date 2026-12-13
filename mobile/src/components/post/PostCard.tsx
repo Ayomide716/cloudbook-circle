@@ -348,6 +348,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
           author: post.author.name,
           content: post.content,
           photo: photos[0] ?? null,
+          video: post.video_url ?? null,
           audience: post.audience ?? "public",
         }}
         me={userId}
