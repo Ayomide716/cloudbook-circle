@@ -2959,6 +2959,7 @@ export type Database = {
         Args: { _user: string }
         Returns: boolean
       }
+      my_block_list: { Args: never; Returns: string[] }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

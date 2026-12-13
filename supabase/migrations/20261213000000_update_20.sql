@@ -195,7 +195,25 @@ DROP TRIGGER IF EXISTS notify_story_reaction ON public.story_reactions;
 CREATE TRIGGER notify_story_reaction AFTER INSERT ON public.story_reactions
   FOR EACH ROW EXECUTE FUNCTION private.notify_story_reaction();
 
+-- 6. Search: the people you've blocked and the people who blocked you, so Search leaves them out.
+-- Only your own blocks are readable to you; this gives the other direction too, as ids only.
+CREATE OR REPLACE FUNCTION public.my_block_list()
+RETURNS SETOF uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+  SELECT blocked_id FROM blocks WHERE blocker_id = auth.uid()
+  UNION
+  SELECT blocker_id FROM blocks WHERE blocked_id = auth.uid();
+$$;
+REVOKE ALL ON FUNCTION public.my_block_list() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.my_block_list() TO authenticated;
+
 -- What's there now, to check: the new triggers.
-SELECT tgname FROM pg_trigger
+SELECT tgname AS name FROM pg_trigger
 WHERE tgname IN ('on_comment_created', 'notify_reel_like', 'notify_reel_comment', 'notify_story_reaction')
+UNION ALL
+SELECT proname FROM pg_proc WHERE proname = 'my_block_list'
 ORDER BY 1;

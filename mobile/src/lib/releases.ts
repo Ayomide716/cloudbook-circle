@@ -24,6 +24,10 @@ export const RELEASES: Release[] = [
       "Back (the button or the swipe) goes back one screen; on Home it asks before leaving Ember",
       "Opening a file in another app brings you back to the same chat",
       "In a chat, swipe left and right between all its photos when you open one",
+      "Search finds people, posts, reels, groups, pages and hashtags, each on its own tab",
+      "Search keeps your recent searches, each with an X to remove it",
+      "Search leaves out people you've blocked or who blocked you, and banned accounts, and shows the verified tick",
+      'Search says "No connection" when you\'re offline instead of saying no one was found',
     ],
   },
   {

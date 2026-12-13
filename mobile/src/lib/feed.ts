@@ -369,6 +369,22 @@ export async function setPostAudience(userId: string, postId: string, audience: 
 }
 
 /** Posts that use a hashtag, newest first (matched as a whole tag, so #art doesn't find #artist). */
+/** Posts whose words contain the search, newest first (who can see them is up to the server). */
+export async function fetchPostsMatching(term: string, userId: string, limit = 30): Promise<Post[]> {
+  const q = term.trim().replace(/[%_\\]/g, "");
+  if (q.length < 2) return [];
+  const { data, error } = await supabase
+    .from("posts")
+    .select(POST_SELECT)
+    .ilike("content", `%${q}%`)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  const posts = ((data ?? []) as unknown as PostRow[]).map(rowToPost);
+  await enrich(posts, userId);
+  return posts;
+}
+
 export async function fetchPostsTagged(tag: string, userId: string, limit = 40): Promise<Post[]> {
   const { data, error } = await supabase
     .from("posts")

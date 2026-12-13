@@ -21,7 +21,7 @@ export type Profile = {
   birthday: string | null;
   created_at: string | null;
 };
-export type Person = { id: string; full_name: string | null; avatar_url: string | null };
+export type Person = { id: string; full_name: string | null; avatar_url: string | null; is_verified?: boolean | null };
 export type Relation = "self" | "friends" | "sent" | "received" | "none";
 
 export async function fetchProfile(id: string): Promise<Profile | null> {
@@ -214,9 +214,15 @@ export function useSuggestions(me: string | null) {
     queryFn: async (): Promise<(Person & { mutual: number })[]> => {
       // Friends of your friends first, most friends in common first; then new people to fill up.
       const { data: ranked } = await supabase.rpc("friend_suggestions", { _limit: 20 });
-      const counts = new Map(((ranked ?? []) as { user_id: string; mutual_count: number }[]).map((r) => [r.user_id, Number(r.mutual_count)]));
+      const counts = new Map(
+        ((ranked ?? []) as { user_id: string; mutual_count: number }[]).map((r) => [r.user_id, Number(r.mutual_count)])
+      );
       const { data: known } = counts.size
-        ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", [...counts.keys()])
+        ? await supabase
+            .from("profiles")
+            .select("id, full_name, avatar_url, is_verified")
+            .is("banned_at", null)
+            .in("id", [...counts.keys()])
         : { data: [] as Person[] };
       const first = (known ?? [])
         .filter((p) => p.full_name)
@@ -226,7 +232,8 @@ export function useSuggestions(me: string | null) {
       const linked = new Set([me!, ...(mine ?? []).flatMap((f) => [f.user_id, f.friend_id]), ...first.map((p) => p.id)]);
       const { data: people } = await supabase
         .from("profiles")
-        .select("id, full_name, avatar_url")
+        .select("id, full_name, avatar_url, is_verified")
+        .is("banned_at", null)
         .order("created_at", { ascending: false })
         .limit(60);
       const rest = (people ?? []).filter((p) => !linked.has(p.id) && p.full_name).map((p) => ({ ...p, mutual: 0 }));
@@ -274,11 +281,13 @@ export function usePeopleSearch(term: string) {
     queryKey: ["people-search", q],
     enabled: q.length >= 2,
     queryFn: async (): Promise<Person[]> => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("profiles")
-        .select("id, full_name, avatar_url")
-        .ilike("full_name", `%${q.replace(/[%_]/g, "")}%`)
+        .select("id, full_name, avatar_url, is_verified")
+        .is("banned_at", null)
+        .ilike("full_name", `%${q.replace(/[%_\\]/g, "")}%`)
         .limit(25);
+      if (error) throw error;
       return data ?? [];
     },
   });
