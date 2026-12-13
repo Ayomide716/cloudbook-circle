@@ -1,4 +1,5 @@
 import { useEvent } from "expo";
+import { localVideoFor } from "@/lib/local-videos";
 import { useClosesMini } from "@/lib/mini-player";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useId, useState } from "react";
@@ -30,7 +31,9 @@ export function ChatVideo({
   const stage = useUploadStage(progressKey);
   // Data saver: on mobile data a video from someone else waits for a tap before it downloads.
   const waiting = useHoldVideo(uri, mine);
-  const player = useVideoPlayer(waiting ? null : { uri, useCaching: true }, (p) => {
+  // Your own video plays from the copy on your phone, at once; others' are kept once watched.
+  const local = localVideoFor(uri) ?? (uri.startsWith("file:") ? uri : null);
+  const player = useVideoPlayer(waiting ? null : local ?? { uri, useCaching: true }, (p) => {
     p.loop = false;
   });
   useClosesMini(player);

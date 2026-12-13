@@ -3,6 +3,7 @@
  * a conversation (newest 50, older on scroll), sending words and photos, read ticks and
  * "typing…" (presence in a room per pair, plus a small inbox channel for the list).
  */
+import { rememberLocalVideo } from "./local-videos";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -40,6 +41,23 @@ export async function openViewOnce(id: string): Promise<string | null> {
 
 /** Several sends in one tick (an album) each need their own stand-in id. */
 let localSeq = 0;
+
+/**
+ * Messages still sending, per chat, kept outside the screen: leave a chat while a video uploads
+ * and come back, and it's still there with its progress, not gone until it lands.
+ */
+const sending = new Map<string, Message[]>();
+const pairOf = (me: string, other: string) => `${me}:${other}`;
+function keepSending(me: string, other: string, m: Message) {
+  const k = pairOf(me, other);
+  sending.set(k, [...(sending.get(k) ?? []).filter((x) => x.id !== m.id), m]);
+}
+function doneSending(me: string, other: string, id: string) {
+  const k = pairOf(me, other);
+  const left = (sending.get(k) ?? []).filter((x) => x.id !== id);
+  if (left.length) sending.set(k, left);
+  else sending.delete(k);
+}
 
 export type Message = Database["public"]["Tables"]["messages"]["Row"] & {
   _local?: string;
@@ -297,6 +315,7 @@ export function useThread(me: string, other: string) {
   const qc = useQueryClient();
   const [messages, setMessages] = useState<Message[]>(() => [
     ...(qc.getQueryData<Message[]>(threadKey(me, other)) ?? []),
+    ...(sending.get(pairOf(me, other)) ?? []),
     ...queuedFor(me, other).map(queuedAsMessage),
   ]);
   const [loading, setLoading] = useState(() => !qc.getQueryData(threadKey(me, other)));
@@ -317,7 +336,8 @@ export function useThread(me: string, other: string) {
 
   const markRead = useCallback(async () => {
     await supabase.from("messages").update({ read: true }).eq("sender_id", other).eq("receiver_id", me).eq("read", false);
-  }, [me, other]);
+    qc.invalidateQueries({ queryKey: ["unread-messages", me] });
+  }, [qc, me, other]);
 
   useEffect(() => {
     let alive = true;
@@ -493,11 +513,13 @@ export function useThread(me: string, other: string) {
         view_once_opened_at: null,
       };
       setMessages((prev) => [...prev, draft]);
+      keepSending(me, other, draft);
       // Words alone can wait for a connection; photos, files and view-once need one now.
       const plain = !upload && !once && !fields.file && !fields.poll && !fields.image_url;
       const waitForSignal = async () => {
         await queueMessage({ id: local, me, other, content, reply_to: fields.reply_to ?? null, created_at: draft.created_at! });
         jobs.current.delete(local);
+        doneSending(me, other, local);
         setMessages((prev) => prev.map((x) => (x.id === local ? { ...x, _queued: true } : x)));
       };
       if (plain && !(await isOnline())) return waitForSignal();
@@ -531,7 +553,9 @@ export function useThread(me: string, other: string) {
           }
         }
         playSound("send");
+        if (upload && image_url && fields.image_url && /\.(mp4|mov|m4v|webm|3gp)(\?|$)/i.test(image_url)) rememberLocalVideo(image_url, fields.image_url);
         jobs.current.delete(local);
+        doneSending(me, other, local);
         setMessages((prev) =>
           prev.some((x) => x.id === data.id)
             ? prev.filter((x) => x.id !== local)
@@ -539,6 +563,7 @@ export function useThread(me: string, other: string) {
         );
       } catch (e) {
         if (plain && isNetworkError(e)) return waitForSignal();
+        doneSending(me, other, local);
         setMessages((prev) => prev.map((x) => (x.id === local ? { ...x, _failed: true } : x)));
         throw new Error("Couldn't send. Check your connection and try again.");
       }
@@ -581,7 +606,7 @@ export type ChatActivity = "typing" | "recording" | "choosing";
  */
 export function useTyping(me: string, other: string) {
   const [theirs, setTheirs] = useState<{ kind: ChatActivity; until: number } | null>(null);
-  const [presenceTyping, setPresenceTyping] = useState(false);
+  const [presenceTyping, setPresenceTyping] = useState<ChatActivity | null>(null);
   const room = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const inbox = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const mine = useRef<ChatActivity | null>(null);
@@ -592,7 +617,11 @@ export function useTyping(me: string, other: string) {
     room.current = ch;
     ch.on("presence", { event: "sync" }, () => {
       const state = ch.presenceState() as Record<string, { userId?: string; isTyping?: boolean; isRecording?: boolean }[]>;
-      setPresenceTyping(Object.values(state).some((list) => list.some((p) => p.userId === other && (p.isTyping || p.isRecording))));
+      // Recording a voice note counts as recording, not typing.
+      const theirsNow = Object.values(state).flat().filter((p) => p.userId === other);
+      setPresenceTyping(
+        theirsNow.some((p) => p.isRecording) ? "recording" : theirsNow.some((p) => p.isTyping) ? "typing" : null
+      );
     })
       .on("broadcast", { event: "activity" }, ({ payload }) => {
         const p = payload as { from?: string; kind?: ChatActivity | null; ttl?: number };
@@ -627,7 +656,7 @@ export function useTyping(me: string, other: string) {
     clearInterval(refresh.current);
     send(kind, ttl);
     room.current?.track({ userId: me, isTyping: kind === "typing", isRecording: kind === "recording" });
-    inbox.current?.send({ type: "broadcast", event: "typing", payload: { from: me, typing: kind !== null } });
+    inbox.current?.send({ type: "broadcast", event: "typing", payload: { from: me, typing: kind !== null, kind } });
     if (kind) refresh.current = setInterval(() => send(kind, ttl), Math.min(4000, ttl / 2));
   };
   /** Call on every keystroke: it sends only when typing starts and when it stops. */
@@ -641,29 +670,29 @@ export function useTyping(me: string, other: string) {
     clearTimeout(timer.current);
     if (mine.current === "typing") setActivity(null);
   };
-  const theyDo: ChatActivity | null = theirs?.kind ?? (presenceTyping ? "typing" : null);
+  const theyDo: ChatActivity | null = theirs?.kind ?? presenceTyping;
   return { theyType: theyDo !== null, theyDo, onType, stop, setActivity };
 }
 
 /** Who's typing to you, for "typing…" in the chat list. */
 export function useInboxTyping(me: string | null) {
-  const [from, setFrom] = useState<Record<string, number>>({});
+  const [from, setFrom] = useState<Record<string, { at: number; kind: ChatActivity }>>({});
   useEffect(() => {
     if (!me) return;
     const ch = supabase
       .channel(`inbox-${me}`)
       .on("broadcast", { event: "typing" }, ({ payload }) => {
-        const p = payload as { from?: string; typing?: boolean };
+        const p = payload as { from?: string; typing?: boolean; kind?: ChatActivity | null };
         if (!p.from || p.from === me) return;
         setFrom((m) => {
           const n = { ...m };
-          if (p.typing) n[p.from!] = Date.now();
+          if (p.typing) n[p.from!] = { at: Date.now(), kind: p.kind ?? "typing" };
           else delete n[p.from!];
           return n;
         });
       })
       .subscribe();
-    const sweep = setInterval(() => setFrom((m) => Object.fromEntries(Object.entries(m).filter(([, at]) => Date.now() - at < 6000))), 2000);
+    const sweep = setInterval(() => setFrom((m) => Object.fromEntries(Object.entries(m).filter(([, v]) => Date.now() - v.at < 6000))), 2000);
     return () => {
       clearInterval(sweep);
       supabase.removeChannel(ch);

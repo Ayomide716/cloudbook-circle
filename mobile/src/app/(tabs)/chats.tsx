@@ -1,9 +1,9 @@
 import { router } from "expo-router";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, TextInput, View } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated, { FadeInDown, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { shortTime } from "@shared/time";
 import { openProfile, prefetchProfile } from "@/lib/nav";
 import { queryClient } from "@/lib/query";
@@ -155,7 +155,7 @@ export default function Chats() {
             c={c}
             me={me!}
             index={i}
-            typing={!!typing[c.person.id]}
+            typing={typing[c.person.id]?.kind ?? null}
             pinned={pinnedChats.includes(c.person.id)}
             muted={mutes.data?.has(c.person.id) ?? false}
             onHold={() => {
@@ -211,7 +211,7 @@ function Row({
   c: Conversation;
   me: string;
   index: number;
-  typing: boolean;
+  typing: string | null;
   draft?: string;
   pinned: boolean;
   muted: boolean;
@@ -239,8 +239,8 @@ function Row({
         overshootRight={false}
         // The row covers its buttons until you swipe; without a background they showed through.
         childrenContainerStyle={{ backgroundColor: colors.background }}
-        renderRightActions={() => (
-          <View style={styles.swipeActions}>
+        renderRightActions={(progress) => (
+          <SwipeActions progress={progress}>
             <PressableScale
               scaleTo={0.96}
               accessibilityRole="button"
@@ -269,7 +269,7 @@ function Row({
                 Delete
               </Text>
             </PressableScale>
-          </View>
+          </SwipeActions>
         )}
       >
       <PressableScale
@@ -318,7 +318,7 @@ function Row({
                   ]}
                   tone="muted"
                 >
-                  {typing ? "typing…" : preview(c.last, me)}
+                  {typing === "recording" ? "recording audio…" : typing === "choosing" ? "choosing a photo…" : typing ? "typing…" : preview(c.last, me)}
                 </Text>
               </>
             )}
@@ -572,3 +572,9 @@ const styles = StyleSheet.create({
   swipeBtn: { width: 82, alignItems: "center", justifyContent: "center", gap: 4 },
   swipeText: { fontFamily: fonts.sansSemiBold, fontSize: 12 },
 });
+
+/** A row's Archive and Delete, hidden until the row actually moves, so they never flash as Chats opens. */
+function SwipeActions({ progress, children }: { progress: SharedValue<number>; children: ReactNode }) {
+  const style = useAnimatedStyle(() => ({ opacity: progress.value > 0.01 ? 1 : 0 }));
+  return <Animated.View style={[styles.swipeActions, style]}>{children}</Animated.View>;
+}

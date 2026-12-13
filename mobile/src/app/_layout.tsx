@@ -15,7 +15,7 @@ import { VoiceNowBar } from "@/components/chat/VoiceNowBar";
 import { PortalHost } from "@/components/Portal";
 import { UploadCorner } from "@/components/UploadCorner";
 import { CallProvider } from "@/lib/calls/CallProvider";
-import { ActiveCallHost, ReturnToCallBar } from "@/lib/calls/ActiveCall";
+import { ActiveCallHost, CallBarLayout } from "@/lib/calls/ActiveCall";
 import { persistOptions, queryClient } from "@/lib/query";
 import { SessionProvider, useSession } from "@/lib/session";
 import { initSentry, wrapRoot } from "@/lib/sentry";
@@ -76,8 +76,9 @@ function RootLayout() {
                 <ConfirmProvider>
                   <CallProvider>
                     <ActiveCallHost>
-                      <Shell />
-                      <ReturnToCallBar />
+                      <CallBarLayout>
+                        <Shell />
+                      </CallBarLayout>
                       <VoiceNowBar />
                       <PortalHost />
                       <MiniPlayer />

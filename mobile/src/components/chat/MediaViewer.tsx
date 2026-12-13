@@ -6,7 +6,9 @@
  */
 import { Image } from "expo-image";
 import { useClosesMini } from "@/lib/mini-player";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { useVideoPlayer } from "expo-video";
+import { EmberPlayer } from "@/components/video/EmberPlayer";
+import { localVideoFor } from "@/lib/local-videos";
 import { useEffect, useState } from "react";
 import { BackHandler, Modal, Share, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useNoScreenshots } from "@/lib/no-screenshots";
@@ -381,7 +383,9 @@ function MenuRow({ icon, label, onPress }: { icon: IconName; label: string; onPr
 }
 
 function ViewerVideo({ uri }: { uri: string }) {
-  const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
+  // Your own video plays from the copy on your phone, at once, as a story does.
+  const src = localVideoFor(uri) ?? uri;
+  const player = useVideoPlayer(src.startsWith("file:") ? src : { uri: src, useCaching: true }, (p) => {
     p.loop = false;
   });
   useClosesMini(player);
@@ -391,7 +395,15 @@ function ViewerVideo({ uri }: { uri: string }) {
     player.play();
     return () => stoppedPlaying(id);
   }, [player, uri]);
-  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls surfaceType="textureView" />;
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // Ember's own player, leaving room for the viewer's buttons above and below.
+  const h = height - insets.top - insets.bottom - 150;
+  return (
+    <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}>
+      <EmberPlayer player={player} width={width} height={h} />
+    </View>
+  );
 }
 
 const LIKED = "hsl(16, 55%, 62%)";

@@ -355,14 +355,11 @@ export const Bubble = memo(function Bubble({
                 owner={{ who: mine ? "You" : otherName, chat: mine ? m.receiver_id : m.sender_id }}
               />
             ) : bare ? null : words.trim() ? (
-              <Text
-                variant="body"
-                color={fg}
-                selectable
+              <LongWords
+                words={words}
+                fg={fg}
                 style={framed ? { paddingHorizontal: 9, paddingTop: 6, paddingBottom: 2 } : undefined}
-              >
-                {words}
-              </Text>
+              />
             ) : null}
             {meta && !metaOnPhoto && (
               <View
@@ -649,3 +646,21 @@ const styles = StyleSheet.create({
   albumMoreText: { fontFamily: "Figtree-SemiBold", fontSize: 24 },
   metaText: { fontFamily: "Figtree-Medium", fontSize: 11, lineHeight: 14 },
 });
+
+const LONG = 700;
+
+/** A message's words; a long one shows its start with "Show more", as on WhatsApp. */
+function LongWords({ words, fg, style }: { words: string; fg: string; style?: object }) {
+  const [open, setOpen] = useState(false);
+  const long = words.length > LONG && !open;
+  return (
+    <Text variant="body" color={fg} selectable style={style}>
+      {long ? `${words.slice(0, 600).trimEnd()}… ` : words}
+      {long && (
+        <Text variant="body" color={fg} style={{ fontWeight: "700" }} onPress={() => setOpen(true)}>
+          Show more
+        </Text>
+      )}
+    </Text>
+  );
+}

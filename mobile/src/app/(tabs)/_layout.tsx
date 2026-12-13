@@ -6,7 +6,8 @@ import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming, useSharedValue } from "react-native-reanimated";
 import { GlassTabBar, type TabName } from "@/components/GlassTabBar";
 import { TabBarContext } from "@/components/TabBarContext";
-import { useMyProfile } from "@/lib/session";
+import { useMyProfile, useUserId } from "@/lib/session";
+import { useUnreadChats } from "@/lib/app-badge";
 import { usePipMode } from "@/lib/pip";
 import { useTheme } from "@/theme/ThemeProvider";
 import { duration } from "@/theme/tokens";
@@ -48,6 +49,7 @@ function Bar({
   const active = names.find((n) => getTrigger(n)?.isFocused) ?? "home";
   usePathname(); // re-render when the tab changes
   const me = useMyProfile().data;
+  const unreadChats = useUnreadChats(useUserId() ?? null).data ?? 0;
   // In the small floating window only the video shows.
   if (usePipMode()) return null;
   return (
@@ -55,6 +57,7 @@ function Bar({
       active={active}
       slim={slim}
       blurTarget={target}
+      badges={{ chats: unreadChats }}
       me={me ? { avatar: me.avatar_url, name: me.full_name } : undefined}
       onSwitch={(t) => {
         slim.value = withTiming(0, { duration: 200 });

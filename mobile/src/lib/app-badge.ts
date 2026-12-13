@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { useEffect } from "react";
 import { useUnreadCount } from "./notifications";
+import { getPrefs } from "./prefs";
 import { supabase } from "./supabase";
 
 export const unreadMessagesKey = (me: string | null) => ["unread-messages", me];
@@ -38,4 +39,27 @@ export function useAppBadge(me: string | null) {
     if (me && (bell === undefined || messages === undefined)) return;
     Notifications.setBadgeCountAsync(total).catch(() => {});
   }, [me, bell, messages]);
+}
+
+/** How many chats have messages you haven't read (archived ones aside), for the Chats tab. */
+export function useUnreadChats(me: string | null) {
+  // Refreshes along with the unread-message count, which new messages and reading both update.
+  const messages = useUnreadMessages(me).data;
+  return useQuery({
+    queryKey: ["unread-chats", me, messages],
+    enabled: !!me,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const archived = new Set(getPrefs().archivedChats);
+      const { data, error } = await supabase
+        .from("messages")
+        .select("sender_id")
+        .eq("receiver_id", me!)
+        .eq("read", false)
+        .is("deleted_at", null)
+        .limit(500);
+      if (error) throw error;
+      return new Set((data ?? []).map((m) => m.sender_id).filter((id) => !archived.has(id))).size;
+    },
+  });
 }

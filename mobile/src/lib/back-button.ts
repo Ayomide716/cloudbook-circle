@@ -24,6 +24,12 @@ export function startBackButton(getPath: () => string, hint: (text: string) => v
       router.navigate("/");
       return true;
     }
+    // A screen opened from a notification or a link has nothing behind it: Back goes to its
+    // list (a chat to Chats), not out of Ember.
+    if (path !== "/") {
+      router.replace(path.startsWith("/chat/") ? "/chats" : "/");
+      return true;
+    }
     if (Date.now() - lastPress < 2000) return false;
     lastPress = Date.now();
     hint("Press back again to leave Ember");

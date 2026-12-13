@@ -4,6 +4,7 @@
  * calls (see ./group), which ring the group's members the way the website does.
  */
 import { router } from "expo-router";
+import { AppState } from "react-native";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { nativeCalls } from "../../../modules/ember-calls";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -113,6 +114,30 @@ export function CallProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     nativeCalls.showOverLockScreen(!!(active || incoming || group));
   }, [active, incoming, group]);
+
+  // A call that starts ringing while Ember is open keeps ringing when you leave the app:
+  // Android's own call screen (Answer, Decline) takes over until you come back.
+  useEffect(() => {
+    if (!incoming) return;
+    let shown = false;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "background" && !shown) {
+        shown = nativeCalls.showIncoming(incoming.id, incoming.name, !incoming.isVoiceOnly, {
+          type: "call",
+          callerId: incoming.id,
+          callerName: incoming.name,
+          callerAvatar: incoming.avatar ?? "",
+          isVoiceOnly: incoming.isVoiceOnly ? "1" : "0",
+          sentAt: String(Date.now()),
+          ...(incoming.group ? { groupId: incoming.group.id, groupName: incoming.group.name } : {}),
+        });
+      } else if (state === "active" && shown) {
+        nativeCalls.cancelIncoming(incoming.id);
+        shown = false;
+      }
+    });
+    return () => sub.remove();
+  }, [incoming]);
 
   const onRing = useCallback(
     (event: RingEvent | "group-call-started", p: Record<string, unknown>) => {

@@ -2,11 +2,27 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 25;
+export const CURRENT_UPDATE = 26;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 26,
+    date: "Dec 13, 2026",
+    title: "Calls, chats and videos",
+    highlights: [
+      "During a call, a slim bar at the top moves the screen down instead of covering it",
+      "Archive and Delete no longer flash across your chats as Chats opens",
+      "A call that rings while Ember is open keeps ringing when you leave the app",
+      "Back from a chat you opened from a notification goes to your chats, not out of Ember",
+      "A video that's still sending stays in the chat if you leave and come back",
+      "Videos open in Ember's own player, and yours play at once from your phone",
+      "Long messages show their start with Show more",
+      "You see recording audio when they're recording, not typing",
+      "The Chats button shows how many chats have new messages",
+    ],
+  },
   {
     update: 25,
     date: "Dec 13, 2026",
