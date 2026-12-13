@@ -1,7 +1,45 @@
 {
   "rewrites": [
     {
-      "source": "/((?!assets/).*)",
+      "source": "/post/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot|SkypeUriPreview|Pinterest|redditbot|Applebot|Googlebot|bingbot|Embedly|Iframely|Snapchat|Viber|KAKAOTALK).*"
+        }
+      ],
+      "destination": "/api/share?kind=post&id=:id"
+    },
+    {
+      "source": "/reels/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot|SkypeUriPreview|Pinterest|redditbot|Applebot|Googlebot|bingbot|Embedly|Iframely|Snapchat|Viber|KAKAOTALK).*"
+        }
+      ],
+      "destination": "/api/share?kind=reel&id=:id"
+    },
+    {
+      "source": "/watch",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot|SkypeUriPreview|Pinterest|redditbot|Applebot|Googlebot|bingbot|Embedly|Iframely|Snapchat|Viber|KAKAOTALK).*"
+        },
+        {
+          "type": "query",
+          "key": "v",
+          "value": "(?<vid>.*)"
+        }
+      ],
+      "destination": "/api/share?kind=watch&id=:vid"
+    },
+    {
+      "source": "/((?!assets/|api/).*)",
       "destination": "/"
     }
   ],
