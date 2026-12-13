@@ -25,6 +25,8 @@ export const RELEASES: Release[] = [
       "Videos pick up where you stopped, with a Continue watching row in Watch",
       "Saved videos show how far you got, and the next one plays on its own",
       "Explore keeps going as you scroll, with older photos, reels and videos",
+      "Watch looks like YouTube: wide videos with their length, filters along the top, and how far you got",
+      "When a Watch video ends, the next one counts down and plays, unless you cancel",
     ],
   },
   {

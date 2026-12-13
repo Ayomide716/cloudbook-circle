@@ -8,6 +8,7 @@ import { useEvent } from "expo";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { VideoView, type VideoPlayer } from "expo-video";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Image } from "expo-image";
 import { ActivityIndicator, Modal, Pressable, StatusBar, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -42,9 +43,17 @@ type Props = {
   /** Called every few seconds while it plays, and when it ends, with where it got to. */
   onProgress?: (at: number, duration: number) => void;
   onEnd?: () => void;
+  /** The video to play next: when this one ends it counts down from 5 and plays it, unless you cancel. */
+  upNext?: { title: string; thumb: string | null; onPlay: () => void } | null;
 };
 
-export function EmberPlayer({ player, title, width, height, corner, startAt = 0, onProgress, onEnd }: Props) {
+const COUNTDOWN = 5;
+
+export function EmberPlayer({ player, title, width, height, corner, startAt = 0, onProgress, onEnd, upNext }: Props) {
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const nextRef = useRef(upNext);
+  nextRef.current = upNext;
+  const hasNext = !!upNext;
   const [full, setFull] = useState(false);
   const [shown, setShown] = useState(true);
   const [locked, setLocked] = useState(false);
@@ -90,9 +99,21 @@ export function EmberPlayer({ player, title, width, height, corner, startAt = 0,
     const sub = player.addListener("playToEnd", () => {
       onProgress?.(duration, duration);
       onEnd?.();
+      if (nextRef.current) setCountdown(COUNTDOWN);
     });
     return () => sub.remove();
   }, [player, duration, onProgress, onEnd]);
+  // Up next: counts down, then plays it (in place of this page, as YouTube does).
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown <= 0) {
+      setCountdown(null);
+      nextRef.current?.onPlay();
+      return;
+    }
+    const t = setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [countdown]);
 
   // The controls hide on their own while it plays.
   const poke = () => {
@@ -193,7 +214,40 @@ export function EmberPlayer({ player, title, width, height, corner, startAt = 0,
         </Animated.View>
       )}
 
-      {locked ? (
+      {countdown !== null && upNext && (
+        <Animated.View entering={FadeIn.duration(200)} style={styles.next}>
+          <Text style={styles.small} color="rgba(255,255,255,0.75)">
+            Up next in {countdown}
+          </Text>
+          <View style={styles.nextRow}>
+            {upNext.thumb && <Image source={{ uri: upNext.thumb }} style={styles.nextThumb} contentFit="cover" />}
+            <Text style={styles.nextTitle} color="#fff" numberOfLines={2}>
+              {upNext.title}
+            </Text>
+          </View>
+          <View style={styles.nextRow}>
+            <Pressable accessibilityRole="button" onPress={() => setCountdown(null)} style={[styles.nextBtn, styles.nextCancel]}>
+              <Text style={styles.small} color="#fff">
+                Cancel
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setCountdown(null);
+                upNext.onPlay();
+              }}
+              style={[styles.nextBtn, { backgroundColor: "#fff" }]}
+            >
+              <Text style={styles.small} color="#111">
+                Play now
+              </Text>
+            </Pressable>
+          </View>
+        </Animated.View>
+      )}
+
+      {countdown !== null && hasNext ? null : locked ? (
         shown && (
           <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={styles.lockedWrap}>
             <Pressable
@@ -381,6 +435,23 @@ const styles = StyleSheet.create({
   knob: { position: "absolute", width: 13, height: 13, borderRadius: 7, marginLeft: -6.5, backgroundColor: "#fff", top: 6.5 },
   jump: { position: "absolute", top: "40%", alignItems: "center", gap: 2 },
   jumpText: { fontFamily: fonts.sansBold, fontSize: 13 },
+  next: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    paddingHorizontal: 24,
+  },
+  nextRow: { flexDirection: "row", alignItems: "center", gap: 12, maxWidth: 420 },
+  nextThumb: { width: 96, height: 54, borderRadius: 8 },
+  nextTitle: { fontFamily: fonts.sansSemiBold, fontSize: 15, flexShrink: 1 },
+  nextBtn: { height: 36, paddingHorizontal: 18, borderRadius: 18, justifyContent: "center" },
+  nextCancel: { borderWidth: 1, borderColor: "rgba(255,255,255,0.6)" },
   lockedWrap: { position: "absolute", top: 12, alignSelf: "center" },
   lockBtn: {
     flexDirection: "row",

@@ -146,6 +146,15 @@ export default function WatchVideo() {
           startAt={resumeAt(v?.id)}
           onProgress={(at, d) => saveProgress(v?.id, at, d)}
           corner={<BackButton glass />}
+          upNext={
+            next[0]
+              ? {
+                  title: next[0].title,
+                  thumb: next[0].thumbnail_url,
+                  onPlay: () => router.replace({ pathname: "/watch/[id]", params: { id: next[0].id } }),
+                }
+              : null
+          }
         />
       </View>
       {v && (
