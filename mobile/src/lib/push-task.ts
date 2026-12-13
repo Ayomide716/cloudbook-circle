@@ -105,6 +105,10 @@ export async function showMessage(d: Record<string, string>) {
     },
     trigger: { channelId: group ? "ember_groups" : "ember_messages" },
   });
+  // One more on Ember's app icon (set exactly again when Ember opens).
+  await Notifications.getBadgeCountAsync()
+    .then((n) => Notifications.setBadgeCountAsync(n + 1))
+    .catch(() => {});
 }
 
 /** Reply or Mark as read, pressed on a message notification (with Ember open or closed). */

@@ -2960,6 +2960,8 @@ export type Database = {
         Returns: boolean
       }
       my_block_list: { Args: never; Returns: string[] }
+      mark_notifications_seen: { Args: never; Returns: undefined }
+      unseen_notification_count: { Args: never; Returns: number }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

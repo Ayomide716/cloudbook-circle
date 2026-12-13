@@ -28,6 +28,9 @@ export const RELEASES: Release[] = [
       "Search keeps your recent searches, each with an X to remove it",
       "Search leaves out people you've blocked or who blocked you, and banned accounts, and shows the verified tick",
       'Search says "No connection" when you\'re offline instead of saying no one was found',
+      "The bell's number updates the moment an alert arrives",
+      "Opening Notifications clears the bell's number; each alert stays highlighted until you tap it",
+      "Ember's app icon shows how many alerts and messages are waiting, on phones that show numbers on icons",
     ],
   },
   {

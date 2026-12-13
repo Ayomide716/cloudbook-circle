@@ -9526,11 +9526,48 @@ $$;
 REVOKE ALL ON FUNCTION public.my_block_list() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.my_block_list() TO authenticated;
 
+-- 7. The bell: opening Notifications clears the red number, while each alert stays highlighted
+-- until you tap it. The number counts unread alerts that arrived after you last opened the list.
+CREATE TABLE IF NOT EXISTS public.notification_seen (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  seen_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.notification_seen ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Your own bell" ON public.notification_seen;
+CREATE POLICY "Your own bell" ON public.notification_seen
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+CREATE OR REPLACE FUNCTION public.mark_notifications_seen()
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+  INSERT INTO notification_seen (user_id, seen_at) VALUES (auth.uid(), now())
+  ON CONFLICT (user_id) DO UPDATE SET seen_at = now();
+$$;
+
+CREATE OR REPLACE FUNCTION public.unseen_notification_count()
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+  SELECT count(*)::integer FROM notifications n
+  WHERE n.user_id = auth.uid() AND NOT coalesce(n.read, false)
+    AND n.created_at > coalesce((SELECT s.seen_at FROM notification_seen s WHERE s.user_id = auth.uid()), '-infinity'::timestamptz);
+$$;
+REVOKE ALL ON FUNCTION public.mark_notifications_seen() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.unseen_notification_count() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.mark_notifications_seen() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.unseen_notification_count() TO authenticated;
+
 -- What's there now, to check: the new triggers.
 SELECT tgname AS name FROM pg_trigger
 WHERE tgname IN ('on_comment_created', 'notify_reel_like', 'notify_reel_comment', 'notify_story_reaction')
 UNION ALL
-SELECT proname FROM pg_proc WHERE proname = 'my_block_list'
+SELECT proname FROM pg_proc WHERE proname IN ('my_block_list', 'mark_notifications_seen', 'unseen_notification_count')
 ORDER BY 1;
 
 

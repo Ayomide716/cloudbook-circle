@@ -172,6 +172,7 @@ export function useChatsLive(me: string | null) {
   useEffect(() => {
     if (!me) return;
     const put = (m: Message) => {
+      if (m.receiver_id === me) qc.invalidateQueries({ queryKey: ["unread-messages", me] });
       const other = m.sender_id === me ? m.receiver_id : m.receiver_id === me ? m.sender_id : null;
       if (!other) return;
       const key = threadKey(me, other);

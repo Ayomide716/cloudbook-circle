@@ -20,7 +20,9 @@ import { persistOptions, queryClient } from "@/lib/query";
 import { SessionProvider, useSession } from "@/lib/session";
 import { initSentry, wrapRoot } from "@/lib/sentry";
 import { usePresence } from "@/lib/presence";
+import { useAppBadge } from "@/lib/app-badge";
 import { useChatsLive } from "@/lib/chats";
+import { useNotesLive } from "@/lib/notifications";
 import { getPushPath, setPushPath, signOut, usePush } from "@/lib/push";
 import { useShareIn } from "@/lib/share-in";
 import { usePhoneExtras } from "@/lib/phone-extras";
@@ -100,6 +102,8 @@ function Shell() {
   usePhoneExtras(session?.user.id ?? null);
   usePresence(session?.user.id ?? null);
   useChatsLive(session?.user.id ?? null);
+  useNotesLive(session?.user.id ?? null);
+  useAppBadge(session?.user.id ?? null);
   useBanCheck(session?.user.id, (info) => {
     const until = info.until
       ? new Date(info.until).toLocaleDateString(undefined, { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })

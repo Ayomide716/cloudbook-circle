@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,7 +26,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
-import { fetchNotes, notesKey, unreadKey, type Note } from "@/lib/notifications";
+import { fetchNotes, markNotesSeen, notesKey, type Note } from "@/lib/notifications";
 import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -87,18 +87,31 @@ export default function Notifications() {
     if (!me) return;
     const ch = supabase
       .channel(`notes-${me}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${me}` }, () =>
-        qc.invalidateQueries({ queryKey: key(me) })
-      )
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${me}` }, () => {
+        qc.invalidateQueries({ queryKey: key(me) });
+        // You're looking at the list, so a new one doesn't add to the bell.
+        if (looking.current) markNotesSeen(me);
+      })
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
     };
   }, [me, qc]);
 
+  // Opening the list clears the bell's number; each alert stays highlighted until you tap it.
+  const looking = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      looking.current = true;
+      markNotesSeen(me);
+      return () => {
+        looking.current = false;
+      };
+    }, [me])
+  );
+
   const setList = (fn: (l: Note[]) => Note[]) => {
     qc.setQueryData<Note[]>(key(me), (l) => (l ? fn(l) : l));
-    qc.setQueryData<number>(unreadKey(me), () => (qc.getQueryData<Note[]>(key(me)) ?? []).filter((n) => !n.read).length);
   };
 
   const open = async (n: Note) => {

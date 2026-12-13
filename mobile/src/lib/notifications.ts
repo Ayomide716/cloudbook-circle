@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { queryClient } from "./query";
 import { supabase } from "./supabase";
 
@@ -41,21 +42,55 @@ export function prefetchNotes(me: string | null) {
   queryClient.prefetchQuery({ queryKey: notesKey(me), queryFn: () => fetchNotes(me), staleTime: 30_000 }).catch(() => {});
 }
 
-/** How many notifications you haven't read, for the bell's badge. Rechecked every minute. */
+/**
+ * The bell's red number: unread alerts that came in since you last opened Notifications. Opening
+ * the list clears it (markNotesSeen) while each alert stays highlighted until you tap it.
+ * Kept live by useNotesLive; rechecked every minute as well, in case the live link dropped.
+ */
 export function useUnreadCount(me: string | null) {
   return useQuery({
     queryKey: unreadKey(me),
     enabled: !!me,
     refetchInterval: 60_000,
     queryFn: async () => {
-      const { count } = await supabase
+      // Keep the list warm too, so the bell opens straight onto it.
+      prefetchNotes(me);
+      const unseen = await supabase.rpc("unseen_notification_count");
+      if (!unseen.error) return Number(unseen.data ?? 0);
+      // Before the server has the "seen" marker: every unread alert.
+      const { count, error } = await supabase
         .from("notifications")
         .select("id", { count: "exact", head: true })
         .eq("user_id", me!)
         .eq("read", false);
-      // Keep the list warm too, so the bell opens straight onto it.
-      prefetchNotes(me);
+      if (error) throw error;
       return count ?? 0;
     },
   });
+}
+
+/** You opened Notifications: the bell's number goes to 0 here and on your other phones. */
+export function markNotesSeen(me: string | null) {
+  if (!me) return;
+  queryClient.setQueryData<number>(unreadKey(me), 0);
+  supabase.rpc("mark_notifications_seen").then(() => {});
+}
+
+/** A new alert (or one read or deleted on another phone) updates the bell straight away. */
+export function useNotesLive(me: string | null) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!me) return;
+    const again = () => {
+      qc.invalidateQueries({ queryKey: unreadKey(me) });
+      qc.invalidateQueries({ queryKey: notesKey(me) });
+    };
+    const ch = supabase
+      .channel(`native-bell-${me}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${me}` }, again)
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [me, qc]);
 }
