@@ -90,12 +90,13 @@ class EmberMediaModule : Module() {
      * Pass, Google) offers to save the login. Ember is one screen, so Android never sees it end.
      */
     Function("commitAutofill") {
-      val activity = appContext.currentActivity ?: return@Function
-      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+      val activity = appContext.currentActivity
+      if (activity != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
         activity.runOnUiThread {
           runCatching { activity.getSystemService(android.view.autofill.AutofillManager::class.java)?.commit() }
         }
       }
+      true
     }
 
     /** Sends a file straight to one app (WhatsApp, for its Status). False when it isn't installed. */
