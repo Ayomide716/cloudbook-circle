@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -56,14 +57,20 @@ export default function Chats() {
   const [settings, setSettings] = useState(false);
   const [holding, setHolding] = useState<Conversation | null>(null);
   const [muting, setMuting] = useState<Conversation | null>(null);
-  const { pinnedChats } = usePrefs();
+  const { pinnedChats, archivedChats } = usePrefs();
+  const [showArchived, setShowArchived] = useState(false);
+  const toast = useToast();
+  const deleteChat = useDeleteChat(me);
   const mutes = useMutes(me);
   // Pinned chats first, in the order you pinned them; then the rest, newest first.
   const pinRank = (id: string) => {
     const i = pinnedChats.indexOf(id);
     return i < 0 ? Infinity : i;
   };
+  const archived = (chats.data ?? []).filter((c) => archivedChats.includes(c.person.id));
   const list = (chats.data ?? [])
+    // Archived chats live under Archived (a search finds them anywhere).
+    .filter((c) => query.trim() || archivedChats.includes(c.person.id) === showArchived)
     .filter((c) => !query.trim() || (c.person.full_name ?? "").toLowerCase().includes(query.trim().toLowerCase()))
     .map((c, i) => ({ c, i }))
     .sort((a, b) => pinRank(a.c.person.id) - pinRank(b.c.person.id) || a.i - b.i)
@@ -94,6 +101,26 @@ export default function Chats() {
         />
       </View>
       <View style={{ height: 8 }} />
+      {!query.trim() && (showArchived || archived.length > 0) && (
+        <PressableScale
+          scaleTo={0.985}
+          accessibilityRole="button"
+          onPress={() => setShowArchived((v) => !v)}
+          style={[styles.row, { paddingVertical: 12 }]}
+        >
+          <View style={[styles.archiveIcon, { backgroundColor: colors.secondary }]}>
+            <Icon name={showArchived ? "ChevronLeft" : "Archive"} size={20} color={colors.foreground} />
+          </View>
+          <Text variant="name" style={{ flex: 1 }}>
+            {showArchived ? "Back to chats" : "Archived"}
+          </Text>
+          {!showArchived && (
+            <Text variant="second" tone="muted">
+              {archived.length}
+            </Text>
+          )}
+        </PressableScale>
+      )}
       {chats.isLoading ? (
         <View style={{ paddingHorizontal: space.page, gap: 18, paddingTop: 10 }}>
           {[0, 1, 2, 3, 4].map((i) => (
@@ -111,9 +138,15 @@ export default function Chats() {
       ) : list.length === 0 ? (
         <EmptyState
           icon="MessageCircle"
-          title={query ? "No chats match" : "No chats yet"}
-          body={query ? "Try another name." : "When you message someone, the conversation shows up here."}
-          action={query ? undefined : { label: "Start a chat", onPress: () => setPicking(true) }}
+          title={query ? "No chats match" : showArchived ? "No archived chats" : "No chats yet"}
+          body={
+            query
+              ? "Try another name."
+              : showArchived
+                ? "Swipe a chat to the left and tap Archive to keep it here."
+                : "When you message someone, the conversation shows up here."
+          }
+          action={query || showArchived ? undefined : { label: "Start a chat", onPress: () => setPicking(true) }}
         />
       ) : (
         list.map((c, i) => (
@@ -129,6 +162,9 @@ export default function Chats() {
               haptic.select();
               setHolding(c);
             }}
+            archived={archivedChats.includes(c.person.id)}
+            onArchive={() => setArchived(c.person.id, !archivedChats.includes(c.person.id), toast)}
+            onDelete={() => deleteChat(c)}
             draft={drafts[c.person.id]?.text?.trim() || (drafts[c.person.id]?.voice ? "🎤 Voice message" : undefined)}
           />
         ))
@@ -168,6 +204,9 @@ function Row({
   pinned,
   muted,
   onHold,
+  archived,
+  onArchive,
+  onDelete,
 }: {
   c: Conversation;
   me: string;
@@ -177,15 +216,57 @@ function Row({
   pinned: boolean;
   muted: boolean;
   onHold: () => void;
+  archived: boolean;
+  onArchive: () => void;
+  onDelete: () => void;
 }) {
   const { colors } = useTheme();
   const marked = usePrefs().markedUnread.includes(c.person.id);
+  const swipe = useRef<SwipeableMethods>(null);
   const unread = c.unread > 0 || marked;
   const mine = c.last.sender_id === me;
   // Your own name for them, if you gave them one in the chat's menu.
   const name = usePrefs().nicknames[c.person.id] || c.person.full_name;
   return (
     <Animated.View entering={FadeInDown.delay(stagger(index)).duration(340).easing(ease.out)}>
+      <Swipeable
+        ref={swipe}
+        friction={1.6}
+        rightThreshold={40}
+        overshootRight={false}
+        renderRightActions={() => (
+          <View style={styles.swipeActions}>
+            <PressableScale
+              scaleTo={0.96}
+              accessibilityRole="button"
+              onPress={() => {
+                swipe.current?.close();
+                onArchive();
+              }}
+              style={[styles.swipeBtn, { backgroundColor: colors.secondary }]}
+            >
+              <Icon name={archived ? "ArchiveRestore" : "Archive"} size={21} color={colors.foreground} />
+              <Text style={styles.swipeText} color={colors.foreground}>
+                {archived ? "Unarchive" : "Archive"}
+              </Text>
+            </PressableScale>
+            <PressableScale
+              scaleTo={0.96}
+              accessibilityRole="button"
+              onPress={() => {
+                swipe.current?.close();
+                onDelete();
+              }}
+              style={[styles.swipeBtn, { backgroundColor: colors.destructive }]}
+            >
+              <Icon name="Trash2" size={21} color="#fff" />
+              <Text style={styles.swipeText} color="#fff">
+                Delete
+              </Text>
+            </PressableScale>
+          </View>
+        )}
+      >
       <PressableScale
         scaleTo={0.985}
         accessibilityRole="button"
@@ -257,8 +338,58 @@ function Row({
           </View>
         </View>
       </PressableScale>
+      </Swipeable>
     </Animated.View>
   );
+}
+
+/** Deleting a chat for yourself, after asking. */
+function useDeleteChat(me: string | null) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const qc = useQueryClient();
+  const prefs = usePrefs();
+  return async (c: Conversation) => {
+    if (!me) return;
+    const id = c.person.id;
+    const name = prefs.nicknames[id] || c.person.full_name || "this person";
+    const yes = await confirm({
+      title: `Delete your chat with ${name}?`,
+      body: "The messages go from your phone and your account. They keep their copy.",
+      confirm: "Delete",
+      danger: true,
+    });
+    if (!yes) return;
+    const before = qc.getQueryData<Conversation[]>(["chats", me]);
+    qc.setQueryData<Conversation[]>(["chats", me], (l) => (l ?? []).filter((x) => x.person.id !== id));
+    const { error } = await supabase.rpc("hide_chat" as never, { _other: id } as never);
+    if (error) {
+      qc.setQueryData(["chats", me], before);
+      return toast.show(
+        /hide_chat|schema cache|function/i.test(error.message) ? "Deleting chats needs Update 23's database change first." : friendlyError(error),
+        "error"
+      );
+    }
+    for (const key of ["pinnedChats", "markedUnread", "archivedChats"] as const)
+      setPref(
+        key,
+        getPrefs()[key].filter((x) => x !== id)
+      );
+    qc.removeQueries({ queryKey: ["thread", me, id] });
+    qc.invalidateQueries({ queryKey: ["hidden-messages"] });
+    toast.show("Chat deleted");
+  };
+}
+
+/** Archiving takes a chat out of the list (it stays under Archived); unarchiving brings it back. */
+function setArchived(id: string, on: boolean, toast: ReturnType<typeof useToast>) {
+  const list = getPrefs().archivedChats.filter((x) => x !== id);
+  setPref("archivedChats", on ? [...list, id] : list);
+  if (on)
+    toast.show("Chat archived", "default", {
+      action: { label: "Undo", onPress: () => setPref("archivedChats", getPrefs().archivedChats.filter((x) => x !== id)) },
+    });
+  else toast.show("Chat unarchived");
 }
 
 /** Chats you've muted (and the mute hasn't run out). */
@@ -292,9 +423,9 @@ function ChatActions({
 }) {
   const { colors } = useTheme();
   const toast = useToast();
-  const confirm = useConfirm();
   const qc = useQueryClient();
   const prefs = usePrefs();
+  const deleteChat = useDeleteChat(me);
   if (!c || !me) return null;
   const id = c.person.id;
   const name = prefs.nicknames[id] || c.person.full_name || "this chat";
@@ -346,33 +477,20 @@ function ChatActions({
       },
     },
     {
+      icon: prefs.archivedChats.includes(id) ? "ArchiveRestore" : "Archive",
+      label: prefs.archivedChats.includes(id) ? "Unarchive" : "Archive",
+      onPress: () => {
+        onClose();
+        setArchived(id, !prefs.archivedChats.includes(id), toast);
+      },
+    },
+    {
       icon: "Trash2",
       label: "Delete chat",
       danger: true,
-      onPress: async () => {
+      onPress: () => {
         onClose();
-        const yes = await confirm({
-          title: `Delete your chat with ${name}?`,
-          body: "The messages go from your phone and your account. They keep their copy.",
-          confirm: "Delete",
-          danger: true,
-        });
-        if (!yes) return;
-        const before = qc.getQueryData<Conversation[]>(["chats", me]);
-        qc.setQueryData<Conversation[]>(["chats", me], (l) => (l ?? []).filter((x) => x.person.id !== id));
-        const { error } = await supabase.rpc("hide_chat" as never, { _other: id } as never);
-        if (error) {
-          qc.setQueryData(["chats", me], before);
-          return toast.show(
-            /hide_chat|schema cache|function/i.test(error.message) ? "Deleting chats needs Update 23's database change first." : friendlyError(error),
-            "error"
-          );
-        }
-        setPref("pinnedChats", getPrefs().pinnedChats.filter((x) => x !== id));
-        setPref("markedUnread", getPrefs().markedUnread.filter((x) => x !== id));
-        qc.removeQueries({ queryKey: ["thread", me, id] });
-        qc.invalidateQueries({ queryKey: ["hidden-messages"] });
-        toast.show("Chat deleted");
+        deleteChat(c);
       },
     },
   ];
@@ -444,4 +562,8 @@ const styles = StyleSheet.create({
   dot: { minWidth: 12, width: 12, height: 12, borderRadius: 6, paddingHorizontal: 0 },
   marks: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 20 },
   action: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 13 },
+  archiveIcon: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center" },
+  swipeActions: { flexDirection: "row" },
+  swipeBtn: { width: 82, alignItems: "center", justifyContent: "center", gap: 4 },
+  swipeText: { fontFamily: fonts.sansSemiBold, fontSize: 12 },
 });

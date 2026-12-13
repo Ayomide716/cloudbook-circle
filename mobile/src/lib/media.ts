@@ -6,6 +6,7 @@
  */
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { SMALL_PHOTO, withSmall } from "@shared/photo-sizes";
+import * as FS from "expo-file-system/legacy";
 import { supabase } from "./supabase";
 
 export type MediaFolder =
@@ -87,9 +88,20 @@ export async function uploadMedia(
   onProgress?: (p: number) => void,
   extension?: string
 ): Promise<string> {
-  const blob = await (await fetch(uri)).blob();
-  if (!blob.size) throw new Error("Ember couldn't read that file from your phone.");
-  if (contentType.startsWith("video/") && blob.size > 100 * 1024 * 1024)
+  // A file on the phone is sent straight from storage, never read into memory first: reading a
+  // big video whole ran Ember out of memory and closed it.
+  const local = uri.startsWith("file://");
+  let blob: Blob | null = null;
+  let size = 0;
+  if (local) {
+    const info = await FS.getInfoAsync(uri);
+    size = info.exists ? info.size : 0;
+  } else {
+    blob = await (await fetch(uri)).blob();
+    size = blob.size;
+  }
+  if (!size) throw new Error("Ember couldn't read that file from your phone.");
+  if (contentType.startsWith("video/") && size > 100 * 1024 * 1024)
     throw new Error("That video is over 100 MB, too big to post. Try a shorter one.");
   const ext =
     extension ||
@@ -100,7 +112,7 @@ export async function uploadMedia(
     "bin";
   return withRetry(async () => {
     const { data, error } = await supabase.functions.invoke<Ticket>("media-upload", {
-      body: { folder, contentType, size: blob.size, ext },
+      body: { folder, contentType, size, ext },
     });
     if (error || !data?.uploadUrl) {
       // The server's own reason when it refuses the file (too big, a kind it doesn't take), which a retry won't change.
@@ -112,6 +124,27 @@ export async function uploadMedia(
         throw err;
       }
       throw new Error("Couldn't start the upload. Please try again.");
+    }
+    if (local) {
+      const task = FS.createUploadTask(
+        data.uploadUrl,
+        uri,
+        { httpMethod: "PUT", uploadType: FS.FileSystemUploadType.BINARY_CONTENT, headers: data.headers },
+        (p) => p.totalBytesExpectedToSend > 0 && onProgress?.(p.totalBytesSent / p.totalBytesExpectedToSend)
+      );
+      let res: Awaited<ReturnType<typeof task.uploadAsync>>;
+      try {
+        res = await task.uploadAsync();
+      } catch {
+        throw new Error("Couldn't connect. Check your connection and try again.");
+      }
+      if (!res) throw new Error("The upload stopped. Please try again.");
+      if (res.status < 200 || res.status >= 300) {
+        const err = new Error(`Upload failed (${res.status}).`) as Error & { final?: boolean };
+        err.final = res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
+        throw err;
+      }
+      return data.publicUrl;
     }
     await new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();

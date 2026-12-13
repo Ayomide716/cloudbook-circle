@@ -27,6 +27,8 @@ export const RELEASES: Release[] = [
       "Explore keeps going as you scroll, with older photos, reels and videos",
       "Watch looks like YouTube: wide videos with their length, filters along the top, and how far you got",
       "When a Watch video ends, the next one counts down and plays, unless you cancel",
+      "Swipe a chat left to archive it or delete it, with an Archived section at the top",
+      "Sending a big video from your gallery no longer closes Ember",
     ],
   },
   {

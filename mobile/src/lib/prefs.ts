@@ -37,6 +37,8 @@ type Prefs = {
   pinnedChats: string[];
   /** Chats: chats you marked as unread, until you open them. */
   markedUnread: string[];
+  /** Chats: chats you archived, out of the list until you open Archived. */
+  archivedChats: string[];
   /** The last update whose "What's new" you've seen. */
   seenUpdate: number;
   /** Shake the phone to report a problem. */
@@ -75,6 +77,7 @@ const DEFAULTS: Prefs = {
   nicknames: {},
   pinnedChats: [],
   markedUnread: [],
+  archivedChats: [],
   seenUpdate: 0,
   shakeToReport: true,
   laterApk: null,
