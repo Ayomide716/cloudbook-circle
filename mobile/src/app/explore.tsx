@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { openReel } from "@/lib/nav";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -86,6 +86,42 @@ async function popularVideos(): Promise<{ reels: Tile[]; watch: Tile[] }> {
   };
 }
 
+/**
+ * More to see below Popular now, page after page: public photo posts older than the last one
+ * shown, with reels and Watch videos from the same time mixed in. A page with nothing new ends it.
+ */
+const MORE = 24;
+async function morePage(me: string, before: string): Promise<{ tiles: Tile[]; next: string | null }> {
+  const { data: posts } = await supabase
+    .from("posts")
+    .select("id, user_id, image_url, image_urls, created_at, audience")
+    .eq("audience", "public")
+    .neq("user_id", me)
+    .lt("created_at", before)
+    .order("created_at", { ascending: false })
+    .limit(MORE * 2);
+  const withPhoto = (posts ?? []).filter((p) => p.image_urls?.length || p.image_url).slice(0, MORE);
+  const oldest = (posts ?? []).length ? (posts ?? [])[(posts ?? []).length - 1].created_at : null;
+  const since = oldest ?? new Date(0).toISOString();
+  const [reels, watch] = await Promise.all([
+    supabase.from("reels").select("id, thumbnail_url").lt("created_at", before).gte("created_at", since).order("created_at", { ascending: false }).limit(10),
+    supabase
+      .from("watch_videos")
+      .select("id, thumbnail_url, video_url, title")
+      .lt("created_at", before)
+      .gte("created_at", since)
+      .order("created_at", { ascending: false })
+      .limit(4),
+  ]);
+  const tiles = mix(
+    withPhoto.map((p) => ({ kind: "post" as const, id: p.id, photo: (p.image_urls?.[0] ?? p.image_url)! })),
+    (reels.data ?? []).map((x) => ({ kind: "reel" as const, id: x.id, thumb: x.thumbnail_url })),
+    (watch.data ?? []).map((x) => ({ kind: "watch" as const, id: x.id, thumb: x.thumbnail_url, url: x.video_url, title: x.title }))
+  );
+  // Fewer posts than asked for: that's the end of them.
+  return { tiles, next: (posts ?? []).length < MORE * 2 || !oldest ? null : oldest };
+}
+
 /** Photos, with a reel after every two and a Watch video after every five, like Instagram's grid. */
 function mix(photos: Tile[], reels: Tile[], watch: Tile[]): Tile[] {
   const out: Tile[] = [];
@@ -127,6 +163,29 @@ export default function Explore() {
     },
   });
 
+  // Past Popular now: older photos, reels and videos, page by page as you scroll.
+  const more = useInfiniteQuery({
+    queryKey: ["explore-more", me],
+    enabled: !!grid.data,
+    staleTime: 5 * 60_000,
+    initialPageParam: new Date().toISOString(),
+    queryFn: ({ pageParam }) => morePage(me, pageParam),
+    getNextPageParam: (last) => last.next ?? undefined,
+  });
+  const shown = new Set((grid.data ?? []).map((t) => `${t.kind}-${t.id}`));
+  const extra: Tile[] = [];
+  for (const page of more.data?.pages ?? [])
+    for (const t of page.tiles) {
+      const k = `${t.kind}-${t.id}`;
+      if (shown.has(k)) continue;
+      shown.add(k);
+      extra.push(t);
+    }
+  const tiles = [...(grid.data ?? []), ...extra];
+  const loadMore = () => {
+    if (more.hasNextPage && !more.isFetchingNextPage) more.fetchNextPage();
+  };
+
   const open = (t: Tile) => {
     if (t.kind === "post") router.push({ pathname: "/post/[id]", params: { id: t.id } });
     else if (t.kind === "reel") openReel(t.id);
@@ -134,7 +193,7 @@ export default function Explore() {
   };
 
   return (
-    <Screen title="Explore" back padded>
+    <Screen title="Explore" back padded onNearEnd={loadMore}>
       {(tags.data?.length ?? 0) > 0 && (
         <View style={styles.section}>
           <Text variant="sectionTitle">Trending</Text>
@@ -200,7 +259,7 @@ export default function Explore() {
           <EmptyState icon="Compass" title="Nothing here yet" body="Popular photos, reels and videos show up here." />
         ) : (
           <View style={styles.grid}>
-            {grid.data.map((t) => (
+            {tiles.map((t) => (
               <Pressable
                 key={`${t.kind}-${t.id}`}
                 accessibilityRole="button"
@@ -229,6 +288,13 @@ export default function Explore() {
                 ) : null}
                 {t.kind !== "post" && <Badge icon={t.kind === "reel" ? "Film" : "MonitorPlay"} />}
               </Pressable>
+            ))}
+          </View>
+        )}
+        {more.isFetchingNextPage && (
+          <View style={styles.grid}>
+            {Array.from({ length: 6 }, (_, i) => (
+              <Skeleton key={i} w={tile} h={tile} r={6} />
             ))}
           </View>
         )}

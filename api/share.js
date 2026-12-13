@@ -64,9 +64,11 @@ export default async function handler(req, res) {
   page = setMeta(page, "property", "og:type", kind === "post" ? "article" : "video.other");
   page = setMeta(page, "name", "twitter:title", title);
   page = setMeta(page, "name", "twitter:description", description);
-  if (found.image && /^https:\/\//i.test(found.image)) {
-    page = setMeta(page, "property", "og:image", found.image);
-    page = setMeta(page, "name", "twitter:image", found.image);
+  // Without the "#s=…" note Ember adds to a photo's address (the size it was saved at).
+  const image = String(found.image ?? "").split("#")[0];
+  if (/^https:\/\//i.test(image)) {
+    page = setMeta(page, "property", "og:image", image);
+    page = setMeta(page, "name", "twitter:image", image);
   }
   send(page);
 }

@@ -5,11 +5,13 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import type { Database } from "@webtypes/supabase";
 import { getPrefs } from "./prefs";
 import { playSound } from "./sounds";
 import { sharedOf } from "./shared-links";
 import { isNetworkError, isOnline, queueMessage, queuedFor, type QueuedMessage } from "./outbox";
+import { isOnline as isPresent } from "./presence";
 import { supabase } from "./supabase";
 
 /** What a view-once message carries. The photo marker is the web app's, so both read it. */
@@ -48,7 +50,7 @@ export type Message = Database["public"]["Tables"]["messages"]["Row"] & {
   _key?: string;
 };
 export type Person = { id: string; full_name: string | null; avatar_url: string | null };
-export type Conversation = { person: Person; last: Message; unread: number };
+export type Conversation = { person: Person; last: Message; unread: number; online?: boolean };
 
 const between = (me: string, other: string) =>
   `and(sender_id.eq.${me},receiver_id.eq.${other}),and(sender_id.eq.${other},receiver_id.eq.${me})`;
@@ -74,24 +76,55 @@ export function useConversations(me: string | null) {
     queryKey: ["chats", me],
     enabled: !!me,
     queryFn: async (): Promise<Conversation[]> => {
-      const { data, error } = await supabase
-        .from("messages")
-        .select("*")
-        .or(`sender_id.eq.${me},receiver_id.eq.${me}`)
-        .order("created_at", { ascending: false })
-        .limit(1000);
-      if (error) throw error;
       const latest = new Map<string, Message>();
       const unread = new Map<string, number>();
-      for (const m of data ?? []) {
-        const other = m.sender_id === me ? m.receiver_id : m.sender_id;
-        if (!latest.has(other)) latest.set(other, m);
-        if (m.receiver_id === me && m.sender_id !== me && !m.read) unread.set(other, (unread.get(other) ?? 0) + 1);
+      // Every conversation, however old, from the database (Update 23's SQL). Before that's run:
+      // worked out from your last 1,000 messages, as before.
+      const rpc = await supabase.rpc("my_conversations" as never);
+      const rows = rpc.data as { other_id: string; last_id: string; unread: number }[] | null;
+      if (!rpc.error && rows) {
+        const lasts: Message[] = [];
+        for (let i = 0; i < rows.length; i += 150) {
+          const { data, error } = await supabase
+            .from("messages")
+            .select("*")
+            .in(
+              "id",
+              rows.slice(i, i + 150).map((r) => r.last_id)
+            );
+          if (error) throw error;
+          lasts.push(...((data ?? []) as Message[]));
+        }
+        const byId = new Map(lasts.map((m) => [m.id, m]));
+        const time = (m: Message) => Date.parse(m.created_at ?? "") || 0;
+        for (const r of [...rows].sort((x, y) => time(byId.get(y.last_id)!) - time(byId.get(x.last_id)!))) {
+          const m = byId.get(r.last_id);
+          if (!m) continue;
+          latest.set(r.other_id, m);
+          if (r.unread) unread.set(r.other_id, r.unread);
+        }
+      } else {
+        const { data, error } = await supabase
+          .from("messages")
+          .select("*")
+          .or(`sender_id.eq.${me},receiver_id.eq.${me}`)
+          .order("created_at", { ascending: false })
+          .limit(1000);
+        if (error) throw error;
+        for (const m of data ?? []) {
+          const other = m.sender_id === me ? m.receiver_id : m.sender_id;
+          if (!latest.has(other)) latest.set(other, m);
+          if (m.receiver_id === me && m.sender_id !== me && !m.read) unread.set(other, (unread.get(other) ?? 0) + 1);
+        }
       }
       const ids = [...latest.keys()];
-      const { data: people } = ids.length
-        ? await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids)
-        : { data: [] };
+      const [{ data: people }, { data: statuses }] = ids.length
+        ? await Promise.all([
+            supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids),
+            supabase.from("user_status").select("user_id, is_online, last_seen").in("user_id", ids),
+          ])
+        : [{ data: [] }, { data: [] }];
+      const online = new Set((statuses ?? []).filter((st) => isPresent(st)).map((st) => st.user_id));
       const byId = new Map((people ?? []).map((p) => [p.id, p]));
       return ids.flatMap((id) => {
         const p = byId.get(id);
@@ -102,6 +135,7 @@ export function useConversations(me: string | null) {
             person: self ? { ...p, full_name: `${p.full_name || "You"} (You)` } : p,
             last: latest.get(id)!,
             unread: self ? 0 : (unread.get(id) ?? 0),
+            online: !self && online.has(id),
           },
         ];
       });
@@ -167,12 +201,42 @@ export async function prefetchThreads(qc: ReturnType<typeof useQueryClient>, me:
  * closed, so it's already there when you open it instead of a second later. A chat with no copy
  * yet gets one (its newest messages) the first time something arrives in it.
  */
+/**
+ * Tells senders their messages reached this phone (their two grey ticks). Calls while one is on
+ * its way fold into one more after it. Before the database has the function it fails quietly.
+ */
+let delivering: Promise<unknown> | null = null;
+let deliverAgain = false;
+export function markDelivered() {
+  if (delivering) {
+    deliverAgain = true;
+    return;
+  }
+  delivering = Promise.resolve(supabase.rpc("mark_messages_delivered" as never)).finally(() => {
+    delivering = null;
+    if (deliverAgain) {
+      deliverAgain = false;
+      markDelivered();
+    }
+  });
+}
+
 export function useChatsLive(me: string | null) {
   const qc = useQueryClient();
+  // Delivered: when Ember opens, comes back on screen, and when a message arrives.
+  useEffect(() => {
+    if (!me) return;
+    markDelivered();
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") markDelivered();
+    });
+    return () => sub.remove();
+  }, [me]);
   useEffect(() => {
     if (!me) return;
     const put = (m: Message) => {
       if (m.receiver_id === me) qc.invalidateQueries({ queryKey: ["unread-messages", me] });
+      if (m.receiver_id === me && !m.delivered_at) markDelivered();
       const other = m.sender_id === me ? m.receiver_id : m.receiver_id === me ? m.sender_id : null;
       if (!other) return;
       const key = threadKey(me, other);
@@ -237,6 +301,8 @@ export function useThread(me: string, other: string) {
   ]);
   const [loading, setLoading] = useState(() => !qc.getQueryData(threadKey(me, other)));
   const [more, setMore] = useState(true);
+  /** The server's copy has come in (the cached one shows first). */
+  const [fresh, setFresh] = useState(false);
   const loadingOlder = useRef(false);
   const fetched = useRef(false);
 
@@ -276,6 +342,7 @@ export function useThread(me: string, other: string) {
         });
         setMore((data ?? []).length >= PAGE);
         setLoading(false);
+        setFresh(true);
         markRead();
       });
     const ch = supabase
@@ -301,12 +368,16 @@ export function useThread(me: string, other: string) {
             return [...prev, m];
           });
           if (m.sender_id === other) {
-            playSound("receive");
-            supabase
-              .from("messages")
-              .update({ read: true })
-              .eq("id", m.id)
-              .then(() => {});
+            // Read only if you're looking: with the phone locked or Ember in the background it
+            // waits until you come back (below).
+            if (AppState.currentState === "active") {
+              playSound("receive");
+              supabase
+                .from("messages")
+                .update({ read: true })
+                .eq("id", m.id)
+                .then(() => {});
+            }
           }
         }
       })
@@ -315,6 +386,43 @@ export function useThread(me: string, other: string) {
       alive = false;
       supabase.removeChannel(ch);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, other, markRead]);
+
+  // Coming back to an open chat (the phone slept, or Ember was in the background): messages that
+  // came in meanwhile are fetched, changes to the ones shown are taken in, and what you can now
+  // see is marked read.
+  useEffect(() => {
+    const at = (m: Message) => Date.parse(m.created_at ?? "") || 0;
+    const catchUp = async () => {
+      if (!fetched.current) return;
+      const { data } = await supabase.from("messages").select("*").or(between(me, other)).order("created_at", { ascending: false }).limit(PAGE);
+      if (data) {
+        const fresh = (data as Message[]).reverse();
+        setMessages((prev) => {
+          const byId = new Map(fresh.map((m) => [m.id, m]));
+          let next = prev.map((x) => (byId.has(x.id) ? { ...x, ...byId.get(x.id)! } : x));
+          const have = new Set(prev.map((x) => x.id));
+          const added: Message[] = [];
+          for (const m of fresh) {
+            if (have.has(m.id)) continue;
+            // Your own message that landed while the connection was down takes its placeholder's place.
+            const i = next.findIndex((x) => x._local && x.sender_id === m.sender_id && x.content === m.content);
+            if (i >= 0) next[i] = { ...m, _local: undefined, _key: next[i]._local };
+            else added.push(m);
+          }
+          if (!added.length) return next;
+          const local = next.filter((x) => x._local);
+          next = [...next.filter((x) => !x._local), ...added].sort((x, y) => at(x) - at(y));
+          return [...next, ...local];
+        });
+      }
+      markRead();
+    };
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") catchUp();
+    });
+    return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, other, markRead]);
 
@@ -460,7 +568,7 @@ export function useThread(me: string, other: string) {
     [send]
   );
 
-  return { messages, setMessages, loading, more, loadOlder, send, remove, retry };
+  return { messages, setMessages, loading, fresh, more, loadOlder, send, remove, retry };
 }
 
 export type ChatActivity = "typing" | "recording" | "choosing";

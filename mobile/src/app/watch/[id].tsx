@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useClosesMini } from "@/lib/mini-player";
 import { router, useLocalSearchParams } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { useVideoPlayer } from "expo-video";
+import { EmberPlayer } from "@/components/video/EmberPlayer";
+import { resumeAt, saveProgress } from "@/lib/watch-progress";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { compactCount, shortTime } from "@shared/time";
@@ -135,10 +137,16 @@ export default function WatchVideo() {
   return (
     <View style={[styles.flex, { backgroundColor: colors.background }]}>
       <View style={{ backgroundColor: "#000", paddingTop: insets.top }}>
-        <VideoView player={player} style={{ width, height: (width * 9) / 16 }} contentFit="contain" nativeControls />
-        <View style={[styles.back, { top: insets.top + 8 }]}>
-          <BackButton glass />
-        </View>
+        <EmberPlayer
+          key={v?.id ?? "loading"}
+          player={player}
+          title={v?.title}
+          width={width}
+          height={(width * 9) / 16}
+          startAt={resumeAt(v?.id)}
+          onProgress={(at, d) => saveProgress(v?.id, at, d)}
+          corner={<BackButton glass />}
+        />
       </View>
       {v && (
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}>

@@ -1,9 +1,11 @@
 import { useEvent } from "expo";
 import { useClosesMini } from "@/lib/mini-player";
 import { Image } from "expo-image";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { useVideoPlayer } from "expo-video";
 import { useState } from "react";
 import { Modal, StyleSheet, View } from "react-native";
+import { EmberPlayer } from "@/components/video/EmberPlayer";
+import { resumeAt, saveProgress, useProgress } from "@/lib/watch-progress";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { shortTime } from "@shared/time";
@@ -26,6 +28,13 @@ export default function Offline() {
   const confirm = useConfirm();
   const { list, progress } = useOffline();
   const [playing, setPlaying] = useState<OfflineVideo | null>(null);
+  const done = useProgress();
+  // When one ends, the next saved video plays (reels just go round again).
+  const playNext = (v: OfflineVideo) => {
+    const i = list.findIndex((x) => x.url === v.url);
+    const next = list.slice(i + 1).find((x) => x.kind !== "reel");
+    setPlaying(next ?? null);
+  };
   const total = list.reduce((n, v) => n + v.bytes, 0);
   const busy = Object.keys(progress).length;
 
@@ -73,6 +82,17 @@ export default function Offline() {
                   ) : (
                     <Icon name="Play" size={22} color={colors.mutedForeground} solid />
                   )}
+                  {/* How far you got. */}
+                  {!!done[progressKey(v)] && (
+                    <View style={styles.progressTrack}>
+                      <View
+                        style={[
+                          styles.progressFill,
+                          { backgroundColor: colors.primary, width: `${Math.min(100, (done[progressKey(v)].at / done[progressKey(v)].duration) * 100)}%` },
+                        ]}
+                      />
+                    </View>
+                  )}
                 </View>
                 <View style={{ flex: 1, gap: 3 }}>
                   <Text variant="name" numberOfLines={2} style={{ fontSize: 15 }}>
@@ -88,14 +108,18 @@ export default function Offline() {
           ))}
         </View>
       )}
-      {playing && <Player video={playing} onClose={() => setPlaying(null)} />}
+      {playing && <Player key={playing.url} video={playing} onClose={() => setPlaying(null)} onEnd={() => playNext(playing)} />}
     </Screen>
   );
 }
 
-/** Plays a saved video from the phone, full screen, with the phone's own controls. */
-function Player({ video, onClose }: { video: OfflineVideo; onClose: () => void }) {
+/** Where a saved video's progress is kept: the same as the video's own page, for Watch videos. */
+const progressKey = (v: OfflineVideo) => v.id ?? v.url;
+
+/** Plays a saved video from the phone, full screen, in Ember's player, from where you stopped. */
+function Player({ video, onClose, onEnd }: { video: OfflineVideo; onClose: () => void; onEnd: () => void }) {
   const insets = useSafeAreaInsets();
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const player = useVideoPlayer(video.file, (p) => {
     p.loop = video.kind === "reel";
     p.play();
@@ -104,11 +128,22 @@ function Player({ video, onClose }: { video: OfflineVideo; onClose: () => void }
   useEvent(player, "statusChange", { status: player.status });
   return (
     <Modal visible animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <View style={styles.player}>
-        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls />
-        <View style={[styles.close, { top: insets.top + 10 }]}>
-          <IconButton icon="X" label="Close" variant="glass" onPress={onClose} />
-        </View>
+      <View
+        style={[styles.player, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+        onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height - insets.top - insets.bottom })}
+      >
+        {size && (
+          <EmberPlayer
+            player={player}
+            title={video.title}
+            width={size.w}
+            height={size.h}
+            startAt={resumeAt(progressKey(video))}
+            onProgress={(at, d) => saveProgress(progressKey(video), at, d)}
+            onEnd={video.kind === "reel" ? undefined : onEnd}
+            corner={<IconButton icon="X" label="Close" variant="glass" onPress={onClose} />}
+          />
+        )}
       </View>
     </Modal>
   );
@@ -125,5 +160,6 @@ const styles = StyleSheet.create({
   },
   thumb: { width: 64, height: 84, borderRadius: 10, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   player: { flex: 1, backgroundColor: "#000" },
-  close: { position: "absolute", left: 12 },
+  progressTrack: { position: "absolute", left: 0, right: 0, bottom: 0, height: 3, backgroundColor: "rgba(0,0,0,0.35)" },
+  progressFill: { height: 3 },
 });

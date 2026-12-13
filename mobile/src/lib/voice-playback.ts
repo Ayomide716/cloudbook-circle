@@ -26,6 +26,17 @@ export type VoiceNow = {
 };
 
 const ID = "voice-note";
+
+/** The voice note to play when one ends (the next message in the chat, if it's one too). */
+export type NextVoice = { uri: string; who: string; chat: string; duration?: number };
+let nextOf: ((uri: string) => NextVoice | null) | null = null;
+/** The open chat says which voice note follows which; returns a function to stop. */
+export function setNextVoice(fn: (uri: string) => NextVoice | null) {
+  nextOf = fn;
+  return () => {
+    if (nextOf === fn) nextOf = null;
+  };
+}
 let player: AudioPlayer | null = null;
 let state: VoiceNow | null = null;
 // Play once the sound has loaded: play() before that was sometimes ignored, so a tap did nothing.
@@ -58,6 +69,12 @@ function ensure(): AudioPlayer {
       stoppedPlaying(ID);
     }
     set(next);
+    // Voice notes in a row play one after another, at the same speed.
+    if (s.didJustFinish && state) {
+      const following = nextOf?.(state.uri);
+      const rate = state.rate;
+      if (following) setTimeout(() => playVoice({ ...following, rate }), 300);
+    }
   });
   return player;
 }

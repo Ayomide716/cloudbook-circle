@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { shortTime } from "@shared/time";
@@ -10,6 +10,13 @@ import { Avatar } from "@/components/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { ChatSettings } from "@/components/chat/ChatSettings";
+import { MuteSheet } from "@/components/chat/ChatExtras";
+import { useConfirm } from "@/components/Confirm";
+import { useToast } from "@/components/Toast";
+import { setChatMute, type Mute } from "@/lib/chat-look";
+import { friendlyError } from "@/lib/errors";
+import { haptic } from "@/lib/haptics";
+import { supabase } from "@/lib/supabase";
 import { LoadError } from "@/components/LoadError";
 import { PersonRow } from "@/components/PersonRow";
 import { PressableScale } from "@/components/PressableScale";
@@ -19,7 +26,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { Text } from "@/components/Text";
 import { Ticks } from "@/components/chat/Ticks";
 import { prefetchThreads, preview, useConversations, useFriends, useInboxTyping, type Conversation } from "@/lib/chats";
-import { usePrefs } from "@/lib/prefs";
+import { getPrefs, setPref, usePrefs } from "@/lib/prefs";
 import { useUserId } from "@/lib/session";
 import { useDrafts } from "@/lib/drafts";
 import { Icon } from "@/icons/Icon";
@@ -47,9 +54,20 @@ export default function Chats() {
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);
   const [settings, setSettings] = useState(false);
-  const list = (chats.data ?? []).filter(
-    (c) => !query.trim() || (c.person.full_name ?? "").toLowerCase().includes(query.trim().toLowerCase())
-  );
+  const [holding, setHolding] = useState<Conversation | null>(null);
+  const [muting, setMuting] = useState<Conversation | null>(null);
+  const { pinnedChats } = usePrefs();
+  const mutes = useMutes(me);
+  // Pinned chats first, in the order you pinned them; then the rest, newest first.
+  const pinRank = (id: string) => {
+    const i = pinnedChats.indexOf(id);
+    return i < 0 ? Infinity : i;
+  };
+  const list = (chats.data ?? [])
+    .filter((c) => !query.trim() || (c.person.full_name ?? "").toLowerCase().includes(query.trim().toLowerCase()))
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => pinRank(a.c.person.id) - pinRank(b.c.person.id) || a.i - b.i)
+    .map(({ c }) => c);
 
   return (
     <Screen
@@ -105,19 +123,64 @@ export default function Chats() {
             me={me!}
             index={i}
             typing={!!typing[c.person.id]}
+            pinned={pinnedChats.includes(c.person.id)}
+            muted={mutes.data?.has(c.person.id) ?? false}
+            onHold={() => {
+              haptic.select();
+              setHolding(c);
+            }}
             draft={drafts[c.person.id]?.text?.trim() || (drafts[c.person.id]?.voice ? "🎤 Voice message" : undefined)}
           />
         ))
       )}
       <NewChat open={picking} onClose={() => setPicking(false)} />
+      <ChatActions
+        c={holding}
+        me={me}
+        muted={!!holding && (mutes.data?.has(holding.person.id) ?? false)}
+        onClose={() => setHolding(null)}
+        onMute={(c) => {
+          setHolding(null);
+          setMuting(c);
+        }}
+      />
+      {me && muting && (
+        <MuteSheet
+          open
+          onClose={() => setMuting(null)}
+          me={me}
+          other={muting.person.id}
+          mute={null}
+          onChanged={() => qc.invalidateQueries({ queryKey: ["chat-mutes", me] })}
+        />
+      )}
       <ChatSettings open={settings} onClose={() => setSettings(false)} />
     </Screen>
   );
 }
 
-function Row({ c, me, index, typing, draft }: { c: Conversation; me: string; index: number; typing: boolean; draft?: string }) {
+function Row({
+  c,
+  me,
+  index,
+  typing,
+  draft,
+  pinned,
+  muted,
+  onHold,
+}: {
+  c: Conversation;
+  me: string;
+  index: number;
+  typing: boolean;
+  draft?: string;
+  pinned: boolean;
+  muted: boolean;
+  onHold: () => void;
+}) {
   const { colors } = useTheme();
-  const unread = c.unread > 0;
+  const marked = usePrefs().markedUnread.includes(c.person.id);
+  const unread = c.unread > 0 || marked;
   const mine = c.last.sender_id === me;
   // Your own name for them, if you gave them one in the chat's menu.
   const name = usePrefs().nicknames[c.person.id] || c.person.full_name;
@@ -132,6 +195,8 @@ function Row({ c, me, index, typing, draft }: { c: Conversation; me: string; ind
         onPress={() => {
           router.push({ pathname: "/chat/[id]", params: { id: c.person.id } });
         }}
+        onLongPress={onHold}
+        delayLongPress={350}
         style={styles.row}
       >
         <PressableScale
@@ -140,7 +205,7 @@ function Row({ c, me, index, typing, draft }: { c: Conversation; me: string; ind
           onPressIn={() => prefetchProfile(c.person.id)}
           onPress={() => openProfile(c.person.id)}
         >
-          <Avatar uri={c.person.avatar_url} name={c.person.full_name} size={52} />
+          <Avatar uri={c.person.avatar_url} name={c.person.full_name} size={52} online={!!c.online} />
         </PressableScale>
         <View style={styles.middle}>
           <Text variant="name" numberOfLines={1} style={unread ? { fontFamily: fonts.sansBold } : undefined}>
@@ -177,16 +242,156 @@ function Row({ c, me, index, typing, draft }: { c: Conversation; me: string; ind
           <Text variant="second" tone={unread ? "primary" : "muted"} style={{ fontSize: 12 }}>
             {shortTime(c.last.created_at)}
           </Text>
-          {unread && (
-            <View style={[styles.badge, { backgroundColor: colors.primary }]}>
-              <Text style={styles.badgeText} color={colors.primaryForeground}>
-                {c.unread > 99 ? "99+" : c.unread}
-              </Text>
-            </View>
-          )}
+          <View style={styles.marks}>
+            {muted && <Icon name="BellOff" size={14} color={colors.mutedForeground} />}
+            {pinned && <Icon name="Pin" size={14} color={colors.mutedForeground} />}
+            {unread && (
+              <View style={[styles.badge, { backgroundColor: colors.primary }, !c.unread && styles.dot]}>
+                {c.unread > 0 && (
+                  <Text style={styles.badgeText} color={colors.primaryForeground}>
+                    {c.unread > 99 ? "99+" : c.unread}
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
         </View>
       </PressableScale>
     </Animated.View>
+  );
+}
+
+/** Chats you've muted (and the mute hasn't run out). */
+function useMutes(me: string | null) {
+  return useQuery({
+    queryKey: ["chat-mutes", me],
+    enabled: !!me,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("chat_mutes").select("other_id, until").eq("user_id", me!);
+      if (error) return new Set<string>();
+      const now = Date.now();
+      return new Set((data ?? []).filter((m) => !m.until || Date.parse(m.until) > now).map((m) => m.other_id));
+    },
+  });
+}
+
+/** Holding a chat: pin it to the top, mute it, mark it unread or read, or delete it for yourself. */
+function ChatActions({
+  c,
+  me,
+  muted,
+  onClose,
+  onMute,
+}: {
+  c: Conversation | null;
+  me: string | null;
+  muted: boolean;
+  onClose: () => void;
+  onMute: (c: Conversation) => void;
+}) {
+  const { colors } = useTheme();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const qc = useQueryClient();
+  const prefs = usePrefs();
+  if (!c || !me) return null;
+  const id = c.person.id;
+  const name = prefs.nicknames[id] || c.person.full_name || "this chat";
+  const pinned = prefs.pinnedChats.includes(id);
+  const marked = prefs.markedUnread.includes(id);
+  const unread = c.unread > 0 || marked;
+  const items: { icon: Parameters<typeof Icon>[0]["name"]; label: string; danger?: boolean; onPress: () => void }[] = [
+    {
+      icon: "Pin",
+      label: pinned ? "Unpin" : "Pin to top",
+      onPress: () => {
+        const list = getPrefs().pinnedChats.filter((x) => x !== id);
+        setPref("pinnedChats", pinned ? list : [...list, id]);
+        onClose();
+      },
+    },
+    {
+      icon: muted ? "Bell" : "BellOff",
+      label: muted ? "Unmute" : "Mute",
+      onPress: async () => {
+        if (!muted) return onMute(c);
+        onClose();
+        try {
+          await setChatMute(me, id, 0);
+          qc.invalidateQueries({ queryKey: ["chat-mutes", me] });
+          qc.setQueryData<Mute>(["chat-mute", me, id], null);
+          toast.show("Notifications on");
+        } catch (e) {
+          toast.show(friendlyError(e), "error");
+        }
+      },
+    },
+    {
+      icon: unread ? "CheckCircle" : "MessageCircle",
+      label: unread ? "Mark as read" : "Mark as unread",
+      onPress: () => {
+        onClose();
+        const list = getPrefs().markedUnread.filter((x) => x !== id);
+        if (!unread) return setPref("markedUnread", [...list, id]);
+        setPref("markedUnread", list);
+        if (c.unread > 0)
+          supabase
+            .from("messages")
+            .update({ read: true })
+            .eq("sender_id", id)
+            .eq("receiver_id", me)
+            .eq("read", false)
+            .then(() => qc.invalidateQueries({ queryKey: ["chats", me] }));
+      },
+    },
+    {
+      icon: "Trash2",
+      label: "Delete chat",
+      danger: true,
+      onPress: async () => {
+        onClose();
+        const yes = await confirm({
+          title: `Delete your chat with ${name}?`,
+          body: "The messages go from your phone and your account. They keep their copy.",
+          confirm: "Delete",
+          danger: true,
+        });
+        if (!yes) return;
+        const before = qc.getQueryData<Conversation[]>(["chats", me]);
+        qc.setQueryData<Conversation[]>(["chats", me], (l) => (l ?? []).filter((x) => x.person.id !== id));
+        const { error } = await supabase.rpc("hide_chat" as never, { _other: id } as never);
+        if (error) {
+          qc.setQueryData(["chats", me], before);
+          return toast.show(
+            /hide_chat|schema cache|function/i.test(error.message) ? "Deleting chats needs Update 23's database change first." : friendlyError(error),
+            "error"
+          );
+        }
+        setPref("pinnedChats", getPrefs().pinnedChats.filter((x) => x !== id));
+        setPref("markedUnread", getPrefs().markedUnread.filter((x) => x !== id));
+        qc.removeQueries({ queryKey: ["thread", me, id] });
+        qc.invalidateQueries({ queryKey: ["hidden-messages"] });
+        toast.show("Chat deleted");
+      },
+    },
+  ];
+  return (
+    <Sheet open onClose={onClose} height="fit">
+      <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 2 }}>
+        <Text variant="sectionTitle" numberOfLines={1} style={{ paddingBottom: 6 }}>
+          {name}
+        </Text>
+        {items.map((it) => (
+          <PressableScale key={it.label} scaleTo={0.98} accessibilityRole="button" onPress={it.onPress} style={styles.action}>
+            <Icon name={it.icon} size={21} color={it.danger ? colors.destructive : colors.foreground} />
+            <Text variant="body" color={it.danger ? colors.destructive : undefined}>
+              {it.label}
+            </Text>
+          </PressableScale>
+        ))}
+      </View>
+    </Sheet>
   );
 }
 
@@ -236,4 +441,7 @@ const styles = StyleSheet.create({
   right: { alignItems: "flex-end", gap: 5 },
   badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
   badgeText: { fontFamily: "Figtree-Bold", fontSize: 11, lineHeight: 13 },
+  dot: { minWidth: 12, width: 12, height: 12, borderRadius: 6, paddingHorizontal: 0 },
+  marks: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 20 },
+  action: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 13 },
 });

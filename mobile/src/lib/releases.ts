@@ -2,11 +2,31 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 22;
+export const CURRENT_UPDATE = 23;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 23,
+    date: "Dec 13, 2026",
+    title: "Chats you can rely on, and Ember's own video player",
+    highlights: [
+      "An open chat catches up straight away when you come back to it",
+      "Messages are marked read only once you've actually seen them",
+      "Two grey ticks show when your message has reached their phone",
+      "Every chat stays in your list, however long ago you last talked",
+      "A green dot shows who's online in your chats",
+      "Hold a chat to pin it to the top, mute it, mark it unread or delete it",
+      "A New messages line, and chats open where you stopped reading",
+      "A button to jump back to the newest message, with how many came in",
+      "Voice notes in a row play one after another",
+      "Ember's own video player in Watch and saved videos: double-tap to skip, speed, full screen and a lock",
+      "Videos pick up where you stopped, with a Continue watching row in Watch",
+      "Saved videos show how far you got, and the next one plays on its own",
+      "Explore keeps going as you scroll, with older photos, reels and videos",
+    ],
+  },
   {
     update: 22,
     date: "Dec 13, 2026",

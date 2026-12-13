@@ -40,6 +40,7 @@ import { sharedOf } from "@/lib/shared-links";
 import { WallpaperSheet, WallpaperView } from "@/components/chat/Wallpaper";
 import { themeColor, themeLabel, useChatMute, useChatTheme, useWallpaper } from "@/lib/chat-look";
 import { getPrefs, setPref, usePrefs } from "@/lib/prefs";
+import { setNextVoice } from "@/lib/voice-playback";
 import { useNoScreenshots } from "@/lib/no-screenshots";
 import { Button } from "@/components/Button";
 import { useQueryClient } from "@tanstack/react-query";
@@ -94,6 +95,7 @@ type Row =
   | { kind: "msg"; m: Message; first: boolean; last: boolean; album?: Message[] }
   | { kind: "day"; label: string; key: string }
   | { kind: "note"; label: string; key: string }
+  | { kind: "unread"; label: string; key: string }
   | { kind: "call"; call: CallLog; key: string };
 
 const dayLabel = (d: Date) => {
@@ -253,6 +255,35 @@ export default function Chat() {
 
   const byId = useMemo(() => new Map(thread.messages.map((m) => [m.id, m])), [thread.messages]);
   // Newest first, for a list that starts at the bottom.
+  // "3 new messages": where the messages you hadn't read start, as the chat opened. It stays
+  // until you leave the chat.
+  // When a voice note ends, the next message plays too if it's a voice note.
+  useEffect(() => {
+    const isVoice = (x: Message) =>
+      !x.view_once && !x.deleted_at && !!x.image_url && ((x.content ?? "").startsWith("🎤") || /\.(webm|m4a|ogg|mp3|aac|mp4a)(\?|#|$)/i.test(x.image_url));
+    const ms = thread.messages.filter((x) => !hidden.has(x.id));
+    return setNextVoice((uri) => {
+      const i = ms.findIndex((x) => x.image_url && x.image_url.split("#")[0] === uri);
+      const n = i >= 0 ? ms[i + 1] : undefined;
+      if (!n || !isVoice(n)) return null;
+      const mine = n.sender_id === me;
+      return { uri: n.image_url!, who: mine ? "You" : shownName, chat: id };
+    });
+  }, [thread.messages, hidden, me, id, shownName]);
+
+  // Opening a chat you marked as unread takes the mark off.
+  useEffect(() => {
+    if (getPrefs().markedUnread.includes(id)) setPref("markedUnread", getPrefs().markedUnread.filter((x) => x !== id));
+  }, [id]);
+  const [unreadFrom, setUnreadFrom] = useState<{ id: string; n: number } | null>(null);
+  const unreadChecked = useRef(false);
+  useEffect(() => {
+    if (!thread.fresh || unreadChecked.current) return;
+    unreadChecked.current = true;
+    const theirs = thread.messages.filter((x) => x.sender_id === id && !x.read && !x._local);
+    if (theirs.length) setUnreadFrom({ id: theirs[0].id, n: theirs.length });
+  }, [thread.fresh, thread.messages, id]);
+
   const rows = useMemo(() => {
     const out: Row[] = [];
     // Messages whose disappearing time has passed are gone at once, before the server clears them.
@@ -282,6 +313,12 @@ export default function Chat() {
       const d = at(ms[i]);
       if (!prev || at(prev).toDateString() !== d.toDateString())
         out.push({ kind: "day", label: dayLabel(d), key: `day-${d.toDateString()}` });
+      if (unreadFrom && ms.slice(i, j + 1).some((x) => x.id === unreadFrom.id))
+        out.push({
+          kind: "unread",
+          label: unreadFrom.n === 1 ? "1 new message" : `${unreadFrom.n} new messages`,
+          key: "unread-line",
+        });
       out.push({
         kind: "msg",
         m,
@@ -323,7 +360,28 @@ export default function Chat() {
       out.splice(idx, 0, { kind: "call", call: c, key: `call-${c.id}` });
     }
     return out.reverse();
-  }, [thread.messages, chatTheme, me, shownName, hidden, calls]);
+  }, [thread.messages, chatTheme, me, shownName, hidden, calls, unreadFrom]);
+
+  // The chat opens at the first message you hadn't read, when there are more than fit on screen.
+  const openedAtUnread = useRef(false);
+  useEffect(() => {
+    if (openedAtUnread.current || !unreadFrom) return;
+    const i = rows.findIndex((r) => r.kind === "unread");
+    if (i < 0) return;
+    openedAtUnread.current = true;
+    if (i < 8) return;
+    setTimeout(() => list.current?.scrollToIndex({ index: i, viewPosition: 0.85, animated: false }), 120);
+  }, [rows, unreadFrom]);
+
+  // Scrolled up: a button back to the newest message, with how many came in meanwhile.
+  const [awayFromNewest, setAwayFromNewest] = useState(false);
+  const [newBelow, setNewBelow] = useState(0);
+  const lastSeenCount = useRef(0);
+  useEffect(() => {
+    const theirs = thread.messages.filter((x) => x.sender_id === id).length;
+    if (awayFromNewest && theirs > lastSeenCount.current) setNewBelow((n) => n + theirs - lastSeenCount.current);
+    lastSeenCount.current = theirs;
+  }, [thread.messages, id, awayFromNewest]);
 
   const send = async () => {
     const body = text.trim();
@@ -946,6 +1004,15 @@ export default function Chat() {
             }}
             onEndReached={thread.loadOlder}
             onEndReachedThreshold={0.4}
+            scrollEventThrottle={64}
+            onScroll={(e) => {
+              // Upside down: 0 is the newest message.
+              const away = e.nativeEvent.contentOffset.y > 700;
+              if (away !== awayFromNewest) {
+                setAwayFromNewest(away);
+                if (!away) setNewBelow(0);
+              }
+            }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
             contentContainerStyle={{ paddingVertical: 10 }}
@@ -977,6 +1044,14 @@ export default function Chat() {
             renderItem={({ item }) =>
               item.kind === "call" ? (
                 <CallNote c={item.call} me={me} onCallBack={() => call(!item.call.video)} />
+              ) : item.kind === "unread" ? (
+                <View style={styles.unreadWrap}>
+                  <View style={[styles.unreadLine, { backgroundColor: colors.border }]} />
+                  <Text variant="second" style={{ fontSize: 12, fontFamily: fonts.sansSemiBold }} color={colors.primary}>
+                    {item.label}
+                  </Text>
+                  <View style={[styles.unreadLine, { backgroundColor: colors.border }]} />
+                </View>
               ) : item.kind === "note" ? (
                 <View style={styles.dayWrap}>
                   <View style={[styles.day, { backgroundColor: colors.secondary }]}>
@@ -1019,6 +1094,29 @@ export default function Chat() {
               )
             }
           />
+        )}
+        {awayFromNewest && (
+          <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={styles.toNewest}>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={newBelow ? `${newBelow} new messages. Go to the newest` : "Go to the newest message"}
+              scaleTo={0.9}
+              onPress={() => {
+                list.current?.scrollToOffset({ offset: 0, animated: true });
+                setNewBelow(0);
+              }}
+              style={[styles.toNewestBtn, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.shadow }]}
+            >
+              <Icon name="ChevronDown" size={22} color={colors.foreground} />
+              {newBelow > 0 && (
+                <View style={[styles.toNewestCount, { backgroundColor: colors.primary }]}>
+                  <Text style={{ fontSize: 11, fontFamily: fonts.sansBold }} color={colors.primaryForeground}>
+                    {newBelow > 99 ? "99+" : newBelow}
+                  </Text>
+                </View>
+              )}
+            </PressableScale>
+          </Animated.View>
         )}
       </View>
 
@@ -1675,6 +1773,32 @@ const styles = StyleSheet.create({
   },
   who: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, marginLeft: 4, minWidth: 0 },
   dayWrap: { alignItems: "center", marginVertical: 10 },
+  unreadWrap: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 12, paddingHorizontal: 16 },
+  unreadLine: { flex: 1, height: StyleSheet.hairlineWidth * 2 },
+  toNewest: { position: "absolute", right: 14, bottom: 12 },
+  toNewestBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  toNewestCount: {
+    position: "absolute",
+    top: -6,
+    right: -4,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   callNote: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, height: 34, borderRadius: 17 },
   day: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
   hello: { alignItems: "center", paddingVertical: 40, gap: 2 },

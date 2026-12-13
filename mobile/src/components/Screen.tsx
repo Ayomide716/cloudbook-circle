@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode, type ComponentRef } from "react";
+import { useCallback, useEffect, useRef, type ReactNode, type ComponentRef } from "react";
+import { scheduleOnRN } from "react-native-worklets";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   FadeInUp,
@@ -30,6 +31,8 @@ type Props = {
   tab?: string;
   /** Keep the content off the screen's edges (the page margin). Leave off for edge-to-edge content. */
   padded?: boolean;
+  /** Called when you scroll near the bottom (to load more). */
+  onNearEnd?: () => void;
   children: ReactNode;
 };
 
@@ -38,8 +41,12 @@ type Props = {
  * 40 px, folds into a small centred title in the bar, One UI style. The page runs edge to edge,
  * under the status bar, with its bar turning solid as content passes beneath it.
  */
-export function Screen({ title, back, actions, tab, padded = false, children }: Props) {
+export function Screen({ title, back, actions, tab, padded = false, onNearEnd, children }: Props) {
   const { colors } = useTheme();
+  const endRef = useRef(onNearEnd);
+  endRef.current = onNearEnd;
+  const callEnd = useCallback(() => endRef.current?.(), []);
+  const nearEnd = onNearEnd ? callEnd : null;
   const insets = useSafeAreaInsets();
   const bottom = useBottomSpace();
   const tabBar = useTabBar();
@@ -57,9 +64,14 @@ export function Screen({ title, back, actions, tab, padded = false, children }: 
   }, [tab]);
 
   const onScroll = useAnimatedScrollHandler({
-    onScroll: (e, ctx: { last?: number; run?: number }) => {
+    onScroll: (e, ctx: { last?: number; run?: number; asked?: number }) => {
       const now = e.contentOffset.y;
       y.value = now;
+      // Near the bottom: ask for more, once for each new length of the page.
+      if (nearEnd && now + e.layoutMeasurement.height > e.contentSize.height - 900 && ctx.asked !== e.contentSize.height) {
+        ctx.asked = e.contentSize.height;
+        scheduleOnRN(nearEnd);
+      }
       if (!tabBar) return;
       // Scrolling down slims the tab bar; scrolling up, or reaching the top, brings it back.
       const d = now - (ctx.last ?? now);

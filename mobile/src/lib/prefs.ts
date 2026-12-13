@@ -33,6 +33,10 @@ type Prefs = {
   chatWallpapers: Record<string, string>;
   /** Chats: your own name for someone, shown only to you, by their id. */
   nicknames: Record<string, string>;
+  /** Chats: chats pinned to the top of the list, in the order you pinned them. */
+  pinnedChats: string[];
+  /** Chats: chats you marked as unread, until you open them. */
+  markedUnread: string[];
   /** The last update whose "What's new" you've seen. */
   seenUpdate: number;
   /** Shake the phone to report a problem. */
@@ -69,6 +73,8 @@ const DEFAULTS: Prefs = {
   chatWallpaper: "plain",
   chatWallpapers: {},
   nicknames: {},
+  pinnedChats: [],
+  markedUnread: [],
   seenUpdate: 0,
   shakeToReport: true,
   laterApk: null,
