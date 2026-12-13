@@ -234,6 +234,8 @@ function Row({
         friction={1.6}
         rightThreshold={40}
         overshootRight={false}
+        // The row covers its buttons until you swipe; without a background they showed through.
+        childrenContainerStyle={{ backgroundColor: colors.background }}
         renderRightActions={() => (
           <View style={styles.swipeActions}>
             <PressableScale
