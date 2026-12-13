@@ -3,7 +3,7 @@
  * you leave the chat and move around Ember, with a bar at the top saying whose it is. Only one
  * plays at a time in all of Ember: starting another (in any chat), or any other sound, stops it.
  */
-import { createAudioPlayer, type AudioPlayer, type AudioStatus } from "expo-audio";
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from "expo-audio";
 import { useSyncExternalStore } from "react";
 import { closeMini } from "./mini-player";
 import { nowPlaying, stoppedPlaying } from "./now-playing";
@@ -74,6 +74,13 @@ function ensure(): AudioPlayer {
       const following = nextOf?.(state.uri);
       const rate = state.rate;
       if (following) setTimeout(() => playVoice({ ...following, rate }), 300);
+      else {
+        try {
+          player?.setActiveForLockScreen(false);
+        } catch {
+          // Nothing on the lock screen to clear.
+        }
+      }
     }
   });
   return player;
@@ -114,8 +121,22 @@ export function playVoice(v: { uri: string; who: string; chat: string; rate?: nu
   wantPlay = true;
   if (!loaded) return;
   p.setPlaybackRate(state!.rate);
+  keepPlayingInBackground(p, state!.who);
   p.play();
   set({ playing: true, finished: false });
+}
+
+/**
+ * A voice note keeps playing after you leave Ember or lock the phone (on the APK with background
+ * playback), with its controls on the lock screen. Quietly does nothing on older APKs.
+ */
+function keepPlayingInBackground(p: AudioPlayer, who: string) {
+  setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix" }).catch(() => {});
+  try {
+    p.setActiveForLockScreen(true, { title: "Voice message", artist: who });
+  } catch {
+    // No lock-screen controls on this APK.
+  }
 }
 
 function onLoaded() {

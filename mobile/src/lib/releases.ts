@@ -2,11 +2,26 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 27;
+export const CURRENT_UPDATE = 28;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 28,
+    date: "Dec 13, 2026",
+    title: "The new Ember app (1.0.2)",
+    highlights: [
+      "Calls ring full screen even when Ember is closed",
+      "Leave Ember during a call and it shrinks into a floating window, with Mute and Hang up",
+      "Videos in Watch, saved videos and chats keep playing in a floating window, with Play and Pause",
+      "Back no longer leaves Ember on phones with the swipe-back animation",
+      "Messages from one chat stack in one alert, with how many came in",
+      "Voice notes keep playing when you leave Ember or lock the phone",
+      "Share a post's photo or video straight to your WhatsApp Status",
+      "Samsung Pass and Google can offer to save your login",
+    ],
+  },
   {
     update: 27,
     date: "Dec 13, 2026",

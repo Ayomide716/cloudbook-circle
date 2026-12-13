@@ -22,7 +22,8 @@ import { useFriends, type Conversation } from "@/lib/chats";
 import { friendlyError } from "@/lib/errors";
 import { forwardMessages } from "@/lib/message-actions";
 import { preparePhoto, rememberLocal, uploadMedia, uploadPhoto } from "@/lib/media";
-import { shareLocalFile } from "@/lib/share-file";
+import { shareLocalFile, shareToWhatsApp } from "@/lib/share-file";
+import { canShareTo } from "../../../modules/ember-media";
 import { sharedLink, type SharedKind } from "@/lib/shared-links";
 import { playSound } from "@/lib/sounds";
 import { useUpdatePost } from "@/lib/feed";
@@ -310,6 +311,37 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
     });
     // The photo or video itself goes with the link (to WhatsApp Status, Instagram, X…).
     const media = item.kind === "post" ? (item.video ?? item.photo) : item.kind === "reel" ? (item.video ?? null) : null;
+    const download = async () => {
+      const src = media!;
+      const clean = src.split("#")[0].split("?")[0];
+      const ext = (clean.match(/\.(\w{2,4})$/)?.[1] ?? (item.kind === "reel" || (item.kind === "post" && item.video) ? "mp4" : "jpg")).toLowerCase();
+      const mime = ext === "mp4" || ext === "mov" || ext === "webm" ? `video/${ext === "mov" ? "quicktime" : ext}` : `image/${ext === "jpg" ? "jpeg" : ext}`;
+      const got = await FS.downloadAsync(src.split("#")[0], `${FS.cacheDirectory}ember-share-${Date.now()}.${ext}`);
+      if (got.status >= 400) throw new Error("download");
+      return { uri: got.uri, mime };
+    };
+    if (media && canShareTo) {
+      actions.push({
+        icon: "CircleDashed",
+        label: "WhatsApp Status",
+        busy: outBusy,
+        onPress: async () => {
+          if (outBusy) return;
+          setOutBusy(true);
+          try {
+            const f = await download();
+            if (await shareToWhatsApp(f.uri, f.mime, words)) {
+              countShare("apps");
+              onClose();
+            } else toast.show("WhatsApp isn't on this phone");
+          } catch {
+            toast.show("Couldn't get the file. Check your connection.", "error");
+          } finally {
+            setOutBusy(false);
+          }
+        },
+      });
+    }
     actions.push({
       icon: "Share",
       label: "More apps",

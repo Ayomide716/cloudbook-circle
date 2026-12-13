@@ -85,6 +85,34 @@ class EmberMediaModule : Module() {
       true
     }
 
+    /**
+     * After a successful sign-in: tells Android the form is done, so a password manager (Samsung
+     * Pass, Google) offers to save the login. Ember is one screen, so Android never sees it end.
+     */
+    Function("commitAutofill") {
+      val activity = appContext.currentActivity ?: return@Function
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+        activity.runOnUiThread {
+          runCatching { activity.getSystemService(android.view.autofill.AutofillManager::class.java)?.commit() }
+        }
+      }
+    }
+
+    /** Sends a file straight to one app (WhatsApp, for its Status). False when it isn't installed. */
+    AsyncFunction("shareFileTo") { contentUri: String, mime: String, text: String?, pkg: String ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      val uri = Uri.parse(contentUri)
+      val send = Intent(Intent.ACTION_SEND).apply {
+        type = mime
+        setPackage(pkg)
+        putExtra(Intent.EXTRA_STREAM, uri)
+        if (!text.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, text)
+        clipData = ClipData.newRawUri("", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      runCatching { activity.startActivity(send) }.isSuccess
+    }
+
     AsyncFunction("brandVideo") { uri: String, name: String, promise: Promise ->
       val context = appContext.reactContext ?: return@AsyncFunction promise.reject(TrimException("Ember isn't ready yet"))
       Branding.brand(context, uri, name, promise)

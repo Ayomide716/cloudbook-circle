@@ -93,13 +93,20 @@ export async function showMessage(d: Record<string, string>) {
   if (!sender && !group) return;
   await setUpMessageChannels().catch(() => {});
   const identifier = d.tag || (sender ? `dm-${sender}` : `group-${group}`);
+  // Messages from one chat stack in one alert, newest last, as on WhatsApp.
+  const shown = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+  const before = shown.find((n) => n.request.identifier === identifier)?.request.content;
+  const earlier = (before?.body ?? "").split("\n").filter(Boolean);
+  const count = Number((before?.data as { count?: number } | undefined)?.count ?? earlier.length) || 0;
+  const lines = [...earlier, previewOf(d.body || "Sent a message")].slice(-5);
+  const total = count + 1;
   await Notifications.dismissNotificationAsync(identifier).catch(() => {});
   await Notifications.scheduleNotificationAsync({
     identifier,
     content: {
-      title: d.title || "Ember",
-      body: previewOf(d.body || "Sent a message"),
-      data: sender ? { url: d.url, type: "message", sender } : { url: d.url, type: "message", group },
+      title: total > 1 ? `${d.title || "Ember"} (${total} messages)` : d.title || "Ember",
+      body: lines.join("\n"),
+      data: sender ? { url: d.url, type: "message", sender, count: total } : { url: d.url, type: "message", group, count: total },
       ...(sender ? { categoryIdentifier: MESSAGE_CATEGORY } : {}),
       priority: Notifications.AndroidNotificationPriority.HIGH,
     },

@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { commitAutofill } from "../../../modules/ember-media";
 import { useRef, useState, type ComponentRef } from "react";
 import * as IntentLauncher from "expo-intent-launcher";
 import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -103,6 +104,7 @@ export function LoginScreen({ adding = false }: { adding?: boolean }) {
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
+        commitAutofill();
         if (adding) await arriveFresh();
       }
     } catch (e) {

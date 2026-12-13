@@ -4,6 +4,8 @@ type EmberMediaNative = {
   trimVideo(uri: string, startMs: number, endMs: number): Promise<string>;
   compressVideo?(uri: string, shortSide: number, bitrate: number): Promise<string>;
   shareFile?(contentUri: string, mime: string, text: string | null): Promise<boolean>;
+  commitAutofill?(): void;
+  shareFileTo?(contentUri: string, mime: string, text: string | null, pkg: string): Promise<boolean>;
   brandVideo?(uri: string, name: string): Promise<string>;
   takeShared?(): Promise<SharedIn | null>;
   startTransfer?(title: string, text: string, pct: number): void;
@@ -50,6 +52,24 @@ export async function compressVideo(uri: string, bitrate = 2_500_000): Promise<s
 export async function shareNative(contentUri: string, mime: string, text?: string): Promise<boolean> {
   if (!native?.shareFile) return false;
   return native.shareFile(contentUri, mime, text ?? null);
+}
+
+/** After signing in: lets Samsung Pass or Google offer to save the login. Nothing on older APKs. */
+export function commitAutofill() {
+  try {
+    native?.commitAutofill?.();
+  } catch {
+    // Nothing to save.
+  }
+}
+
+/** Whether this build can send a file straight to one app (WhatsApp Status). */
+export const canShareTo = !!native?.shareFileTo;
+
+/** Sends a file straight to one app by its package name. False when this build can't, or it isn't installed. */
+export async function shareNativeTo(contentUri: string, mime: string, pkg: string, text?: string): Promise<boolean> {
+  if (!native?.shareFileTo) return false;
+  return native.shareFileTo(contentUri, mime, text ?? null, pkg);
 }
 
 /** Whether this build can put Ember's mark on saved reels. */
