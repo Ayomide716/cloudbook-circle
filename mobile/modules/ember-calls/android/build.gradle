@@ -18,6 +18,7 @@ dependencies {
   implementation "androidx.core:core:1.13.1"
   implementation "androidx.activity:activity:1.9.3"
   // Ringing calls straight from the Firebase message (EmberMessagingService).
-  implementation project(":expo-notifications")
-  implementation "com.google.firebase:firebase-messaging:25.0.1"
+  // expo-notifications comes prebuilt (its local Maven repo); the app itself bundles it and Firebase.
+  compileOnly "host.exp.exponent:expo.modules.notifications:+"
+  compileOnly "com.google.firebase:firebase-messaging:25.0.1"
 }
