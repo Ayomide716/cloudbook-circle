@@ -34,6 +34,10 @@ export const RELEASES: Release[] = [
       "Stories refresh when you pull down on Home, and a friend's new story shows up as soon as it's posted",
       "Stories you haven't watched come first, newest first",
       "Hold a friend's story to open their profile or mute their stories. Muted ones move to the end and are skipped",
+      "Leaving Create post after typing asks whether to save a draft or discard it. A saved draft comes back next time",
+      "Hiding a card on Home (birthdays, memories, announcements) only hides it for your account",
+      'The "New posts" button shows who posted, and goes away when you refresh',
+      '"You\'re all caught up" at the end of your feed',
     ],
   },
   {

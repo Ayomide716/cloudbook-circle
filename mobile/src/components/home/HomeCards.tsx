@@ -21,19 +21,20 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchAnnouncements } from "@/lib/admin";
 import { setPref, usePrefs } from "@/lib/prefs";
 
-const closedKey = (what: string) => `ember:home-card-closed:${what}`;
+// Per account, so hiding a card on a shared phone hides it only for the account that hid it.
+const closedKey = (me: string, what: string) => `ember:home-card-closed:${me}:${what}`;
 
-function useClosedToday(what: string) {
+function useClosedToday(me: string, what: string) {
   const [closed, setClosed] = useState(true);
   const today = new Date().toDateString();
   useEffect(() => {
-    AsyncStorage.getItem(closedKey(what))
+    AsyncStorage.getItem(closedKey(me, what))
       .then((v) => setClosed(v === today))
       .catch(() => setClosed(false));
-  }, [what, today]);
+  }, [me, what, today]);
   const close = () => {
     setClosed(true);
-    AsyncStorage.setItem(closedKey(what), today).catch(() => {});
+    AsyncStorage.setItem(closedKey(me, what), today).catch(() => {});
   };
   return [closed, close] as const;
 }
@@ -43,7 +44,7 @@ const first = (name: string) => name.split(" ")[0] || name;
 export function BirthdaysCard({ me }: { me: string }) {
   const { colors } = useTheme();
   const today = useBirthdaysToday(me);
-  const [closed, close] = useClosedToday("birthdays");
+  const [closed, close] = useClosedToday(me, "birthdays");
   if (closed || !today.length) return null;
   const one = today[0];
   const wish = (id: string, name: string) =>
@@ -85,7 +86,7 @@ export function BirthdaysCard({ me }: { me: string }) {
 export function MemoriesCard({ me }: { me: string }) {
   const { colors } = useTheme();
   const memories = useMemories(me).data ?? [];
-  const [closed, close] = useClosedToday("memories");
+  const [closed, close] = useClosedToday(me, "memories");
   if (closed || !memories.length) return null;
   const top = memories[0];
   const photo = top.post.image_urls[0] ?? null;
@@ -139,12 +140,13 @@ const styles = StyleSheet.create({
 });
 
 /** The newest announcement from Ember's team, until it ends or you close it. */
-export function AnnouncementCard() {
+export function AnnouncementCard({ me }: { me: string }) {
   const { colors } = useTheme();
+  // Closed announcements are kept as "account:announcement", so each account closes its own.
   const closed = usePrefs().closedAnnouncements;
   const list =
     useQuery({ queryKey: ["announcements", "active"], staleTime: 5 * 60_000, queryFn: () => fetchAnnouncements(true) }).data ?? [];
-  const a = list.find((x) => !closed.includes(x.id));
+  const a = list.find((x) => !closed.includes(`${me}:${x.id}`));
   if (!a) return null;
   return (
     <Animated.View
@@ -167,7 +169,7 @@ export function AnnouncementCard() {
       <PressableScale
         accessibilityLabel="Close this announcement"
         hitSlop={10}
-        onPress={() => setPref("closedAnnouncements", [...closed.slice(-30), a.id])}
+        onPress={() => setPref("closedAnnouncements", [...closed.slice(-60), `${me}:${a.id}`])}
         style={styles.close}
       >
         <Icon name="X" size={14} color={colors.mutedForeground} />

@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { LinearGradient } from "expo-linear-gradient";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeInDown, LinearTransition, ZoomIn, ZoomOut } from "react-native-reanimated";
@@ -15,7 +15,7 @@ import { Sheet } from "@/components/Sheet";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
-import { takePendingPhotos, type PickedPhoto } from "@/lib/compose-store";
+import { clearDraft, loadDraft, saveDraft, takePendingPhotos, type PickedPhoto } from "@/lib/compose-store";
 import { friendlyError } from "@/lib/errors";
 import { HELD_MESSAGE } from "@/lib/admin";
 import { preparePhoto, uploadPhoto } from "@/lib/media";
@@ -125,10 +125,42 @@ export default function Compose() {
   const { add, text: sharedWords } = useLocalSearchParams<{ add?: string; text?: string }>();
   useEffect(() => {
     const pending = takePendingPhotos();
-    if (typeof sharedWords === "string" && sharedWords) setText(sharedWords);
+    const shared = typeof sharedWords === "string" && sharedWords;
+    if (shared) setText(sharedWords);
     if (pending.length) addPhotos(pending);
     else if (add === "video") addVideo();
     else setTimeout(() => input.current?.focus(), 350);
+    // A post you kept for later comes back when you open the composer plainly.
+    if (!shared && !pending.length && add !== "video")
+      loadDraft(userId).then((d) => {
+        if (!d) return;
+        setText(d.text);
+        setBg(d.bg);
+        setPlace(d.place);
+        setShowPlace(!!d.place);
+        setExpiry(d.expiry);
+        setFriendsOnly(d.friendsOnly);
+        setPoll(d.poll);
+        setTagged(d.tagged);
+        setPhotos(d.photos.map((p, i) => ({ ...p, key: `draft-${i}`, local: p.uri, progress: 1 })));
+        toast.show("Your draft is back", undefined, {
+          action: {
+            label: "Start over",
+            onPress: () => {
+              clearDraft(userId);
+              setText("");
+              setBg(null);
+              setPlace("");
+              setShowPlace(false);
+              setExpiry(0);
+              setFriendsOnly(false);
+              setPoll(null);
+              setTagged([]);
+              setPhotos([]);
+            },
+          },
+        });
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -138,6 +170,40 @@ export default function Compose() {
   videoJob.current = video?.job ?? null;
   const sent = useRef(false);
   useEffect(() => () => void (videoJob.current && !sent.current && cancelUpload(videoJob.current)), []);
+  // Leaving with something written: keep it as a draft, throw it away, or stay.
+  // The stack's own "about to leave" event (typed loosely: expo-router doesn't export the stack's types).
+  const navigation = useNavigation() as unknown as {
+    addListener: (type: "beforeRemove", cb: (e: { preventDefault: () => void; data: { action: unknown } }) => void) => () => void;
+    dispatch: (action: unknown) => void;
+  };
+  const [leaving, setLeaving] = useState<null | (() => void)>(null);
+  const started = text.trim().length > 0 || photos.length > 0 || !!video || !!poll || place.trim().length > 0 || tagged.length > 0;
+  const startedRef = useRef(started);
+  startedRef.current = started;
+  useEffect(
+    () =>
+      navigation.addListener("beforeRemove", (e) => {
+        if (sent.current || !startedRef.current) return;
+        e.preventDefault();
+        setLeaving(() => () => navigation.dispatch(e.data.action));
+      }),
+    [navigation]
+  );
+  const keepDraft = () => {
+    saveDraft(userId, {
+      text,
+      bg,
+      place,
+      expiry,
+      friendsOnly,
+      poll,
+      tagged,
+      photos: photos
+        .filter((p) => p.url)
+        .map((p) => ({ uri: p.local ?? p.uri, width: p.width, height: p.height, url: p.url!, preview: p.preview ?? null })),
+    });
+  };
+
   const uploading = photos.some((p) => !p.url && !p.failed);
   const ready = photos.filter((p) => p.url);
   const pollOptions = poll ? poll.options.map((o) => o.trim()).filter(Boolean) : [];
@@ -159,6 +225,7 @@ export default function Compose() {
       const people = tagged.map((t) => t.id);
       const onlyFriends = friendsOnly;
       sent.current = true;
+      clearDraft(userId);
       setUploadCover(video.job, await coverOf(videoPlayer));
       postUpload(video.job, async (url) => {
         const { data: rows, error } = await supabase
@@ -202,6 +269,7 @@ export default function Compose() {
     const waitForSignal = async () => {
       await queuePost({ me: userId, row, tagged: tagged.map((t) => t.id) });
       sent.current = true;
+      clearDraft(userId);
       router.back();
       toast.show("You're offline. Your post will go up as soon as you're back online.");
     };
@@ -231,6 +299,8 @@ export default function Compose() {
         }
       }
       playSound("posted");
+      sent.current = true;
+      clearDraft(userId);
       await qc.invalidateQueries({ queryKey: ["feed"] });
       router.back();
       const id = data?.id;
@@ -491,6 +561,49 @@ export default function Compose() {
           <Tool icon="MapPin" label="Place" active={showPlace} onPress={() => setShowPlace((s) => !s)} />
         </ScrollView>
       </View>
+      <Sheet open={!!leaving} onClose={() => setLeaving(null)} height="fit">
+        <View style={{ paddingHorizontal: 22, paddingTop: 4, paddingBottom: 8, gap: 4 }}>
+          <Text variant="name">Keep this post for later?</Text>
+          <Text variant="second" tone="muted">
+            {video ? "Drafts keep your words and photos, not the video." : "It'll be here next time you open Create post."}
+          </Text>
+        </View>
+        <PressableScale
+          accessibilityRole="button"
+          style={styles.leaveRow}
+          onPress={() => {
+            const go = leaving;
+            keepDraft();
+            sent.current = true;
+            setLeaving(null);
+            go?.();
+            toast.show("Saved as a draft");
+          }}
+        >
+          <Icon name="Bookmark" size={21} color={colors.foreground} />
+          <Text variant="body">Save draft</Text>
+        </PressableScale>
+        <PressableScale
+          accessibilityRole="button"
+          style={styles.leaveRow}
+          onPress={() => {
+            const go = leaving;
+            clearDraft(userId);
+            sent.current = true;
+            setLeaving(null);
+            go?.();
+          }}
+        >
+          <Icon name="Trash2" size={21} color={colors.destructive} />
+          <Text variant="body" color={colors.destructive}>
+            Discard post
+          </Text>
+        </PressableScale>
+        <PressableScale accessibilityRole="button" style={styles.leaveRow} onPress={() => setLeaving(null)}>
+          <Icon name="Pencil" size={21} color={colors.foreground} />
+          <Text variant="body">Keep editing</Text>
+        </PressableScale>
+      </Sheet>
       <TagSheet open={tagging} me={userId} value={tagged} onChange={setTagged} onClose={() => setTagging(false)} />
     </KeyboardAvoidingView>
   );
@@ -714,6 +827,7 @@ function Tool({ icon, label, onPress, active }: { icon: IconName; label: string;
 }
 
 const styles = StyleSheet.create({
+  leaveRow: { flexDirection: "row", alignItems: "center", gap: 14, height: 52, paddingHorizontal: 22 },
   flex: { flex: 1 },
   bar: {
     flexDirection: "row",

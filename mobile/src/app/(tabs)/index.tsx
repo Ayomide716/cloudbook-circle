@@ -32,6 +32,7 @@ import { PressableScale } from "@/components/PressableScale";
 import { PostSkeleton, StoriesSkeleton } from "@/components/Skeleton";
 import { useBottomSpace, useTabBar } from "@/components/TabBarContext";
 import { Text } from "@/components/Text";
+import { Icon } from "@/icons/Icon";
 import { Wordmark } from "@/components/Wordmark";
 import { setPendingPhotos } from "@/lib/compose-store";
 import { useFeed, type Post } from "@/lib/feed";
@@ -68,6 +69,8 @@ export default function Home() {
   const me = useMyProfile().data;
   useSystemBars();
   const feed = useFeed(userId, "foryou");
+  // Refreshing clears the "New posts" pill.
+  const [clearedAt, setClearedAt] = useState(0);
   // A new account (under a week old) gets the welcome once, as on the web.
   useEffect(() => {
     if (!me?.id || !me.created_at) return;
@@ -129,6 +132,7 @@ export default function Home() {
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
+    setClearedAt(Date.now());
     haptic.refresh();
     // The stories row comes along with the feed.
     await Promise.all([feed.refetch(), queryClient.refetchQueries({ queryKey: storiesKey(userId) }).catch(() => {})]);
@@ -184,7 +188,7 @@ export default function Home() {
           }}
         />
       </View>
-      {userId && <AnnouncementCard />}
+      {userId && <AnnouncementCard me={userId} />}
       {userId && <FinishProfileCard me={userId} />}
       {userId && <BirthdaysCard me={userId} />}
       {userId && <MemoriesCard me={userId} />}
@@ -226,7 +230,21 @@ export default function Home() {
             }
             onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && feed.fetchNextPage()}
             onEndReachedThreshold={0.6}
-            ListFooterComponent={feed.isFetchingNextPage ? <PostSkeleton /> : null}
+            ListFooterComponent={
+              feed.isFetchingNextPage ? (
+                <PostSkeleton />
+              ) : !feed.hasNextPage && items.length > 0 ? (
+                <View style={styles.caughtUp}>
+                  <View style={[styles.caughtIcon, { borderColor: colors.primary }]}>
+                    <Icon name="Check" size={22} color={colors.primary} />
+                  </View>
+                  <Text variant="name">You're all caught up</Text>
+                  <Text variant="second" tone="muted" style={{ textAlign: "center" }}>
+                    You've seen everything new. Pull down to check again.
+                  </Text>
+                </View>
+              ) : null
+            }
             onScroll={onScroll}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
@@ -265,6 +283,7 @@ export default function Home() {
         <NewPostsPill
           userId={userId}
           top={insets.top + TOP_BAR + 10}
+          clearedAt={clearedAt}
           onShow={() => {
             list.current?.scrollToOffset({ offset: 0, animated: true });
             feed.refetch();
@@ -291,6 +310,8 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   actions: { flexDirection: "row", gap: 10 },
+  caughtUp: { alignItems: "center", gap: 6, paddingVertical: 36, paddingHorizontal: 40 },
+  caughtIcon: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, alignItems: "center", justifyContent: "center", marginBottom: 4 },
   composer: {
     flexDirection: "row",
     alignItems: "center",
