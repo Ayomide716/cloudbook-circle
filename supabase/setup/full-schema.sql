@@ -9563,11 +9563,26 @@ REVOKE ALL ON FUNCTION public.unseen_notification_count() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mark_notifications_seen() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.unseen_notification_count() TO authenticated;
 
+-- 8. Stories: hold a friend's story bubble to mute their stories. Muted ones move to the end of
+-- the row without a ring, and they can be unmuted the same way. Only you see your mutes.
+CREATE TABLE IF NOT EXISTS public.story_mutes (
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  muted_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, muted_id)
+);
+ALTER TABLE public.story_mutes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Your own story mutes" ON public.story_mutes;
+CREATE POLICY "Your own story mutes" ON public.story_mutes
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
 -- What's there now, to check: the new triggers.
 SELECT tgname AS name FROM pg_trigger
 WHERE tgname IN ('on_comment_created', 'notify_reel_like', 'notify_reel_comment', 'notify_story_reaction')
 UNION ALL
 SELECT proname FROM pg_proc WHERE proname IN ('my_block_list', 'mark_notifications_seen', 'unseen_notification_count')
+UNION ALL
+SELECT relname FROM pg_class WHERE relname IN ('notification_seen', 'story_mutes') AND relkind = 'r'
 ORDER BY 1;
 
 

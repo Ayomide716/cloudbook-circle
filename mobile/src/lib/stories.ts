@@ -3,9 +3,12 @@
  * people with stories you haven't watched, then the rest. The same tables as the web app.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { storyReplyImage } from "@shared/story-reply";
 import { preparePhoto, rememberLocal, uploadMedia, uploadPhoto } from "./media";
+import { myFriendIds } from "./feed";
 import { pickPhotos } from "./pick";
+import { queryClient } from "./query";
 import { supabase } from "./supabase";
 
 export type Story = {
@@ -29,7 +32,17 @@ export type StoryOverlay = {
   /** Someone's story you put on yours ("From Ada"). */
   from?: { story_id: string; user_id: string; name: string };
 };
-export type StoryGroup = { userId: string; name: string; avatar: string | null; stories: Story[]; unseen: boolean };
+export type StoryGroup = {
+  userId: string;
+  name: string;
+  avatar: string | null;
+  stories: Story[];
+  unseen: boolean;
+  /** You held their bubble and muted their stories: last in the row, no ring, skipped when watching. */
+  muted: boolean;
+  /** When their newest story went up. */
+  latest: string;
+};
 
 type Row = {
   id: string;
@@ -76,6 +89,9 @@ export function useStories(me: string | null) {
             )
         : { data: [] as { story_id: string }[] };
       const seen = new Set((views ?? []).map((v) => v.story_id));
+      // Muted people (nothing muted if the server doesn't have mutes yet).
+      const { data: mutes } = await supabase.from("story_mutes").select("muted_id").eq("user_id", me!);
+      const muted = new Set((mutes ?? []).map((m) => m.muted_id));
       const groups = new Map<string, StoryGroup>();
       for (const r of rows) {
         const g = groups.get(r.user_id) ?? {
@@ -84,6 +100,8 @@ export function useStories(me: string | null) {
           avatar: r.profiles?.avatar_url ?? null,
           stories: [],
           unseen: false,
+          muted: muted.has(r.user_id),
+          latest: r.created_at,
         };
         const s: Story = {
           id: r.id,
@@ -98,13 +116,52 @@ export function useStories(me: string | null) {
         };
         g.stories.push(s);
         if (!s.seen) g.unseen = true;
+        if (r.created_at > g.latest) g.latest = r.created_at;
         groups.set(r.user_id, g);
       }
-      return [...groups.values()].sort((a, b) =>
-        a.userId === me ? -1 : b.userId === me ? 1 : a.unseen === b.unseen ? 0 : a.unseen ? -1 : 1
-      );
+      // You first; then stories you haven't watched, newest first; then watched ones, newest
+      // first; muted people last.
+      const rank = (g: StoryGroup) => (g.userId === me ? 0 : g.muted ? 3 : g.unseen ? 1 : 2);
+      return [...groups.values()].sort((a, b) => rank(a) - rank(b) || (a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0));
     },
   });
+}
+
+/** Mute or unmute someone's stories. The row changes at once; the server keeps it for your other phones. */
+export async function setStoryMuted(me: string, who: string, mute: boolean) {
+  queryClient.setQueryData<StoryGroup[]>(storiesKey(me), (gs) => gs?.map((g) => (g.userId === who ? { ...g, muted: mute } : g)));
+  const { error } = mute
+    ? await supabase.from("story_mutes").upsert({ user_id: me, muted_id: who })
+    : await supabase.from("story_mutes").delete().eq("user_id", me).eq("muted_id", who);
+  await queryClient.invalidateQueries({ queryKey: storiesKey(me) });
+  if (error) throw error;
+}
+
+/** A friend's new story (or one taken down) shows in the row straight away. */
+export function useStoriesLive(me: string | null) {
+  useEffect(() => {
+    if (!me) return;
+    const ch = supabase
+      .channel(`native-stories-${me}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stories" }, (p) => {
+        const row = (p.new && "user_id" in p.new ? p.new : p.old) as { id?: string; user_id?: string };
+        const shown = queryClient.getQueryData<StoryGroup[]>(storiesKey(me)) ?? [];
+        const ours = (who?: string) => !!who && (who === me || shown.some((g) => g.userId === who));
+        const again = () => queryClient.invalidateQueries({ queryKey: storiesKey(me) });
+        // A story taken down that's in the row, or a new one from you or a friend.
+        if (shown.some((g) => g.stories.some((st) => st.id === row.id)) || ours(row.user_id)) return void again();
+        if (row.user_id)
+          myFriendIds(me)
+            .then((ids) => {
+              if (ids.has(row.user_id!)) again();
+            })
+            .catch(() => {});
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [me]);
 }
 
 /** Marks a story watched, here and on the server, so its ring fades. */
@@ -254,7 +311,10 @@ export function useCloseFriends(me: string | null) {
     queryKey: ["close-friends", me],
     enabled: !!me,
     queryFn: async (): Promise<Set<string>> => {
-      const { data } = await supabase.from("close_friends" as never).select("friend_id").eq("user_id", me!);
+      const { data } = await supabase
+        .from("close_friends" as never)
+        .select("friend_id")
+        .eq("user_id", me!);
       return new Set(((data ?? []) as { friend_id: string }[]).map((r) => r.friend_id));
     },
   });
@@ -263,7 +323,11 @@ export function useCloseFriends(me: string | null) {
 export async function setCloseFriend(me: string, friend: string, on: boolean) {
   const { error } = on
     ? await supabase.from("close_friends" as never).insert({ user_id: me, friend_id: friend } as never)
-    : await supabase.from("close_friends" as never).delete().eq("user_id", me).eq("friend_id", friend);
+    : await supabase
+        .from("close_friends" as never)
+        .delete()
+        .eq("user_id", me)
+        .eq("friend_id", friend);
   if (error && !(on && error.code === "23505")) throw error;
 }
 

@@ -31,6 +31,9 @@ export const RELEASES: Release[] = [
       "The bell's number updates the moment an alert arrives",
       "Opening Notifications clears the bell's number; each alert stays highlighted until you tap it",
       "Ember's app icon shows how many alerts and messages are waiting, on phones that show numbers on icons",
+      "Stories refresh when you pull down on Home, and a friend's new story shows up as soon as it's posted",
+      "Stories you haven't watched come first, newest first",
+      "Hold a friend's story to open their profile or mute their stories. Muted ones move to the end and are skipped",
     ],
   },
   {

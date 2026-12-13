@@ -38,6 +38,8 @@ import { useFeed, type Post } from "@/lib/feed";
 import { haptic } from "@/lib/haptics";
 import { pickPhotos } from "@/lib/pick";
 import { useUnreadCount } from "@/lib/notifications";
+import { queryClient } from "@/lib/query";
+import { storiesKey } from "@/lib/stories";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { playSound } from "@/lib/sounds";
 import { useScreenActive } from "@/lib/screen-active";
@@ -128,10 +130,11 @@ export default function Home() {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     haptic.refresh();
-    await feed.refetch();
+    // The stories row comes along with the feed.
+    await Promise.all([feed.refetch(), queryClient.refetchQueries({ queryKey: storiesKey(userId) }).catch(() => {})]);
     setRefreshing(false);
     playSound("pop");
-  }, [feed]);
+  }, [feed, userId]);
 
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e, ctx: { last?: number }) => {

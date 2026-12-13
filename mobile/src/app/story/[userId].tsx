@@ -87,7 +87,8 @@ export default function StoryViewer() {
   // Which person, and which of their stories. Fixed when the viewer opens, so the order doesn't
   // shift under you as stories are marked watched.
   const order = useRef<string[] | null>(null);
-  if (!order.current && groups.length) order.current = groups.map((g) => g.userId);
+  // Muted people are skipped, unless it's their story you opened.
+  if (!order.current && groups.length) order.current = groups.filter((g) => !g.muted || g.userId === userId).map((g) => g.userId);
   const [person, setPerson] = useState(userId);
   // Which way the last change of person went, so the next one slides in from that side.
   const [enter, setEnter] = useState<0 | 1 | -1>(0);

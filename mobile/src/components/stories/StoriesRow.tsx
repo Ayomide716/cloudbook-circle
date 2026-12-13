@@ -1,15 +1,19 @@
 import { router } from "expo-router";
-import { useEffect, useRef, type ComponentRef } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Image } from "expo-image";
 import { smallPhoto } from "@shared/photo-sizes";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { Avatar } from "@/components/Avatar";
 import { PressableScale } from "@/components/PressableScale";
+import { Sheet } from "@/components/Sheet";
+import { useToast } from "@/components/Toast";
 import { setStoryOrigin } from "@/components/stories/Iris";
 import { Text } from "@/components/Text";
 import { useMyProfile, useUserId } from "@/lib/session";
-import { useStories, type StoryGroup } from "@/lib/stories";
+import { haptic } from "@/lib/haptics";
+import { openProfile } from "@/lib/nav";
+import { setStoryMuted, useStories, useStoriesLive, type StoryGroup } from "@/lib/stories";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { space, stagger } from "@/theme/tokens";
@@ -24,16 +28,25 @@ const SIZE = 64;
 function Ring({ unseen, close = false, children }: { unseen: boolean; close?: boolean; children: React.ReactNode }) {
   const { colors } = useTheme();
   return (
-    <View style={[styles.ring, { borderColor: unseen ? (close ? CLOSE_GREEN : colors.primary) : colors.border, borderWidth: unseen ? 2 : 1 }]}>
+    <View
+      style={[styles.ring, { borderColor: unseen ? (close ? CLOSE_GREEN : colors.primary) : colors.border, borderWidth: unseen ? 2 : 1 }]}
+    >
       {children}
     </View>
   );
 }
 
-/** Your story first (tap + to add a photo), then your friends', unwatched ones first. */
+/**
+ * Your story first (tap + to add a photo), then your friends': unwatched ones newest first, then
+ * watched ones, then muted people. New stories appear as they're posted. Hold a friend's bubble to
+ * open their profile or mute (or unmute) their stories.
+ */
 export function StoriesRow() {
   const { colors } = useTheme();
+  const toast = useToast();
   const me = useUserId();
+  useStoriesLive(me);
+  const [held, setHeld] = useState<StoryGroup | null>(null);
   const profile = useMyProfile().data;
   const groups = useStories(me).data ?? [];
   // The first photo of each unseen story is fetched ahead (its small copy), so a story opens
@@ -101,18 +114,65 @@ export function StoriesRow() {
       </View>
       {others.map((g, i) => (
         <Animated.View key={g.userId} entering={FadeIn.delay(stagger(i)).duration(260)} style={styles.bubble}>
-          <PressableScale scaleTo={0.95} accessibilityRole="button" accessibilityLabel={`${g.name}'s story`} onPress={() => open(g)}>
+          <PressableScale
+            scaleTo={0.95}
+            accessibilityRole="button"
+            accessibilityLabel={`${g.name}'s story${g.muted ? ", muted" : ""}`}
+            accessibilityHint="Hold for more options"
+            onPress={() => open(g)}
+            onLongPress={() => {
+              haptic.hold();
+              setHeld(g);
+            }}
+            style={g.muted ? { opacity: 0.45 } : undefined}
+          >
             <View ref={(n) => void rings.current.set(g.userId, n)} collapsable={false}>
-              <Ring unseen={g.unseen} close={g.stories.some((s) => !s.seen && s.audience === "close_friends")}>
+              <Ring unseen={g.unseen && !g.muted} close={g.stories.some((s) => !s.seen && s.audience === "close_friends")}>
                 <Avatar uri={g.avatar} name={g.name} size={SIZE} />
               </Ring>
             </View>
           </PressableScale>
-          <Text variant="second" tone={g.unseen ? "default" : "muted"} numberOfLines={1} style={styles.name}>
+          <Text variant="second" tone={g.unseen && !g.muted ? "default" : "muted"} numberOfLines={1} style={styles.name}>
             {g.name.split(" ")[0]}
           </Text>
         </Animated.View>
       ))}
+      <Sheet open={!!held} onClose={() => setHeld(null)} height="fit">
+        {held && (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.sheetRow}
+              onPress={() => {
+                const who = held.userId;
+                setHeld(null);
+                openProfile(who);
+              }}
+            >
+              <Icon name="User" size={21} color={colors.foreground} />
+              <Text variant="body">View {held.name.split(" ")[0]}'s profile</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.sheetRow}
+              onPress={() => {
+                const g = held;
+                setHeld(null);
+                if (!me) return;
+                const first = g.name.split(" ")[0];
+                setStoryMuted(me, g.userId, !g.muted)
+                  .then(() => toast.show(g.muted ? `${first}'s stories are back` : `${first}'s stories are muted. They won't know.`))
+                  .catch(() => toast.show("Couldn't change that. Check your connection.", "error"));
+              }}
+            >
+              <Icon name={held.muted ? "BellRing" : "BellOff"} size={21} color={colors.foreground} />
+              <Text variant="body">
+                {held.muted ? `Unmute ${held.name.split(" ")[0]}'s stories` : `Mute ${held.name.split(" ")[0]}'s stories`}
+              </Text>
+            </Pressable>
+          </>
+        )}
+      </Sheet>
     </ScrollView>
   );
 }
@@ -134,4 +194,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   name: { fontSize: 12, maxWidth: 74 },
+  sheetRow: { flexDirection: "row", alignItems: "center", gap: 14, height: 52, paddingHorizontal: 22 },
 });
