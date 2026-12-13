@@ -38,6 +38,12 @@ export const RELEASES: Release[] = [
       "Hiding a card on Home (birthdays, memories, announcements) only hides it for your account",
       'The "New posts" button shows who posted, and goes away when you refresh',
       '"You\'re all caught up" at the end of your feed',
+      'A post that was changed after it went up says "Edited"',
+      "Turn sound on for one video in the feed and the next ones play with sound too",
+      "Change your poll vote by tapping another option, or take it back by tapping yours. Votes update live",
+      "Posts show how many times they were shared",
+      "Edit post now changes the photos, place, tagged friends and audience too, not just the words",
+      "Snooze someone for 30 days from a post's menu: their posts leave your feed, and they aren't told",
     ],
   },
   {

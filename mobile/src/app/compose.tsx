@@ -20,6 +20,7 @@ import { friendlyError } from "@/lib/errors";
 import { HELD_MESSAGE } from "@/lib/admin";
 import { preparePhoto, uploadPhoto } from "@/lib/media";
 import { cancelUpload, coverOf, postUpload, setUploadCover, startUpload, useUpload } from "@/lib/uploads";
+import { cachedPost, fetchPost, useUpdatePost } from "@/lib/feed";
 import { useFriends, type Friend } from "@/lib/people";
 import { gradientOf } from "@/lib/gradients";
 import { pickPhotos } from "@/lib/pick";
@@ -122,8 +123,59 @@ export default function Compose() {
     });
   };
 
-  const { add, text: sharedWords } = useLocalSearchParams<{ add?: string; text?: string }>();
+  const { add, text: sharedWords, edit } = useLocalSearchParams<{ add?: string; text?: string; edit?: string }>();
+  // Editing a post you already shared: its words, photos, place, friends and audience. A video or
+  // a poll stays as it is.
+  const editing = typeof edit === "string" && edit ? edit : null;
+  const [kept, setKept] = useState<{ video: boolean; poll: boolean; before: string } | null>(null);
+  const updatePost = useUpdatePost();
   useEffect(() => {
+    if (!editing) return;
+    (async () => {
+      const p = cachedPost(qc, editing) ?? (await fetchPost(editing, userId).catch(() => null));
+      if (!p) {
+        toast.show("Couldn't open this post to edit. Check your connection.", "error");
+        sent.current = true;
+        return router.back();
+      }
+      setText(p.content ?? "");
+      setBg(p.background ?? null);
+      setPlace(p.location ?? "");
+      setShowPlace(!!p.location);
+      setFriendsOnly(p.audience === "friends");
+      setPhotos(
+        p.video_url
+          ? []
+          : p.image_urls.map((url, i) => ({
+              uri: url,
+              width: 1,
+              height: 1,
+              key: `was-${i}`,
+              url,
+              local: url,
+              preview: p.image_previews[i] || null,
+              progress: 1,
+            }))
+      );
+      const people = (p.tags ?? []).map((t) => ({ id: t.id, full_name: t.name, avatar_url: null }));
+      setTagged(people);
+      setKept({
+        video: !!p.video_url,
+        poll: !!p.poll,
+        before: JSON.stringify([
+          p.content ?? "",
+          p.background ?? null,
+          p.location ?? "",
+          p.audience === "friends",
+          p.image_urls,
+          people.map((x) => x.id),
+        ]),
+      });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (editing) return;
     const pending = takePendingPhotos();
     const shared = typeof sharedWords === "string" && sharedWords;
     if (shared) setText(sharedWords);
@@ -177,7 +229,10 @@ export default function Compose() {
     dispatch: (action: unknown) => void;
   };
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
-  const started = text.trim().length > 0 || photos.length > 0 || !!video || !!poll || place.trim().length > 0 || tagged.length > 0;
+  const now = JSON.stringify([text, bg, place, friendsOnly, photos.map((p) => p.url ?? p.key), tagged.map((t) => t.id)]);
+  const started = editing
+    ? !!kept && now !== kept.before
+    : text.trim().length > 0 || photos.length > 0 || !!video || !!poll || place.trim().length > 0 || tagged.length > 0;
   const startedRef = useRef(started);
   startedRef.current = started;
   useEffect(
@@ -208,11 +263,55 @@ export default function Compose() {
   const ready = photos.filter((p) => p.url);
   const pollOptions = poll ? poll.options.map((o) => o.trim()).filter(Boolean) : [];
   const pollReady = !!poll && poll.question.trim().length > 0 && pollOptions.length >= 2;
-  const canPost = !posting && !uploading && (!poll || pollReady) && (text.trim().length > 0 || ready.length > 0 || !!video || pollReady);
+  const canPost = editing
+    ? !posting && !uploading && !!kept && (text.trim().length > 0 || ready.length > 0 || kept.video || kept.poll)
+    : !posting && !uploading && (!poll || pollReady) && (text.trim().length > 0 || ready.length > 0 || !!video || pollReady);
   const plain = photos.length === 0 && !video && !poll;
   const onColour = bg && plain && text.length <= BACKGROUND_MAX_LENGTH ? gradientOf(bg) : null;
 
+  const saveEdit = async () => {
+    if (!editing || !canPost || !kept) return;
+    setPosting(true);
+    const urls = ready.map((p) => p.url!);
+    const change = {
+      content: text.trim(),
+      ...(kept.video ? {} : { image_url: urls[0] ?? null, image_urls: urls, image_previews: ready.map((p) => p.preview ?? "") }),
+      location: place.trim() || null,
+      background: onColour ? bg : null,
+      audience: friendsOnly ? "friends" : "public",
+    };
+    try {
+      const { error } = await supabase.from("posts").update(change).eq("id", editing).eq("user_id", userId);
+      if (error) throw error;
+      // Friends: only the ones added are tagged (and told); the ones taken off are removed.
+      const was = new Set((JSON.parse(kept.before)[5] as string[]) ?? []);
+      const nowIds = new Set(tagged.map((t) => t.id));
+      const gone = [...was].filter((id) => !nowIds.has(id));
+      const added = [...nowIds].filter((id) => !was.has(id));
+      if (gone.length) await supabase.from("post_tags").delete().eq("post_id", editing).in("user_id", gone);
+      if (added.length) await supabase.from("post_tags").insert(added.map((id) => ({ post_id: editing, user_id: id })));
+      updatePost(editing, (p) => ({
+        ...p,
+        content: change.content,
+        ...(kept.video ? {} : { image_url: urls[0] ?? null, image_urls: urls, image_previews: change.image_previews ?? [] }),
+        location: change.location,
+        background: change.background,
+        audience: friendsOnly ? "friends" : "public",
+        tags: tagged.map((t) => ({ id: t.id, name: t.full_name ?? "a friend" })),
+        edited: true,
+      }));
+      qc.invalidateQueries({ queryKey: ["post", editing] });
+      sent.current = true;
+      router.back();
+      toast.show("Post updated", "success");
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+      setPosting(false);
+    }
+  };
+
   const post = async () => {
+    if (editing) return saveEdit();
     if (!canPost) return;
     setPosting(true);
     const urls = ready.map((p) => p.url!);
@@ -325,7 +424,7 @@ export default function Compose() {
     >
       <View style={[styles.bar, { paddingTop: insets.top + 6, borderColor: colors.border }]}>
         <IconButton icon="X" label="Close" variant="plain" onPress={() => router.back()} />
-        <Text variant="name">Create post</Text>
+        <Text variant="name">{editing ? "Edit post" : "Create post"}</Text>
         <PressableScale
           accessibilityRole="button"
           accessibilityState={{ disabled: !canPost }}
@@ -334,7 +433,7 @@ export default function Compose() {
           style={[styles.post, { backgroundColor: canPost ? colors.foreground : colors.secondary }]}
         >
           <Text variant="button" color={canPost ? colors.background : colors.mutedForeground}>
-            {posting ? "Posting…" : uploading ? "Uploading…" : "Post"}
+            {posting ? (editing ? "Saving…" : "Posting…") : uploading ? "Uploading…" : editing ? "Save" : "Post"}
           </Text>
         </PressableScale>
       </View>
@@ -368,20 +467,22 @@ export default function Compose() {
                 </Text>
                 <Icon name="ChevronDown" size={13} color={colors.mutedForeground} />
               </PressableScale>
-              <PressableScale
-                scaleTo={0.95}
-                accessibilityRole="button"
-                accessibilityLabel={`How long it stays up: ${EXPIRY[expiry].label}`}
-                onPress={() => {
-                  setExpiry((x) => (x + 1) % EXPIRY.length);
-                }}
-                style={[styles.pill, { borderColor: colors.border }]}
-              >
-                <Icon name="Timer" size={14} color={colors.mutedForeground} />
-                <Text variant="chip" tone="muted">
-                  {EXPIRY[expiry].label}
-                </Text>
-              </PressableScale>
+              {!editing && (
+                <PressableScale
+                  scaleTo={0.95}
+                  accessibilityRole="button"
+                  accessibilityLabel={`How long it stays up: ${EXPIRY[expiry].label}`}
+                  onPress={() => {
+                    setExpiry((x) => (x + 1) % EXPIRY.length);
+                  }}
+                  style={[styles.pill, { borderColor: colors.border }]}
+                >
+                  <Icon name="Timer" size={14} color={colors.mutedForeground} />
+                  <Text variant="chip" tone="muted">
+                    {EXPIRY[expiry].label}
+                  </Text>
+                </PressableScale>
+              )}
             </View>
           </View>
         </View>
@@ -509,6 +610,15 @@ export default function Compose() {
 
         {poll && <PollEditor poll={poll} onChange={setPoll} onRemove={() => setPoll(null)} />}
 
+        {editing && kept && (kept.video || kept.poll) && (
+          <View style={[styles.placeRow, { backgroundColor: colors.secondary }]}>
+            <Icon name={kept.video ? "Film" : "BarChart3"} size={18} color={colors.mutedForeground} />
+            <Text variant="second" tone="muted" style={{ flex: 1 }}>
+              {kept.video ? "The video stays as it is." : "The poll stays as it is, with its votes."}
+            </Text>
+          </View>
+        )}
+
         {showPlace && (
           <Animated.View
             entering={FadeInDown.duration(260).easing(ease.out)}
@@ -534,24 +644,28 @@ export default function Compose() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.toolRow}
         >
-          <Tool
-            icon="Images"
-            label="Photos"
-            onPress={async () => {
-              const picked = await pickPhotos(10 - photos.length);
-              if (picked) addPhotos(picked);
-            }}
-          />
-          <Tool icon="Video" label="Video" active={!!video} onPress={addVideo} />
-          <Tool
-            icon="BarChart3"
-            label="Poll"
-            active={!!poll}
-            onPress={() => {
-              setBg(null);
-              setPoll((p) => p ?? { question: "", options: ["", ""] });
-            }}
-          />
+          {!(editing && kept?.video) && (
+            <Tool
+              icon="Images"
+              label="Photos"
+              onPress={async () => {
+                const picked = await pickPhotos(10 - photos.length);
+                if (picked) addPhotos(picked);
+              }}
+            />
+          )}
+          {!editing && <Tool icon="Video" label="Video" active={!!video} onPress={addVideo} />}
+          {!editing && (
+            <Tool
+              icon="BarChart3"
+              label="Poll"
+              active={!!poll}
+              onPress={() => {
+                setBg(null);
+                setPoll((p) => p ?? { question: "", options: ["", ""] });
+              }}
+            />
+          )}
           <Tool
             icon="Users"
             label={tagged.length ? `With ${tagged.length}` : "Tag friends"}
@@ -563,32 +677,38 @@ export default function Compose() {
       </View>
       <Sheet open={!!leaving} onClose={() => setLeaving(null)} height="fit">
         <View style={{ paddingHorizontal: 22, paddingTop: 4, paddingBottom: 8, gap: 4 }}>
-          <Text variant="name">Keep this post for later?</Text>
+          <Text variant="name">{editing ? "Discard your changes?" : "Keep this post for later?"}</Text>
           <Text variant="second" tone="muted">
-            {video ? "Drafts keep your words and photos, not the video." : "It'll be here next time you open Create post."}
+            {editing
+              ? "Your post stays as it was."
+              : video
+                ? "Drafts keep your words and photos, not the video."
+                : "It'll be here next time you open Create post."}
           </Text>
         </View>
+        {!editing && (
+          <PressableScale
+            accessibilityRole="button"
+            style={styles.leaveRow}
+            onPress={() => {
+              const go = leaving;
+              keepDraft();
+              sent.current = true;
+              setLeaving(null);
+              go?.();
+              toast.show("Saved as a draft");
+            }}
+          >
+            <Icon name="Bookmark" size={21} color={colors.foreground} />
+            <Text variant="body">Save draft</Text>
+          </PressableScale>
+        )}
         <PressableScale
           accessibilityRole="button"
           style={styles.leaveRow}
           onPress={() => {
             const go = leaving;
-            keepDraft();
-            sent.current = true;
-            setLeaving(null);
-            go?.();
-            toast.show("Saved as a draft");
-          }}
-        >
-          <Icon name="Bookmark" size={21} color={colors.foreground} />
-          <Text variant="body">Save draft</Text>
-        </PressableScale>
-        <PressableScale
-          accessibilityRole="button"
-          style={styles.leaveRow}
-          onPress={() => {
-            const go = leaving;
-            clearDraft(userId);
+            if (!editing) clearDraft(userId);
             sent.current = true;
             setLeaving(null);
             go?.();
@@ -596,7 +716,7 @@ export default function Compose() {
         >
           <Icon name="Trash2" size={21} color={colors.destructive} />
           <Text variant="body" color={colors.destructive}>
-            Discard post
+            {editing ? "Discard changes" : "Discard post"}
           </Text>
         </PressableScale>
         <PressableScale accessibilityRole="button" style={styles.leaveRow} onPress={() => setLeaving(null)}>

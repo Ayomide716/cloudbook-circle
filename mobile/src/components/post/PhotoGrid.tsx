@@ -98,10 +98,7 @@ export function PhotoGrid({ urls, previews = [], onDoubleTap, onOpen }: Props) {
       {carousel && (
         <View style={styles.dots} accessibilityElementsHidden>
           {urls.slice(0, 10).map((_, i) => (
-            <View
-              key={i}
-              style={[styles.dot, { backgroundColor: i === Math.min(page, 9) ? colors.primary : colors.border }]}
-            />
+            <View key={i} style={[styles.dot, { backgroundColor: i === Math.min(page, 9) ? colors.primary : colors.border }]} />
           ))}
         </View>
       )}

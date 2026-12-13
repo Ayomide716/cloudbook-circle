@@ -33,9 +33,40 @@ export type Post = {
   score: number;
   /** Who can see it: everyone (public) or the author's friends. */
   audience?: "public" | "friends";
+  /** Changed after it went up ("Edited" under the name). */
+  edited?: boolean;
+  /** Times shared to chats, stories or other apps. */
+  shares?: number;
 };
 
 export type FeedPage = { posts: Post[]; next: { score: number; id: string } | null };
+
+// People you snoozed for 30 days: their posts stay out of the feed. Kept a few minutes (low data).
+let snoozeCache: { me: string; ids: Set<string>; at: number } | null = null;
+export async function snoozedIds(me: string): Promise<Set<string>> {
+  if (snoozeCache && snoozeCache.me === me && Date.now() - snoozeCache.at < 5 * 60_000) return snoozeCache.ids;
+  const { data, error } = await supabase.from("post_snoozes").select("snoozed_id").eq("user_id", me).gt("until", new Date().toISOString());
+  const ids = new Set((data ?? []).map((r) => r.snoozed_id));
+  if (!error) snoozeCache = { me, ids, at: Date.now() };
+  return ids;
+}
+
+/** Snooze (or un-snooze) someone for 30 days. Their posts leave the feed at once. */
+export async function setSnoozed(qc: QueryClient, me: string, who: string, on: boolean) {
+  const ids = await snoozedIds(me).catch(() => new Set<string>());
+  if (on) ids.add(who);
+  else ids.delete(who);
+  snoozeCache = { me, ids, at: Date.now() };
+  if (on)
+    qc.setQueriesData<InfiniteData<FeedPage>>({ queryKey: ["feed"] }, (d) =>
+      d ? { ...d, pages: d.pages.map((pg) => ({ ...pg, posts: pg.posts.filter((p) => p.user_id !== who) })) } : d
+    );
+  const { error } = on
+    ? await supabase.from("post_snoozes").upsert({ user_id: me, snoozed_id: who, until: new Date(Date.now() + 30 * 864e5).toISOString() })
+    : await supabase.from("post_snoozes").delete().eq("user_id", me).eq("snoozed_id", who);
+  if (!on) qc.invalidateQueries({ queryKey: ["feed"] });
+  if (error) throw error;
+}
 
 async function fetchPage(userId: string, filter: FeedFilter, cursor: { score: number; id: string } | null): Promise<FeedPage> {
   const { data: ranked, error } = await supabase.rpc("get_ranked_posts", {
@@ -109,6 +140,8 @@ async function fetchPage(userId: string, filter: FeedFilter, cursor: { score: nu
     }
   }
 
+  const snoozed = await snoozedIds(userId).catch(() => new Set<string>());
+  if (snoozed.size) posts.splice(0, posts.length, ...posts.filter((p) => !snoozed.has(p.user_id)));
   await enrich(posts, userId);
 
   const last = rows[rows.length - 1];
@@ -150,8 +183,15 @@ async function enrich(posts: Post[], userId: string) {
       friendLikerIds.set(r.post_id, list);
     }
     const savedIds = new Set((saved ?? []).map((s) => s.post_id));
-    // Read on its own, so the feed still loads before the audience SQL has been run.
-    const { data: audiences } = await supabase.from("posts").select("id, audience").in("id", ids);
+    // Read on their own, so the feed still loads before each part of the SQL has been run.
+    const [{ data: audiences }, { data: edits }, { data: shareRows }] = await Promise.all([
+      supabase.from("posts").select("id, audience").in("id", ids),
+      supabase.from("posts").select("id, edited_at").in("id", ids).not("edited_at", "is", null),
+      supabase.from("post_shares").select("post_id").in("post_id", ids),
+    ]);
+    const editedIds = new Set((edits ?? []).map((e) => e.id));
+    const shareCount = new Map<string, number>();
+    for (const r of shareRows ?? []) shareCount.set(r.post_id, (shareCount.get(r.post_id) ?? 0) + 1);
     const audienceOf = new Map((audiences ?? []).map((a) => [a.id, a.audience]));
     // post_tags has no link to profiles in the database, so names are read separately, in one
     // read with the friends who reacted.
@@ -176,6 +216,8 @@ async function enrich(posts: Post[], userId: string) {
       }
       p.saved = savedIds.has(p.id);
       p.audience = audienceOf.get(p.id) === "friends" ? "friends" : "public";
+      p.edited = editedIds.has(p.id);
+      p.shares = shareCount.get(p.id) ?? 0;
       const mine = (tags ?? []).filter((t) => t.post_id === p.id);
       if (mine.length) p.tags = mine.map((t) => ({ id: t.user_id, name: tagNames.get(t.user_id) ?? "a friend" }));
       const likers = (friendLikerIds.get(p.id) ?? []).flatMap((id) => {

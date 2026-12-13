@@ -7,6 +7,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useClosesMini, useMini } from "@/lib/mini-player";
+import { setFeedSound, useFeedSound } from "@/lib/feed-sound";
 import { useAppActive } from "@/lib/screen-active";
 import { Icon } from "@/icons/Icon";
 
@@ -17,8 +18,8 @@ import { Icon } from "@/icons/Icon";
 export const VideoFocus = createContext<string | null | undefined>(undefined);
 
 /**
- * A video in a post. In the feed it plays muted when it's the post in view, like the big apps;
- * tap for sound, tap again to pause. Elsewhere it waits for a tap. It keeps the video's own shape,
+ * A video in a post. In the feed it plays when it's the post in view, muted until you turn sound
+ * on for one (then the next ones have sound too), like the big apps. Elsewhere it waits for a tap. It keeps the video's own shape,
  * between square-ish portrait (4:5) and wide (16:9).
  */
 export function FeedVideo({
@@ -40,7 +41,12 @@ export function FeedVideo({
   const auto = !miniUp && (alwaysActive || (focus !== undefined && focus === postId));
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [muted, setMuted] = useState(focus !== undefined && !alwaysActive);
+  // In the feed, sound on or off carries from one video to the next; on a post's own page it's
+  // just this video.
+  const inFeed = focus !== undefined && !alwaysActive;
+  const feedSound = useFeedSound();
+  const [ownMuted, setOwnMuted] = useState(false);
+  const muted = inFeed ? !feedSound : ownMuted;
   const [ratio, setRatio] = useState(1);
   // Cached on the phone: watched once, it plays at once next time.
   const local = playable(uri) ?? uri;
@@ -95,7 +101,8 @@ export function FeedVideo({
   };
   const toggleSound = () => {
     if (!auto && !started) setStarted(true);
-    setMuted((m) => !m);
+    if (inFeed) setFeedSound(muted);
+    else setOwnMuted((m) => !m);
     setPaused(false);
   };
 

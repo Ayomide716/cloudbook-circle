@@ -1873,6 +1873,7 @@ export type Database = {
           location: string | null
           content: string
           created_at: string | null
+          edited_at: string | null
           expires_at: string | null
           id: string
           image_url: string | null
@@ -1887,6 +1888,7 @@ export type Database = {
           location?: string | null
           content: string
           created_at?: string | null
+          edited_at?: string | null
           expires_at?: string | null
           id?: string
           image_url?: string | null
@@ -1901,6 +1903,7 @@ export type Database = {
           location?: string | null
           content?: string
           created_at?: string | null
+          edited_at?: string | null
           expires_at?: string | null
           id?: string
           image_url?: string | null
@@ -2397,6 +2400,18 @@ export type Database = {
           viewed_at?: string
           viewer_id?: string
         }
+        Relationships: []
+      }
+      post_shares: {
+        Row: { id: string; post_id: string; user_id: string; via: string; created_at: string }
+        Insert: { id?: string; post_id: string; user_id: string; via?: string; created_at?: string }
+        Update: { id?: string; post_id?: string; user_id?: string; via?: string; created_at?: string }
+        Relationships: []
+      }
+      post_snoozes: {
+        Row: { user_id: string; snoozed_id: string; until: string }
+        Insert: { user_id: string; snoozed_id: string; until: string }
+        Update: { user_id?: string; snoozed_id?: string; until?: string }
         Relationships: []
       }
       story_mutes: {

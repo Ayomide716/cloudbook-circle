@@ -188,6 +188,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Text variant="second" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
               {shortTime(post.created_at)}
+              {post.edited ? " · Edited" : ""}
               {post.location ? ` · ${post.location}` : ""}
               {" ·"}
             </Text>
@@ -227,7 +228,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
       )}
       {post.poll && <PollView poll={post.poll} userId={userId} />}
 
-      {(total > 0 || post.comments > 0) && (
+      {(total > 0 || post.comments > 0 || (post.shares ?? 0) > 0) && (
         <View style={styles.counts}>
           {total > 0 ? (
             <PressableScale
@@ -274,9 +275,19 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
           ) : (
             <View />
           )}
-          {post.comments > 0 && (
-            <Text variant="second" tone="muted" onPress={() => onComments(post)}>
-              {compactCount(post.comments)} {post.comments === 1 ? "comment" : "comments"}
+          {(post.comments > 0 || (post.shares ?? 0) > 0) && (
+            <Text variant="second" tone="muted">
+              {post.comments > 0 && (
+                <Text variant="second" tone="muted" onPress={() => onComments(post)}>
+                  {compactCount(post.comments)} {post.comments === 1 ? "comment" : "comments"}
+                </Text>
+              )}
+              {post.comments > 0 && (post.shares ?? 0) > 0 ? " · " : ""}
+              {(post.shares ?? 0) > 0 && (
+                <Text variant="second" tone="muted" onPress={() => setSharing(true)}>
+                  {compactCount(post.shares!)} {post.shares === 1 ? "share" : "shares"}
+                </Text>
+              )}
             </Text>
           )}
         </View>

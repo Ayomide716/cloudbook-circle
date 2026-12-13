@@ -22,6 +22,7 @@ import { forwardMessages } from "@/lib/message-actions";
 import { preparePhoto, rememberLocal, uploadMedia, uploadPhoto } from "@/lib/media";
 import { sharedLink, type SharedKind } from "@/lib/shared-links";
 import { playSound } from "@/lib/sounds";
+import { useUpdatePost } from "@/lib/feed";
 import { addStory, storiesKey, type Story } from "@/lib/stories";
 import { supabase } from "@/lib/supabase";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -55,6 +56,16 @@ export type Shareable =
 type Target = { key: string; kind: "person" | "group"; id: string; name: string; avatar: string | null };
 
 export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; me: string; open: boolean; onClose: () => void }) {
+  const updatePost = useUpdatePost();
+  // A post's share count: one for each time it's sent to chats, put on a story or sent to other apps.
+  const countShare = (via: "chat" | "story" | "apps") => {
+    if (item.kind !== "post") return;
+    updatePost(item.id, (p) => ({ ...p, shares: (p.shares ?? 0) + 1 }));
+    supabase
+      .from("post_shares")
+      .insert({ post_id: item.id, user_id: me, via })
+      .then(() => {});
+  };
   const toast = useToast();
   const qc = useQueryClient();
   const { colors } = useTheme();
@@ -118,9 +129,11 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
       seen.add(t.key);
       out.push(t);
     };
-    for (const c of recent ?? []) add({ key: `p:${c.person.id}`, kind: "person", id: c.person.id, name: c.person.full_name || "Someone", avatar: c.person.avatar_url });
+    for (const c of recent ?? [])
+      add({ key: `p:${c.person.id}`, kind: "person", id: c.person.id, name: c.person.full_name || "Someone", avatar: c.person.avatar_url });
     for (const g of groups.data ?? []) add(g);
-    for (const f of friends ?? []) add({ key: `p:${f.id}`, kind: "person", id: f.id, name: f.full_name || "Someone", avatar: f.avatar_url });
+    for (const f of friends ?? [])
+      add({ key: `p:${f.id}`, kind: "person", id: f.id, name: f.full_name || "Someone", avatar: f.avatar_url });
     const q = query.trim().toLowerCase();
     return q ? out.filter((t) => t.name.toLowerCase().includes(q)) : out;
   }, [recent, groups.data, friends, query, me]);
@@ -159,6 +172,7 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
       const err = results.find((r) => r?.error)?.error;
       if (err) throw err;
       playSound("send");
+      countShare("chat");
       toast.show(picked.size === 1 ? `Sent to ${[...picked.values()][0].name.split(" ")[0]}` : `Sent to ${picked.size} chats`);
       qc.invalidateQueries({ queryKey: ["chats", me] });
       onClose();
@@ -181,6 +195,7 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
             ? "Close friends stories can't be shared"
             : null;
   const done = () => {
+    countShare("story");
     setBusy(false);
     setDrawing(false);
     playSound("posted");
@@ -220,7 +235,8 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
   };
 
   const actions: { icon: IconName; label: string; onPress: () => void; busy?: boolean; off?: string }[] = [];
-  if (storyBlock !== "hide") actions.push({ icon: "PlusCircle", label: "Your story", onPress: toStory, busy, off: storyBlock ?? undefined });
+  if (storyBlock !== "hide")
+    actions.push({ icon: "PlusCircle", label: "Your story", onPress: toStory, busy, off: storyBlock ?? undefined });
   if (link) {
     actions.push({
       icon: "Link",
@@ -233,14 +249,24 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
       onPress: () => {
         onClose();
         const title = item.kind === "post" ? `${item.author} on Ember` : item.kind === "watch" ? item.title : "A reel on Ember";
-        Share.share({ message: `${title}: ${link}` }).catch(() => {});
+        Share.share({ message: `${title}: ${link}` })
+          .then((r) => {
+            if (r.action === Share.sharedAction) countShare("apps");
+          })
+          .catch(() => {});
       },
     });
   }
 
   return (
     <>
-      <Sheet open={open} onClose={() => !busy && onClose()} height={chats ? 0.72 : "fit"} expandTo={chats ? 0.94 : undefined} keyboard="inset">
+      <Sheet
+        open={open}
+        onClose={() => !busy && onClose()}
+        height={chats ? 0.72 : "fit"}
+        expandTo={chats ? 0.94 : undefined}
+        keyboard="inset"
+      >
         <View style={{ flex: chats ? 1 : undefined, paddingBottom: chats ? 0 : 12 }}>
           {item.kind === "forward" && (
             <Text variant="name" style={{ paddingHorizontal: 20, paddingBottom: 10 }}>
@@ -322,7 +348,12 @@ export function EmberShareSheet({ item, me, open, onClose }: { item: Shareable; 
                           </Text>
                         )}
                       </View>
-                      <View style={[styles.check, { borderColor: on ? colors.primary : colors.input, backgroundColor: on ? colors.primary : "transparent" }]}>
+                      <View
+                        style={[
+                          styles.check,
+                          { borderColor: on ? colors.primary : colors.input, backgroundColor: on ? colors.primary : "transparent" },
+                        ]}
+                      >
                         {on && <Icon name="Check" size={15} color={colors.primaryForeground} />}
                       </View>
                     </PressableScale>
@@ -407,7 +438,12 @@ function PostStoryCard({
   return (
     <View pointerEvents="none" style={styles.offscreen}>
       <View ref={ref} collapsable={false} style={styles.canvas}>
-        <LinearGradient colors={["#D9774F", "#B5593A", "#7E3A24"]} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={StyleSheet.absoluteFill} />
+        <LinearGradient
+          colors={["#D9774F", "#B5593A", "#7E3A24"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0.4, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
         <View style={[styles.card, !post.photo && { paddingBottom: 18 }]}>
           <Text style={styles.cardName} color="#171512" numberOfLines={1}>
             {post.author}
@@ -439,11 +475,27 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", gap: 18, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 12 },
   action: { alignItems: "center", gap: 6, width: 72 },
   actionIcon: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
-  search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 14, height: 42, borderRadius: 21 },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    height: 42,
+    borderRadius: 21,
+  },
   searchInput: { flex: 1, fontFamily: fonts.sans, fontSize: 15, paddingVertical: 0 },
   target: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 20, paddingVertical: 7 },
   check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: "center", justifyContent: "center" },
-  footer: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   note: { flex: 1, height: 44, borderRadius: 22, paddingHorizontal: 16, fontFamily: fonts.sans, fontSize: 15 },
   send: { height: 44, minWidth: 84, paddingHorizontal: 18, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   sendText: { fontFamily: fonts.sansSemiBold, fontSize: 15 },

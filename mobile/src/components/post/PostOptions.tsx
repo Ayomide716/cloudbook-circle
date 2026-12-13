@@ -15,7 +15,7 @@ import { friendlyError } from "@/lib/errors";
 import { hidePost } from "@/lib/hidden";
 import { WEB_URL } from "@/lib/links";
 import type { FeedPage, Post } from "@/lib/feed";
-import { setPostAudience, useUpdatePost } from "@/lib/feed";
+import { setPostAudience, setSnoozed, useUpdatePost } from "@/lib/feed";
 import { supabase } from "@/lib/supabase";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -166,6 +166,26 @@ export function PostOptions({
     });
   };
 
+  // Their posts leave your feed for 30 days; they aren't told, and you stay friends.
+  const snooze = async () => {
+    close();
+    const first = post.author.name.split(" ")[0];
+    try {
+      await setSnoozed(qc, userId, post.user_id, true);
+      toast.show(`You won't see ${first}'s posts for 30 days`, "default", {
+        ms: 6000,
+        action: {
+          label: "Undo",
+          onPress: () => {
+            setSnoozed(qc, userId, post.user_id, false).catch((e) => toast.show(friendlyError(e), "error"));
+          },
+        },
+      });
+    } catch (e) {
+      toast.show(friendlyError(e), "error");
+    }
+  };
+
   const block = async () => {
     close();
     const yes = await confirm({
@@ -229,7 +249,15 @@ export function PostOptions({
           />
           {mine ? (
             <>
-              <Row icon="Pencil" label="Edit post" onPress={() => setMode("edit")} />
+              <Row
+                icon="Pencil"
+                label="Edit post"
+                onPress={() => {
+                  close();
+                  // The full editor: words, photos, place, friends and audience.
+                  router.push({ pathname: "/compose", params: { edit: post.id } });
+                }}
+              />
               {post.audience !== "friends" && (
                 <Row
                   icon="Megaphone"
@@ -257,6 +285,7 @@ export function PostOptions({
                   hidePost(post.id);
                 }}
               />
+              <Row icon="Clock" label={`Snooze ${post.author.name.split(" ")[0]} for 30 days`} onPress={snooze} />
               <Row icon="Flag" label="Report post" onPress={() => setMode("report")} />
               <Row icon="Ban" label={`Block ${post.author.name}`} danger onPress={block} />
               {isAdmin && <Row icon="Shield" label="Remove as admin" danger onPress={adminDrop} />}
