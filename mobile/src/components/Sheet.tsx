@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { BackHandler, Keyboard, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Portal } from "./Portal";
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -59,6 +59,7 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
   const fit = height === "fit";
+  const fitMax = Math.round(screenH * 0.66);
   const h = fit ? screenH : Math.round(screenH * height);
   // The sheet is drawn at its full height; resting part way means it sits `rest` lower.
   const full = expandTo ? Math.max(h, Math.round(screenH * expandTo)) : h;
@@ -178,7 +179,8 @@ export function Sheet({
   // screen); below resting it slides down; above full it stretches.
   const sheet = useAnimatedStyle(() => {
     const v = y.value;
-    if (fit) return { maxHeight: room.value - topGap + 40, transform: [{ translateY: v }] };
+    // A long menu stops at about two thirds of the screen and scrolls inside.
+    if (fit) return { maxHeight: Math.min(room.value - topGap, fitMax) + 40, transform: [{ translateY: v }] };
     const grown = full - Math.min(rest, Math.max(0, v));
     return {
       height: Math.min(grown, room.value - topGap) + 40,
@@ -247,7 +249,20 @@ export function Sheet({
                 {header}
               </View>
             </GestureDetector>
-            {fit || body ? children : null}
+            {fit ? (
+              <ScrollView
+                style={styles.fitScroll}
+                bounces={false}
+                overScrollMode="never"
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                nestedScrollEnabled
+              >
+                {children}
+              </ScrollView>
+            ) : body ? (
+              children
+            ) : null}
           </Animated.View>
         </Animated.View>
       </GestureHandlerRootView>
@@ -276,6 +291,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   flexFill: { flex: 1 },
+  fitScroll: { flexGrow: 0, flexShrink: 1 },
   grabZone: { height: 34, alignItems: "center", justifyContent: "center" },
   grabber: { width: 38, height: 5, borderRadius: 3 },
 });

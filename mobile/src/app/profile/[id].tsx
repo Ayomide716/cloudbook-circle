@@ -35,6 +35,7 @@ import { useConfirm } from "@/components/Confirm";
 import { setBanned, setVerified, useBanned, useIsAdmin, useStaff } from "@/lib/admin";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius, space } from "@/theme/tokens";
+import { openReel } from "@/lib/nav";
 
 const COVER = 230;
 type Tab = "posts" | "photos" | "reels";
@@ -343,7 +344,7 @@ export default function ProfilePage() {
               {reels.data!.map((r) => (
                 <Pressable
                   key={r.id}
-                  onPress={() => router.push("/(tabs)/reels")}
+                  onPress={() => openReel(r.id)}
                   style={{ width: tile, height: tile * 1.6, borderRadius: 8, overflow: "hidden", backgroundColor: "#000" }}
                 >
                   <VideoFrame url={r.video_url} thumb={r.thumbnail_url} />

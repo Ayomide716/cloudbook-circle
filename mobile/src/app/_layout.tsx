@@ -156,6 +156,8 @@ function Shell() {
             />
             <Stack.Screen name="post/[id]" />
             <Stack.Screen name="chat/[id]" />
+            <Stack.Screen name="group-chat/[id]" />
+            <Stack.Screen name="group-chat-new" />
             <Stack.Screen name="profile/[id]" />
             <Stack.Screen name="friends" />
             <Stack.Screen name="notifications" />

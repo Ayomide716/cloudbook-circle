@@ -1846,5 +1846,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   send: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", marginBottom: 0 },
-  action: { flexDirection: "row", alignItems: "center", gap: 14, height: 52, paddingHorizontal: 6 },
+  action: { flexDirection: "row", alignItems: "center", gap: 14, height: 46, paddingHorizontal: 6 },
 });

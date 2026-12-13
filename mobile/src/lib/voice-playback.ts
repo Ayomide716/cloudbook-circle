@@ -4,6 +4,7 @@
  * plays at a time in all of Ember: starting another (in any chat), or any other sound, stops it.
  */
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from "expo-audio";
+import { PermissionsAndroid, Platform } from "react-native";
 import { useSyncExternalStore } from "react";
 import { closeMini } from "./mini-player";
 import { nowPlaying, stoppedPlaying } from "./now-playing";
@@ -130,13 +131,29 @@ export function playVoice(v: { uri: string; who: string; chat: string; rate?: nu
  * A voice note keeps playing after you leave Ember or lock the phone (on the APK with background
  * playback), with its controls on the lock screen. Quietly does nothing on older APKs.
  */
-function keepPlayingInBackground(p: AudioPlayer, who: string) {
-  setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix" }).catch(() => {});
-  try {
-    p.setActiveForLockScreen(true, { title: "Voice message", artist: who });
-  } catch {
-    // No lock-screen controls on this APK.
+let canBackground: boolean | null = null;
+async function backgroundAllowed() {
+  // Playing on in the background needs Android's media-playback service, which only the APK
+  // that declares its permission (1.0.3 on) has; starting it without would close Ember.
+  if (canBackground === null) {
+    canBackground =
+      Platform.OS === "android"
+        ? await PermissionsAndroid.check("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" as never).catch(() => false)
+        : true;
   }
+  return canBackground;
+}
+
+function keepPlayingInBackground(p: AudioPlayer, who: string) {
+  backgroundAllowed().then((ok) => {
+    if (!ok) return;
+    setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix" }).catch(() => {});
+    try {
+      p.setActiveForLockScreen(true, { title: "Voice message", artist: who });
+    } catch {
+      // No lock-screen controls on this APK.
+    }
+  });
 }
 
 function onLoaded() {

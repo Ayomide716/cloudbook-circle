@@ -305,6 +305,21 @@ export default function GroupPage() {
             </Text>
           </View>
 
+          {g.member && (
+            <PressableScale
+              scaleTo={0.99}
+              onPress={() => router.push({ pathname: "/group-chat/[id]", params: { id } })}
+              accessibilityRole="button"
+              accessibilityLabel="Open the group chat"
+              style={[styles.callRow, { backgroundColor: colors.secondary }]}
+            >
+              <Icon name="MessageCircle" size={17} color={colors.primary} />
+              <Text variant="second" style={{ flex: 1 }} numberOfLines={1}>
+                Group chat
+              </Text>
+              <Icon name="ChevronRight" size={16} color={colors.mutedForeground} />
+            </PressableScale>
+          )}
           {g.member && (inCall.length > 0 || inThisCall) && (
             <PressableScale
               scaleTo={0.99}
@@ -625,6 +640,16 @@ export default function GroupPage() {
       <Sheet open={sheet === "menu"} onClose={() => setSheet(null)} height="fit">
         <View style={{ paddingHorizontal: 8 }}>
           <MenuRow icon="Info" label="About this group" onPress={() => setSheet("about")} />
+          {g.member && (
+            <MenuRow
+              icon="MessageCircle"
+              label="Group chat"
+              onPress={() => {
+                setSheet(null);
+                router.push({ pathname: "/group-chat/[id]", params: { id } });
+              }}
+            />
+          )}
           {g.member && callsReady && <MenuRow icon="Phone" label="Group voice call" onPress={() => callGroup(true)} />}
           {g.member && callsReady && <MenuRow icon="Video" label="Group video call" onPress={() => callGroup(false)} />}
           {g.member && <MenuRow icon="Users" label="Members" onPress={() => (setSheet(null), setSection("members"))} />}

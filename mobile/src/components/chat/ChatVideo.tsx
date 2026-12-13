@@ -34,7 +34,13 @@ export function ChatVideo({
   const waiting = useHoldVideo(uri, mine);
   // Your own video plays from the copy on your phone, at once; others' are kept once watched.
   const local = localVideoFor(uri) ?? (uri.startsWith("file:") ? uri : null);
-  const player = useVideoPlayer(waiting ? null : local ?? { uri, useCaching: true }, (p) => {
+  // The player starts just after the chat has opened, so opening a chat with videos stays quick.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setReady(true), 400);
+    return () => clearTimeout(t);
+  }, []);
+  const player = useVideoPlayer(waiting || !ready ? null : local ?? { uri, useCaching: true }, (p) => {
     p.loop = false;
     // A chat can hold many videos, each loading ahead: a small buffer each keeps memory low.
     try {

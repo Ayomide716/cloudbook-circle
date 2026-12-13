@@ -93,11 +93,23 @@ export function useReels(me: string | null, feed: ReelFeed) {
           const ids = (ranked.data ?? []).map((r) => r.id);
           // Your own reels from the last three days come first, so you see what you posted.
           const mine = pageParam.shown.length === 0 ? await myRecentReels(me!) : [];
-          if (!ids.length) return mine;
-          const { data, error } = await supabase.from("reels").select(SELECT).in("id", ids);
-          if (error) throw error;
-          const byId = new Map(((data ?? []) as unknown as Row[]).map((r) => [r.id, toReel(me, r)]));
-          return [...mine, ...ids.map((id) => byId.get(id)).filter((r): r is Reel => !!r)];
+          let picked: Reel[] = [];
+          if (ids.length) {
+            const { data, error } = await supabase.from("reels").select(SELECT).in("id", ids);
+            if (error) throw error;
+            const byId = new Map(((data ?? []) as unknown as Row[]).map((r) => [r.id, toReel(me, r)]));
+            picked = ids.map((id) => byId.get(id)).filter((r): r is Reel => !!r);
+          }
+          const page = [...mine, ...picked];
+          // Once the ranked reels run out (a small Ember, or you've seen them), the rest follow
+          // newest first, yours included, so no reel goes missing from the feed.
+          if (picked.length < RANKED) {
+            const taken = new Set([...pageParam.shown, ...page.map((r) => r.id)]);
+            const { data } = await supabase.from("reels").select(SELECT).order("created_at", { ascending: false }).limit(200);
+            const rest = ((data ?? []) as unknown as Row[]).filter((r) => !taken.has(r.id)).slice(0, PAGE - page.length);
+            page.push(...rest.map((r) => toReel(me, r)));
+          }
+          return page;
         }
         rankOff = true;
       }

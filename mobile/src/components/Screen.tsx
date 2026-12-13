@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, type ReactNode, type ComponentRef } from "react";
 import { scheduleOnRN } from "react-native-worklets";
 import { StyleSheet, View } from "react-native";
-import { ScrollView as GHScrollView } from "react-native-gesture-handler";
 import Animated, {
   FadeInUp,
   interpolate,
@@ -20,8 +19,9 @@ import { BackButton } from "./BackButton";
 import { useBottomSpace, useTabBar } from "./TabBarContext";
 import { Text } from "./Text";
 
-// The gesture-aware scroll view, so a swipeable row inside never stops a vertical scroll.
-const ScrollList = Animated.createAnimatedComponent(GHScrollView);
+// React Native's own scroll view: taps on rows go straight through. (Swipeable rows use a
+// sideways-only gesture of their own, so they never stop a scroll.)
+const ScrollList = Animated.ScrollView;
 
 export const HEADER_HEIGHT = 52;
 

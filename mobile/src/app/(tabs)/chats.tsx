@@ -1,9 +1,9 @@
 import { router } from "expo-router";
-import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { SwipeRow, type SwipeRowHandle } from "@/components/SwipeRow";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, TextInput, View } from "react-native";
-import Animated, { FadeInDown, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { shortTime } from "@shared/time";
 import { openProfile, prefetchProfile } from "@/lib/nav";
 import { queryClient } from "@/lib/query";
@@ -20,6 +20,8 @@ import { haptic } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
 import { LoadError } from "@/components/LoadError";
 import { PersonRow } from "@/components/PersonRow";
+import { Button } from "@/components/Button";
+import { answerInvite, groupActivity, groupPreview, useGroupChats, type GroupChat } from "@/lib/group-chats";
 import { PressableScale } from "@/components/PressableScale";
 import { Screen } from "@/components/Screen";
 import { Sheet } from "@/components/Sheet";
@@ -67,6 +69,10 @@ export default function Chats() {
     const i = pinnedChats.indexOf(id);
     return i < 0 ? Infinity : i;
   };
+  const groupChats = useGroupChats(me);
+  const invites = groupChats.data?.invites ?? [];
+  const term = query.trim().toLowerCase();
+  const groups = (groupChats.data?.chats ?? []).filter((g) => (term ? g.name.toLowerCase().includes(term) : !showArchived));
   const archived = (chats.data ?? []).filter((c) => archivedChats.includes(c.person.id));
   const list = (chats.data ?? [])
     // Archived chats live under Archived (a search finds them anywhere).
@@ -75,6 +81,20 @@ export default function Chats() {
     .map((c, i) => ({ c, i }))
     .sort((a, b) => pinRank(a.c.person.id) - pinRank(b.c.person.id) || a.i - b.i)
     .map(({ c }) => c);
+  // Group chats sit among your chats by when they were last active; pinned chats stay on top.
+  const merged: ({ kind: "dm"; c: Conversation } | { kind: "group"; g: GroupChat })[] = [];
+  {
+    const pinned = list.filter((c) => pinnedChats.includes(c.person.id));
+    const rest = list.filter((c) => !pinnedChats.includes(c.person.id));
+    const gs = [...groups].sort((a, b) => (groupActivity(b) > groupActivity(a) ? 1 : -1));
+    pinned.forEach((c) => merged.push({ kind: "dm", c }));
+    let gi = 0;
+    for (const c of rest) {
+      while (gi < gs.length && groupActivity(gs[gi]) > (c.last.created_at ?? "")) merged.push({ kind: "group", g: gs[gi++] });
+      merged.push({ kind: "dm", c });
+    }
+    while (gi < gs.length) merged.push({ kind: "group", g: gs[gi++] });
+  }
 
   return (
     <Screen
@@ -121,6 +141,42 @@ export default function Chats() {
           )}
         </PressableScale>
       )}
+      {!term &&
+        !showArchived &&
+        invites.map((inv) => (
+          <View key={`inv-${inv.id}`} style={[styles.row, { paddingVertical: 10 }]}>
+            <Avatar uri={inv.image} name={inv.name} size={52} />
+            <View style={styles.middle}>
+              <Text variant="name" numberOfLines={1}>
+                {inv.name}
+              </Text>
+              <Text variant="second" tone="muted" numberOfLines={1}>
+                {inv.invitedBy ? `${inv.invitedBy.split(" ")[0]} invited you to this group` : "You're invited to this group"}
+              </Text>
+            </View>
+            <Button
+              label="Join"
+              onPress={() =>
+                answerInvite(inv.id, true)
+                  .then(() => {
+                    qc.invalidateQueries({ queryKey: ["group-chats", me] });
+                    router.push({ pathname: "/group-chat/[id]", params: { id: inv.id } });
+                  })
+                  .catch((e) => toast.show(friendlyError(e), "error"))
+              }
+            />
+            <IconButton
+              icon="X"
+              label="Decline invite"
+              variant="plain"
+              onPress={() =>
+                answerInvite(inv.id, false)
+                  .then(() => qc.invalidateQueries({ queryKey: ["group-chats", me] }))
+                  .catch((e) => toast.show(friendlyError(e), "error"))
+              }
+            />
+          </View>
+        ))}
       {chats.isLoading ? (
         <View style={{ paddingHorizontal: space.page, gap: 18, paddingTop: 10 }}>
           {[0, 1, 2, 3, 4].map((i) => (
@@ -135,7 +191,7 @@ export default function Chats() {
         </View>
       ) : chats.isError ? (
         <LoadError onRetry={() => chats.refetch()} />
-      ) : list.length === 0 ? (
+      ) : merged.length === 0 && !invites.length ? (
         <EmptyState
           icon="MessageCircle"
           title={query ? "No chats match" : showArchived ? "No archived chats" : "No chats yet"}
@@ -149,25 +205,31 @@ export default function Chats() {
           action={query || showArchived ? undefined : { label: "Start a chat", onPress: () => setPicking(true) }}
         />
       ) : (
-        list.map((c, i) => (
-          <Row
-            key={c.person.id}
-            c={c}
-            me={me!}
-            index={i}
-            typing={typing[c.person.id]?.kind ?? null}
-            pinned={pinnedChats.includes(c.person.id)}
-            muted={mutes.data?.has(c.person.id) ?? false}
-            onHold={() => {
-              haptic.select();
-              setHolding(c);
-            }}
-            archived={archivedChats.includes(c.person.id)}
-            onArchive={() => setArchived(c.person.id, !archivedChats.includes(c.person.id), toast)}
-            onDelete={() => deleteChat(c)}
-            draft={drafts[c.person.id]?.text?.trim() || (drafts[c.person.id]?.voice ? "🎤 Voice message" : undefined)}
-          />
-        ))
+        merged.map((e, i) =>
+          e.kind === "group" ? (
+            <GroupRow key={`g-${e.g.id}`} g={e.g} me={me!} />
+          ) : (
+            ((c) => (
+              <Row
+                key={c.person.id}
+                c={c}
+                me={me!}
+                index={i}
+                typing={typing[c.person.id]?.kind ?? null}
+                pinned={pinnedChats.includes(c.person.id)}
+                muted={mutes.data?.has(c.person.id) ?? false}
+                onHold={() => {
+                  haptic.select();
+                  setHolding(c);
+                }}
+                archived={archivedChats.includes(c.person.id)}
+                onArchive={() => setArchived(c.person.id, !archivedChats.includes(c.person.id), toast)}
+                onDelete={() => deleteChat(c)}
+                draft={drafts[c.person.id]?.text?.trim() || (drafts[c.person.id]?.voice ? "🎤 Voice message" : undefined)}
+              />
+            ))(e.c)
+          )
+        )
       )}
       <NewChat open={picking} onClose={() => setPicking(false)} />
       <ChatActions
@@ -222,25 +284,19 @@ function Row({
 }) {
   const { colors } = useTheme();
   const marked = usePrefs().markedUnread.includes(c.person.id);
-  const swipe = useRef<SwipeableMethods>(null);
+  const swipe = useRef<SwipeRowHandle>(null);
   const unread = c.unread > 0 || marked;
   const mine = c.last.sender_id === me;
   // Your own name for them, if you gave them one in the chat's menu.
   const name = usePrefs().nicknames[c.person.id] || c.person.full_name;
   return (
     <Animated.View entering={FadeInDown.delay(stagger(index)).duration(340).easing(ease.out)}>
-      <Swipeable
+      <SwipeRow
         ref={swipe}
-        friction={1.6}
-        rightThreshold={40}
-        // Only a clear sideways drag opens the buttons, so scrolling up and down stays smooth.
-        dragOffsetFromLeft={24}
-        dragOffsetFromRight={-24}
-        overshootRight={false}
-        // The row covers its buttons until you swipe; without a background they showed through.
-        childrenContainerStyle={{ backgroundColor: colors.background }}
-        renderRightActions={(progress) => (
-          <SwipeActions progress={progress}>
+        actionsWidth={164}
+        background={colors.background}
+        actions={
+          <>
             <PressableScale
               scaleTo={0.96}
               accessibilityRole="button"
@@ -269,81 +325,87 @@ function Row({
                 Delete
               </Text>
             </PressableScale>
-          </SwipeActions>
-        )}
-      >
-      <PressableScale
-        scaleTo={0.985}
-        accessibilityRole="button"
-        accessibilityLabel={`${c.person.full_name}${unread ? `, ${c.unread} unread` : ""}`}
-        // The chat starts loading as your finger touches it.
-        onPressIn={() => prefetchThreads(queryClient, me, [c.person.id]).catch(() => {})}
-        onPress={() => {
-          router.push({ pathname: "/chat/[id]", params: { id: c.person.id } });
-        }}
-        onLongPress={onHold}
-        delayLongPress={350}
-        style={styles.row}
+          </>
+        }
       >
         <PressableScale
-          scaleTo={0.94}
-          accessibilityLabel={`${c.person.full_name}'s profile`}
-          onPressIn={() => prefetchProfile(c.person.id)}
-          onPress={() => openProfile(c.person.id)}
+          scaleTo={0.985}
+          accessibilityRole="button"
+          accessibilityLabel={`${c.person.full_name}${unread ? `, ${c.unread} unread` : ""}`}
+          // The chat starts loading as your finger touches it.
+          onPressIn={() => prefetchThreads(queryClient, me, [c.person.id]).catch(() => {})}
+          onPress={() => {
+            router.push({ pathname: "/chat/[id]", params: { id: c.person.id } });
+          }}
+          onLongPress={onHold}
+          delayLongPress={350}
+          style={styles.row}
         >
-          <Avatar uri={c.person.avatar_url} name={c.person.full_name} size={52} online={!!c.online} />
-        </PressableScale>
-        <View style={styles.middle}>
-          <Text variant="name" numberOfLines={1} style={unread ? { fontFamily: fonts.sansBold } : undefined}>
-            {name}
-          </Text>
-          <View style={styles.lastRow}>
-            {!typing && draft ? (
-              <Text variant="second" numberOfLines={1} style={{ flexShrink: 1 }} tone="muted">
-                <Text variant="second" style={{ fontFamily: fonts.sansSemiBold }} color={colors.primary}>
-                  Draft:{" "}
-                </Text>
-                {draft.replace(/\s+/g, " ")}
-              </Text>
-            ) : (
-              <>
-                {mine && !c.last.deleted_at && <Ticks read={!!c.last.read} delivered={!!c.last.delivered_at} />}
-                <Text
-                  variant="second"
-                  numberOfLines={1}
-                  style={[
-                    { flexShrink: 1 },
-                    unread ? { fontFamily: fonts.sansSemiBold, color: colors.foreground } : null,
-                    typing ? { color: colors.primary, fontFamily: fonts.sansMedium } : null,
-                  ]}
-                  tone="muted"
-                >
-                  {typing === "recording" ? "recording audio…" : typing === "choosing" ? "choosing a photo…" : typing ? "typing…" : preview(c.last, me)}
-                </Text>
-              </>
-            )}
-          </View>
-        </View>
-        <View style={styles.right}>
-          <Text variant="second" tone={unread ? "primary" : "muted"} style={{ fontSize: 12 }}>
-            {shortTime(c.last.created_at)}
-          </Text>
-          <View style={styles.marks}>
-            {muted && <Icon name="BellOff" size={14} color={colors.mutedForeground} />}
-            {pinned && <Icon name="Pin" size={14} color={colors.mutedForeground} />}
-            {unread && (
-              <View style={[styles.badge, { backgroundColor: colors.primary }, !c.unread && styles.dot]}>
-                {c.unread > 0 && (
-                  <Text style={styles.badgeText} color={colors.primaryForeground}>
-                    {c.unread > 99 ? "99+" : c.unread}
+          <PressableScale
+            scaleTo={0.94}
+            accessibilityLabel={`${c.person.full_name}'s profile`}
+            onPressIn={() => prefetchProfile(c.person.id)}
+            onPress={() => openProfile(c.person.id)}
+          >
+            <Avatar uri={c.person.avatar_url} name={c.person.full_name} size={52} online={!!c.online} />
+          </PressableScale>
+          <View style={styles.middle}>
+            <Text variant="name" numberOfLines={1} style={unread ? { fontFamily: fonts.sansBold } : undefined}>
+              {name}
+            </Text>
+            <View style={styles.lastRow}>
+              {!typing && draft ? (
+                <Text variant="second" numberOfLines={1} style={{ flexShrink: 1 }} tone="muted">
+                  <Text variant="second" style={{ fontFamily: fonts.sansSemiBold }} color={colors.primary}>
+                    Draft:{" "}
                   </Text>
-                )}
-              </View>
-            )}
+                  {draft.replace(/\s+/g, " ")}
+                </Text>
+              ) : (
+                <>
+                  {mine && !c.last.deleted_at && <Ticks read={!!c.last.read} delivered={!!c.last.delivered_at} />}
+                  <Text
+                    variant="second"
+                    numberOfLines={1}
+                    style={[
+                      { flexShrink: 1 },
+                      unread ? { fontFamily: fonts.sansSemiBold, color: colors.foreground } : null,
+                      typing ? { color: colors.primary, fontFamily: fonts.sansMedium } : null,
+                    ]}
+                    tone="muted"
+                  >
+                    {typing === "recording"
+                      ? "recording audio…"
+                      : typing === "choosing"
+                        ? "choosing a photo…"
+                        : typing
+                          ? "typing…"
+                          : preview(c.last, me)}
+                  </Text>
+                </>
+              )}
+            </View>
           </View>
-        </View>
-      </PressableScale>
-      </Swipeable>
+          <View style={styles.right}>
+            <Text variant="second" tone={unread ? "primary" : "muted"} style={{ fontSize: 12 }}>
+              {shortTime(c.last.created_at)}
+            </Text>
+            <View style={styles.marks}>
+              {muted && <Icon name="BellOff" size={14} color={colors.mutedForeground} />}
+              {pinned && <Icon name="Pin" size={14} color={colors.mutedForeground} />}
+              {unread && (
+                <View style={[styles.badge, { backgroundColor: colors.primary }, !c.unread && styles.dot]}>
+                  {c.unread > 0 && (
+                    <Text style={styles.badgeText} color={colors.primaryForeground}>
+                      {c.unread > 99 ? "99+" : c.unread}
+                    </Text>
+                  )}
+                </View>
+              )}
+            </View>
+          </View>
+        </PressableScale>
+      </SwipeRow>
     </Animated.View>
   );
 }
@@ -371,7 +433,9 @@ function useDeleteChat(me: string | null) {
     if (error) {
       qc.setQueryData(["chats", me], before);
       return toast.show(
-        /hide_chat|schema cache|function/i.test(error.message) ? "Deleting chats needs Update 23's database change first." : friendlyError(error),
+        /hide_chat|schema cache|function/i.test(error.message)
+          ? "Deleting chats needs Update 23's database change first."
+          : friendlyError(error),
         "error"
       );
     }
@@ -392,7 +456,14 @@ function setArchived(id: string, on: boolean, toast: ReturnType<typeof useToast>
   setPref("archivedChats", on ? [...list, id] : list);
   if (on)
     toast.show("Chat archived", "default", {
-      action: { label: "Undo", onPress: () => setPref("archivedChats", getPrefs().archivedChats.filter((x) => x !== id)) },
+      action: {
+        label: "Undo",
+        onPress: () =>
+          setPref(
+            "archivedChats",
+            getPrefs().archivedChats.filter((x) => x !== id)
+          ),
+      },
     });
   else toast.show("Chat unarchived");
 }
@@ -518,6 +589,54 @@ function ChatActions({
   );
 }
 
+/** A group chat on the Chats list: its photo, name, latest message (with who sent it) and new count. */
+function GroupRow({ g, me }: { g: GroupChat; me: string }) {
+  const { colors } = useTheme();
+  const unread = g.unread > 0;
+  return (
+    <PressableScale
+      scaleTo={0.985}
+      accessibilityRole="button"
+      accessibilityLabel={`${g.name}${unread ? `, ${g.unread} new` : ""}`}
+      onPress={() => router.push({ pathname: "/group-chat/[id]", params: { id: g.id } })}
+      style={styles.row}
+    >
+      <Avatar uri={g.image} name={g.name} size={52} />
+      <View style={styles.middle}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <Text variant="name" numberOfLines={1} style={[{ flexShrink: 1 }, unread ? { fontFamily: fonts.sansBold } : null]}>
+            {g.name}
+          </Text>
+          <Icon name="Users" size={13} color={colors.mutedForeground} />
+        </View>
+        <Text
+          variant="second"
+          numberOfLines={1}
+          tone="muted"
+          style={unread ? { fontFamily: fonts.sansSemiBold, color: colors.foreground } : undefined}
+        >
+          {groupPreview(g, me)}
+        </Text>
+      </View>
+      <View style={styles.right}>
+        <Text variant="second" tone={unread ? "primary" : "muted"} style={{ fontSize: 12 }}>
+          {g.last ? shortTime(g.last.created_at) : ""}
+        </Text>
+        <View style={styles.marks}>
+          {g.muted && <Icon name="BellOff" size={14} color={colors.mutedForeground} />}
+          {unread && (
+            <View style={[styles.badge, { backgroundColor: colors.primary }]}>
+              <Text style={styles.badgeText} color={colors.primaryForeground}>
+                {g.unread > 99 ? "99+" : g.unread}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+    </PressableScale>
+  );
+}
+
 function NewChat({ open, onClose }: { open: boolean; onClose: () => void }) {
   const me = useUserId();
   const friends = useFriends(open ? me : null);
@@ -526,6 +645,15 @@ function NewChat({ open, onClose }: { open: boolean; onClose: () => void }) {
       <Text variant="sectionTitle" style={{ textAlign: "center", marginBottom: 8 }}>
         New chat
       </Text>
+      <PersonRow
+        name="New group"
+        second="A chat with several friends"
+        avatar={null}
+        onPress={() => {
+          onClose();
+          router.push("/group-chat-new");
+        }}
+      />
       {friends.isLoading ? null : (friends.data ?? []).length === 0 ? (
         <EmptyState icon="Users" title="No friends yet" body="Once you and someone are friends, you can message them here." />
       ) : (
@@ -568,13 +696,6 @@ const styles = StyleSheet.create({
   marks: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 20 },
   action: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 13 },
   archiveIcon: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center" },
-  swipeActions: { flexDirection: "row" },
   swipeBtn: { width: 82, alignItems: "center", justifyContent: "center", gap: 4 },
   swipeText: { fontFamily: fonts.sansSemiBold, fontSize: 12 },
 });
-
-/** A row's Archive and Delete, hidden until the row actually moves, so they never flash as Chats opens. */
-function SwipeActions({ progress, children }: { progress: SharedValue<number>; children: ReactNode }) {
-  const style = useAnimatedStyle(() => ({ opacity: progress.value > 0.01 ? 1 : 0 }));
-  return <Animated.View style={[styles.swipeActions, style]}>{children}</Animated.View>;
-}

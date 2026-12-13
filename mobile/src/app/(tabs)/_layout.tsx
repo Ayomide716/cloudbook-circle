@@ -8,6 +8,7 @@ import { GlassTabBar, type TabName } from "@/components/GlassTabBar";
 import { TabBarContext } from "@/components/TabBarContext";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { useUnreadChats } from "@/lib/app-badge";
+import { useGroupChatsData } from "@/lib/group-chats";
 import { usePipMode } from "@/lib/pip";
 import { useTheme } from "@/theme/ThemeProvider";
 import { duration } from "@/theme/tokens";
@@ -49,7 +50,9 @@ function Bar({
   const active = names.find((n) => getTrigger(n)?.isFocused) ?? "home";
   usePathname(); // re-render when the tab changes
   const me = useMyProfile().data;
-  const unreadChats = useUnreadChats(useUserId() ?? null).data ?? 0;
+  const uid = useUserId() ?? null;
+  const unreadGroups = (useGroupChatsData(uid).data?.chats ?? []).filter((g) => g.unread > 0 && !g.muted).length;
+  const unreadChats = (useUnreadChats(uid).data ?? 0) + unreadGroups;
   // In the small floating window only the video shows.
   if (usePipMode()) return null;
   return (

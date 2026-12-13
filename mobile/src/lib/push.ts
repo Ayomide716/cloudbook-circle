@@ -44,6 +44,7 @@ export function routeFor(url: string | undefined | null): Href | null {
   const [path, query = ""] = url.split("?");
   const q = new URLSearchParams(query);
   if (path === "/messages" && q.get("user")) return { pathname: "/chat/[id]", params: { id: q.get("user")! } };
+  if (path === "/messages" && q.get("group")) return { pathname: "/group-chat/[id]", params: { id: q.get("group")! } };
   if (path === "/messages") return "/chats";
   const post = path.match(/^\/post\/([\w-]+)$/);
   const comments = q.get("comments");

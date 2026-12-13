@@ -17,6 +17,7 @@ import { haptic } from "@/lib/haptics";
 import { fonts } from "@/theme/tokens";
 import { clearPipVideo, pipShape, setPipVideo, usePipMode, usePipPlayback } from "@/lib/pip";
 import { nativeCalls } from "../../../modules/ember-calls";
+import { setPlayer } from "@/lib/player-safe";
 import { Text } from "../Text";
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75] as const;
@@ -191,7 +192,7 @@ export function EmberPlayer({ player, title, width, height, corner, startAt = 0,
   const nextSpeed = () => {
     const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
     setSpeed(next);
-    player.playbackRate = next;
+    setPlayer(player, "playbackRate", next);
     poke();
   };
 
