@@ -138,6 +138,8 @@ type SheetProps = {
   onClose: () => void;
   /** Send these now, with a caption and in HD or not. */
   onSend: (items: AttachItem[], caption: string, hd: boolean) => void;
+  /** One photo or video from the phone's gallery: the preview (HD, caption, trim) before it sends. */
+  onPreview?: (item: AttachItem) => void;
   /** A document picked from the phone's files. */
   onDocument: (doc: PickedDoc) => void;
   onCamera: () => void;
@@ -152,7 +154,7 @@ export type PickedDoc = { uri: string; name: string; size: number; type: string 
 
 /** What Ember lets you send as a document: office files, PDFs, text and zips, as on the web. */
 
-export function AttachSheet({ open, onClose, onSend, onDocument, onCamera, onLocation, onContact, onPoll, to }: SheetProps) {
+export function AttachSheet({ open, onClose, onSend, onPreview, onDocument, onCamera, onLocation, onContact, onPoll, to }: SheetProps) {
   const { colors } = useTheme();
   const toast = useToast();
   const prefs = usePrefs();
@@ -202,6 +204,8 @@ export function AttachSheet({ open, onClose, onSend, onDocument, onCamera, onLoc
       onPress: () =>
         phonePicker().then((items) => {
           if (!items?.length) return;
+          // One picked: the preview first, with HD and a caption, as on WhatsApp.
+          if (items.length === 1 && onPreview) return close(() => onPreview(items[0]));
           onClose();
           onSend(items, "", hd);
         }),

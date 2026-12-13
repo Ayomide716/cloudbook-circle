@@ -13,7 +13,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.lang.ref.WeakReference
 
 class EmberCallsModule : Module() {
-  private var listening = false
+  /** The screens are listening for call actions (set once they ask for a pending one). */
+  @Volatile private var actionsReady = false
 
   companion object {
     @Volatile private var instance: EmberCallsModule? = null
@@ -22,20 +23,30 @@ class EmberCallsModule : Module() {
     var activity: WeakReference<Activity>? = null
     var pipEnabled = false
     var pipAspect = Rational(9, 16)
+    /** Ember is on screen (resumed). Calls ring in the app then, as a notification otherwise. */
+    @Volatile var foreground = false
+    /** The buttons in the floating window: "play", "pause", "hangup", "mute", "unmute". */
+    var pipActions: List<String> = emptyList()
 
     fun deliver(action: String, payload: String) {
       val event = mapOf("action" to action, "payload" to payload)
       val module = instance
-      if (module != null && module.listening) module.sendEvent("onCallAction", event) else pending = event
+      if (module != null && module.actionsReady) module.sendEvent("onCallAction", event) else pending = event
     }
 
     fun pictureInPicture(active: Boolean) {
-      instance?.takeIf { it.listening }?.sendEvent("onPictureInPicture", mapOf("active" to active))
+      instance?.sendEvent("onPictureInPicture", mapOf("active" to active))
+    }
+
+    fun pipAction(action: String) {
+      instance?.sendEvent("onPipAction", mapOf("action" to action))
     }
 
     fun pipParams(): PictureInPictureParams? {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
       val b = PictureInPictureParams.Builder().setAspectRatio(pipAspect)
+      val ctx = activity?.get()
+      if (ctx != null) b.setActions(PipActionReceiver.actions(ctx, pipActions))
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(pipEnabled).setSeamlessResizeEnabled(true)
       return b.build()
     }
@@ -50,14 +61,13 @@ class EmberCallsModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("EmberCalls")
-    Events("onCallAction", "onPictureInPicture")
+    Events("onCallAction", "onPictureInPicture", "onPipAction")
 
     OnCreate { instance = this@EmberCallsModule }
     OnDestroy { if (instance === this@EmberCallsModule) instance = null }
-    OnStartObserving { listening = true }
-    OnStopObserving { listening = false }
 
     Function("takePendingAction") {
+      actionsReady = true
       val p = pending
       pending = null
       p
@@ -95,6 +105,12 @@ class EmberCallsModule : Module() {
         val r = (width.toDouble() / height).coerceIn(0.42, 2.38)
         pipAspect = Rational((r * 1000).toInt(), 1000)
       }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) onUi { a -> pipParams()?.let { runCatching { a.setPictureInPictureParams(it) } } }
+    }
+
+    /** The floating window's buttons, from the screen that's showing (a video, or a call). */
+    Function("setPipActions") { actions: List<String> ->
+      pipActions = actions.take(3)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) onUi { a -> pipParams()?.let { runCatching { a.setPictureInPictureParams(it) } } }
     }
 

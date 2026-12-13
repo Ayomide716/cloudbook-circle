@@ -1,7 +1,8 @@
 import { useEvent } from "expo";
 import { localVideoFor } from "@/lib/local-videos";
 import { useClosesMini } from "@/lib/mini-player";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { VideoView } from "expo-video";
+import { useVideoPlayer } from "@/lib/video-player";
 import { useEffect, useId, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/components/Text";
@@ -35,6 +36,12 @@ export function ChatVideo({
   const local = localVideoFor(uri) ?? (uri.startsWith("file:") ? uri : null);
   const player = useVideoPlayer(waiting ? null : local ?? { uri, useCaching: true }, (p) => {
     p.loop = false;
+    // A chat can hold many videos, each loading ahead: a small buffer each keeps memory low.
+    try {
+      p.bufferOptions = { maxBufferBytes: 4 * 1024 * 1024, preferredForwardBufferDuration: 4, minBufferForPlayback: 1 };
+    } catch {
+      // Keeps the usual buffer.
+    }
   });
   useClosesMini(player);
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });

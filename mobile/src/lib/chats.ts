@@ -3,7 +3,6 @@
  * a conversation (newest 50, older on scroll), sending words and photos, read ticks and
  * "typing…" (presence in a room per pair, plus a small inbox channel for the list).
  */
-import { rememberLocalVideo } from "./local-videos";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -553,7 +552,6 @@ export function useThread(me: string, other: string) {
           }
         }
         playSound("send");
-        if (upload && image_url && fields.image_url && /\.(mp4|mov|m4v|webm|3gp)(\?|$)/i.test(image_url)) rememberLocalVideo(image_url, fields.image_url);
         jobs.current.delete(local);
         doneSending(me, other, local);
         setMessages((prev) =>

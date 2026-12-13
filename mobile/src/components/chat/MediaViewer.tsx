@@ -6,7 +6,7 @@
  */
 import { Image } from "expo-image";
 import { useClosesMini } from "@/lib/mini-player";
-import { useVideoPlayer } from "expo-video";
+import { useVideoPlayer } from "@/lib/video-player";
 import { EmberPlayer } from "@/components/video/EmberPlayer";
 import { localVideoFor } from "@/lib/local-videos";
 import { useEffect, useState } from "react";

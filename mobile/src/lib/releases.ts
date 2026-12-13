@@ -2,11 +2,20 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 26;
+export const CURRENT_UPDATE = 27;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 27,
+    date: "Dec 13, 2026",
+    title: "Videos without crashes, and a preview before sending",
+    highlights: [
+      "Playing a video you just sent no longer closes Ember",
+      "A photo or video picked from your gallery opens a preview with HD, a caption and Send",
+    ],
+  },
   {
     update: 26,
     date: "Dec 13, 2026",

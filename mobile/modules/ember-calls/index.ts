@@ -12,10 +12,12 @@ type Native = {
   setHeadsetButtons?(on: boolean): void;
   setAutoPictureInPicture(enabled: boolean, width: number, height: number): void;
   enterPictureInPicture(): void;
+  setPipActions?(actions: string[]): void;
   canRingFullScreen(): boolean;
   openFullScreenSettings(): void;
   addListener(event: "onCallAction", fn: (a: Action) => void): EventSubscription;
   addListener(event: "onPictureInPicture", fn: (e: { active: boolean }) => void): EventSubscription;
+  addListener(event: "onPipAction", fn: (e: { action: PipAction }) => void): EventSubscription;
 };
 
 /** Ember's own Android call module (calls like WhatsApp). Missing on the web and in Expo Go. */
@@ -30,7 +32,10 @@ const safe = <T>(run: () => T, fallback: T): T => {
 };
 
 export type CallAction = Action;
-const PIP_ON = false;
+// The floating window came back with the APK that added its buttons (setPipActions): on the
+// earlier APK it didn't show cleanly, so it stays off there.
+const PIP_ON = !!native?.setPipActions;
+export type PipAction = "play" | "pause" | "hangup" | "mute" | "unmute";
 
 export const nativeCalls = {
   available: !!native,
@@ -51,6 +56,10 @@ export const nativeCalls = {
   autoPip: (enabled: boolean, width = 9, height = 16) =>
     safe(() => native?.setAutoPictureInPicture(PIP_ON && enabled, width, height), undefined),
   enterPip: () => safe(() => (PIP_ON ? native?.enterPictureInPicture() : undefined), undefined),
+  pipAvailable: PIP_ON,
+  /** The floating window's buttons for what's showing now (up to three). */
+  pipActions: (actions: PipAction[]) => safe(() => native?.setPipActions?.(actions), undefined),
+  onPipAction: (fn: (a: PipAction) => void) => native?.addListener("onPipAction", (e) => fn(e.action)) ?? { remove() {} },
   canRingFullScreen: () => safe(() => native?.canRingFullScreen() ?? true, true),
   openFullScreenSettings: () => safe(() => native?.openFullScreenSettings(), undefined),
   onAction: (fn: (a: Action) => void) => native?.addListener("onCallAction", fn) ?? { remove() {} },

@@ -1,6 +1,7 @@
 import { useEvent } from "expo";
 import { setPlayer } from "@/lib/player-safe";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { VideoView } from "expo-video";
+import { useVideoPlayer } from "@/lib/video-player";
 import { nativeCalls } from "../../../modules/ember-calls";
 import { noteWatching } from "@/lib/mini-player";
 import { usePipMode } from "@/lib/pip";

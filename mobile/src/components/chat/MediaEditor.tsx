@@ -4,7 +4,8 @@
  * with who it's going to.
  */
 import { Image } from "expo-image";
-import { useVideoPlayer, VideoView, type VideoThumbnail } from "expo-video";
+import { VideoView, type VideoThumbnail } from "expo-video";
+import { useVideoPlayer } from "@/lib/video-player";
 import * as FS from "expo-file-system/legacy";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";

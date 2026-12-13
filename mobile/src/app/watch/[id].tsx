@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useClosesMini } from "@/lib/mini-player";
 import { router, useLocalSearchParams } from "expo-router";
-import { useVideoPlayer } from "expo-video";
+import { useVideoPlayer } from "@/lib/video-player";
 import { EmberPlayer } from "@/components/video/EmberPlayer";
 import { resumeAt, saveProgress } from "@/lib/watch-progress";
 import { useEffect, useState } from "react";

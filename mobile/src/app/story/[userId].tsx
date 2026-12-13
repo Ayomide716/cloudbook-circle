@@ -7,7 +7,8 @@ import { smallPhoto } from "@shared/photo-sizes";
 import { localOf } from "@/lib/media";
 import { onMobileData } from "@/lib/data-saver";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { VideoView } from "expo-video";
+import { useVideoPlayer } from "@/lib/video-player";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,

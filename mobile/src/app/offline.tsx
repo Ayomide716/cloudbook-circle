@@ -1,7 +1,7 @@
 import { useEvent } from "expo";
 import { useClosesMini } from "@/lib/mini-player";
 import { Image } from "expo-image";
-import { useVideoPlayer } from "expo-video";
+import { useVideoPlayer } from "@/lib/video-player";
 import { useState } from "react";
 import { Modal, StyleSheet, View } from "react-native";
 import { EmberPlayer } from "@/components/video/EmberPlayer";

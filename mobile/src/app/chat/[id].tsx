@@ -66,6 +66,7 @@ import { describeCall, useChatCalls, type CallLog } from "@/lib/calls/history";
 import { openViewOnce, usePerson, useThread, useTyping, viewOnceKind, type Message } from "@/lib/chats";
 import { preparePhoto, uploadMedia, uploadPhoto } from "@/lib/media";
 import { compressVideo } from "../../../modules/ember-media";
+import { rememberLocalVideo } from "@/lib/local-videos";
 import * as FS from "expo-file-system/legacy";
 import { setUploadStage } from "@/lib/upload-progress";
 
@@ -579,9 +580,12 @@ export default function Chat() {
                   throw new Error("Too big");
                 }
                 setUploadStage(p.uri, { phase: "sending", pct: 0 });
-                return await uploadMedia("chat-images", file, file === p.uri ? (p.mime ?? "video/mp4") : "video/mp4", (pct) =>
+                const url = await uploadMedia("chat-images", file, file === p.uri ? (p.mime ?? "video/mp4") : "video/mp4", (pct) =>
                   setUploadStage(p.uri, { phase: "sending", pct })
                 );
+                // It plays from the copy that was sent (the smaller one, unless HD), straight away.
+                rememberLocalVideo(url, file);
+                return url;
               } finally {
                 setUploadStage(p.uri, null);
               }
@@ -1522,6 +1526,7 @@ export default function Chat() {
         open={attach}
         onClose={() => setAttach(false)}
         onSend={(items, caption, hd) => sendAttach({ items, caption, hd, once: false })}
+        onPreview={(item) => setEditing2(item)}
         onDocument={sendDocument}
         onCamera={() => setCamera(true)}
         onLocation={() => setTimeout(() => setLocating(true), 250)}

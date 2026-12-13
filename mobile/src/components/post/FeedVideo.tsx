@@ -1,7 +1,8 @@
 import { useEvent } from "expo";
 import { setPlayer } from "@/lib/player-safe";
 import { router } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { VideoView } from "expo-video";
+import { useVideoPlayer } from "@/lib/video-player";
 import { playable } from "@/lib/offline";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";

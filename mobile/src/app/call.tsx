@@ -74,10 +74,20 @@ function CallView({ call, s }: { call: ActiveCall; s: NonNullable<ReturnType<typ
   // Leaving Ember during a video call shrinks it into a small floating window, like WhatsApp.
   const pip = usePipMode();
   useEffect(() => {
-    if (!s.video) return;
-    nativeCalls.autoPip(true, 9, 16);
-    return () => nativeCalls.autoPip(false);
-  }, [s.video]);
+    // A voice call gets the window too, on the APK that has its buttons (Mute, Hang up).
+    if (!s.video && !nativeCalls.pipAvailable) return;
+    nativeCalls.autoPip(true, s.video ? 9 : 1, s.video ? 16 : 1);
+    nativeCalls.pipActions([s.mic ? "mute" : "unmute", "hangup"]);
+    const sub = nativeCalls.onPipAction((a) => {
+      if (a === "mute" || a === "unmute") s.toggleMic();
+    });
+    return () => {
+      sub.remove();
+      nativeCalls.autoPip(false);
+      nativeCalls.pipActions([]);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.video, s.mic]);
   const [routesOpen, setRoutesOpen] = useState(false);
   // A voice call can turn into a video call, so what shows follows the call, not how it started.
   const remoteVideo = s.video && !!s.remote && (s.remoteMedia.video || s.remoteMedia.screen);

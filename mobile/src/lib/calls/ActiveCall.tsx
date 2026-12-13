@@ -9,6 +9,10 @@ import { AppState, StyleSheet, View } from "react-native";
 import Animated, { SlideInUp } from "react-native-reanimated";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { PressableScale } from "@/components/PressableScale";
+import { Avatar } from "@/components/Avatar";
+import { Video } from "@/components/call/Video";
+import { usePipMode, usePipVideo } from "@/lib/pip";
+import { VideoView } from "expo-video";
 import { Text } from "@/components/Text";
 import { useMyProfile, useUserId } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
@@ -203,8 +207,66 @@ export function CallBarLayout({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The floating window (picture-in-picture) when you leave Ember: during a call, from any screen,
+ * it shows the other person with Mute and Hang up, like WhatsApp; otherwise a video from Ember's
+ * player shows alone in it with Play and Pause. The call screen and Reels draw their own.
+ */
+export function FloatingWindowLayer() {
+  const pip = usePipMode();
+  const video = usePipVideo();
+  const session = useActiveSession();
+  const path = usePathname();
+  const callHere = !!session && path !== "/call";
+  const isVideo = !!session?.s.video;
+  const mic = session?.s.mic;
+  const toggleMic = session?.s.toggleMic;
+  useEffect(() => {
+    if (!callHere || !nativeCalls.pipAvailable) return;
+    nativeCalls.autoPip(true, isVideo ? 9 : 1, isVideo ? 16 : 1);
+    nativeCalls.pipActions([mic ? "mute" : "unmute", "hangup"]);
+    const sub = nativeCalls.onPipAction((a) => {
+      if (a === "mute" || a === "unmute") toggleMic?.();
+    });
+    return () => {
+      sub.remove();
+      nativeCalls.autoPip(false);
+      nativeCalls.pipActions([]);
+    };
+  }, [callHere, isVideo, mic, toggleMic]);
+  if (!pip) return null;
+  if (session && callHere) {
+    const { call, s } = session;
+    const remoteVideo = s.video && !!s.remote && (s.remoteMedia.video || s.remoteMedia.screen);
+    return (
+      <View style={[StyleSheet.absoluteFill, styles.window]}>
+        {remoteVideo ? (
+          <Video stream={s.remote!} style={StyleSheet.absoluteFill} />
+        ) : (
+          <View style={styles.windowCenter}>
+            <Avatar uri={call.peer.avatar} name={call.peer.name} size={56} />
+            <Text color="#fff" style={styles.text} numberOfLines={1}>
+              {s.status === "connected" ? clock(s.seconds) : "Calling…"}
+            </Text>
+          </View>
+        )}
+      </View>
+    );
+  }
+  if (video && !session) {
+    return (
+      <View style={[StyleSheet.absoluteFill, styles.window]}>
+        <VideoView player={video.player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
+      </View>
+    );
+  }
+  return null;
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  window: { backgroundColor: "#000", zIndex: 100, elevation: 100 },
+  windowCenter: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
   wrap: { backgroundColor: "#22A06B" },
   bar: { height: 28, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16 },
   text: { fontFamily: fonts.sansSemiBold, fontSize: 13, flexShrink: 1 },

@@ -48,6 +48,16 @@ class CallActivityListener : ReactActivityLifecycleListener {
 
   override fun onResume(activity: Activity?) {
     if (activity != null) EmberCallsModule.activity = WeakReference(activity)
+    EmberCallsModule.foreground = true
+  }
+
+  override fun onPause(activity: Activity?) {
+    // In the floating window Ember is paused too, and a call should still ring as a notification.
+    EmberCallsModule.foreground = false
+  }
+
+  override fun onDestroy(activity: Activity?) {
+    EmberCallsModule.foreground = false
   }
 
   override fun onNewIntent(intent: Intent?): Boolean {

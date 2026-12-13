@@ -11,6 +11,13 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <application>
     <receiver android:name="expo.modules.embercalls.CallActionReceiver" android:exported="false" />
+    <receiver android:name="expo.modules.embercalls.PipActionReceiver" android:exported="false" />
+    <!-- Ahead of expo-notifications' own service (priority -1), so calls ring with Ember closed. -->
+    <service android:name="expo.modules.embercalls.EmberMessagingService" android:exported="false">
+      <intent-filter android:priority="10">
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
     <service
       android:name="expo.modules.embercalls.OngoingCallService"
       android:exported="false"

@@ -15,6 +15,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/icons/Icon";
 import { haptic } from "@/lib/haptics";
 import { fonts } from "@/theme/tokens";
+import { clearPipVideo, pipShape, setPipVideo, usePipMode, usePipPlayback } from "@/lib/pip";
+import { nativeCalls } from "../../../modules/ember-calls";
 import { Text } from "../Text";
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75] as const;
@@ -66,6 +68,32 @@ export function EmberPlayer({ player, title, width, height, corner, startAt = 0,
   const started = useRef(false);
 
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
+
+  // Leaving Ember while it plays shrinks it into the floating window, showing just the video in
+  // its own shape, with Play and Pause. The window borrows the video and hands it back after.
+  const pip = usePipMode();
+  const [ratio, setRatio] = useState<number | null>(null);
+  const [epoch, setEpoch] = useState(0);
+  useEffect(() => {
+    const sub = player.addListener("sourceLoad", ({ availableVideoTracks }) => {
+      const size = availableVideoTracks?.[0]?.size;
+      if (size?.width && size?.height) setRatio(size.width / size.height);
+    });
+    return () => sub.remove();
+  }, [player]);
+  useEffect(() => {
+    if (!isPlaying || !nativeCalls.pipAvailable) return;
+    const [pw, ph] = pipShape(ratio ?? 16 / 9);
+    setPipVideo({ player, ratio });
+    nativeCalls.autoPip(true, pw, ph);
+    return () => nativeCalls.autoPip(false);
+  }, [isPlaying, player, ratio]);
+  useEffect(() => () => clearPipVideo(player), [player]);
+  usePipPlayback(player, isPlaying, nativeCalls.pipAvailable);
+  useEffect(() => {
+    if (pip) setFull(false);
+    else setEpoch((e) => e + 1);
+  }, [pip]);
   const { status } = useEvent(player, "statusChange", { status: player.status });
   const { currentTime } = useEvent(player, "timeUpdate", {
     currentTime: player.currentTime,
@@ -190,7 +218,7 @@ export function EmberPlayer({ player, title, width, height, corner, startAt = 0,
 
   const view = (w: number, h: number, isFull: boolean) => (
     <View style={{ width: w, height: h, backgroundColor: "#000" }}>
-      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
+      {!pip && <VideoView key={epoch} player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />}
       <Pressable style={StyleSheet.absoluteFill} onPress={(e) => onTap(e, w)} accessibilityLabel={isPlaying ? "Video playing" : "Video paused"} />
 
       {(status === "loading" || (status === "idle" && !duration)) && (
