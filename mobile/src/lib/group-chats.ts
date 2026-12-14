@@ -127,7 +127,7 @@ export function useGroupChats(me: string | null) {
     if (!me) return;
     const refresh = () => qc.invalidateQueries({ queryKey: groupChatsKey(me) });
     const ch = supabase
-      .channel(`native-group-chats-${me}`)
+      .channel(`native-group-chats-${me}-${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "group_messages" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "group_members", filter: `user_id=eq.${me}` }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "group_invites", filter: `user_id=eq.${me}` }, refresh)
@@ -247,7 +247,7 @@ export function useGroupThread(groupId: string, me: string) {
       .catch(() => {})
       .finally(() => alive && setLoading(false));
     const ch = supabase
-      .channel(`native-group-thread-${groupId}`)
+      .channel(`native-group-thread-${groupId}-${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "group_messages", filter: `group_id=eq.${groupId}` }, (payload) => {
         if (payload.eventType === "DELETE") {
           const old = payload.old as { id?: string };

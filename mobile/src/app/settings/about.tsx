@@ -2,7 +2,7 @@
  * About Ember: which version and update you're on, a button to check for a newer one, what each
  * update brought (newest first) and what Ember does.
  */
-import Constants from "expo-constants";
+import * as Application from "expo-application";
 import * as Updates from "expo-updates";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -27,8 +27,10 @@ export default function About() {
   const { colors } = useTheme();
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<CheckResult | null>(null);
-  const version = Constants.expoConfig?.version ?? "1.0.0";
-  const build = Constants.expoConfig?.android?.versionCode;
+  // The installed app's own version: an over-the-air update carries the newest app.json, which can
+  // name an APK that isn't installed yet.
+  const version = Application.nativeApplicationVersion ?? "1.0.0";
+  const build = Application.nativeBuildVersion;
   const running = Updates.isEnabled && !Updates.isEmbeddedLaunch && Updates.updateId ? Updates.updateId.slice(0, 7) : null;
   const when = Updates.createdAt ? Updates.createdAt.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : null;
 

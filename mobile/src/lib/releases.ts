@@ -2,11 +2,20 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 29;
+export const CURRENT_UPDATE = 30;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 30,
+    date: "Dec 14, 2026",
+    title: "Group chats open reliably",
+    highlights: [
+      "Opening a group chat a second time no longer shows an error",
+      "About Ember shows the version of the app you have installed",
+    ],
+  },
   {
     update: 29,
     date: "Dec 13, 2026",
@@ -19,7 +28,7 @@ export const RELEASES: Release[] = [
       "Every reel shows on Reels again, yours included",
       "Tapping a reel on a profile opens that reel, with one sound",
       "Long menus stop partway up the screen and scroll inside",
-      "Voice notes keep playing in the background without closing Ember",
+      "With Ember 1.0.3: voice notes keep playing in the background",
     ],
   },
   {

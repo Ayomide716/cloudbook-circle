@@ -32,7 +32,7 @@ import { VisibilityChoice } from "@/components/BirthdayPicker";
 import { FRIENDS_VISIBILITY, saveMyFriendsVisibility, useMyFriendsVisibility, type FriendsVisibility } from "@/lib/people";
 import { playSound } from "@/lib/sounds";
 import { signOut } from "@/lib/push";
-import Constants from "expo-constants";
+import { appVersion } from "@/lib/app-version";
 import * as Updates from "expo-updates";
 import { checkForUpdate } from "@/lib/updates";
 import { CURRENT_UPDATE } from "@/lib/releases";
@@ -319,7 +319,7 @@ export default function Settings() {
         <Row
           icon="Info"
           label="About Ember and what's new"
-          second={`Update ${CURRENT_UPDATE} · version ${Constants.expoConfig?.version ?? ""}`}
+          second={`Update ${CURRENT_UPDATE} · version ${appVersion()}`}
           onPress={() => router.push("/settings/about")}
         />
       </Group>
@@ -404,7 +404,7 @@ function AppVersion() {
   const update = Updates.isEnabled && !Updates.isEmbeddedLaunch && Updates.updateId ? ` · ${Updates.updateId.slice(0, 7)}` : "";
   return (
     <Text variant="second" tone="muted" style={{ textAlign: "center", paddingVertical: 18 }}>
-      Ember {Constants.expoConfig?.version ?? ""} · update {CURRENT_UPDATE}
+      Ember {appVersion()} · update {CURRENT_UPDATE}
       {update}
     </Text>
   );
