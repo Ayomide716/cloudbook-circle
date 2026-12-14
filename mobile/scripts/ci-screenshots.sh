@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Installs the APK on the CI emulator and photographs each screen, light and dark, so a pull
+# request shows how the app really looks on Android (status bar, gesture bar and all).
+set -euo pipefail
+APK="$1"; OUT="$2"; PKG="app.ember.social.next"
+mkdir -p "$OUT"
+adb shell settings put global window_animation_scale 1
+adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
+adb install -r "$APK"
+
+shot() { sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; echo "saved $1"; }
+open_url() { adb shell am start -W -a android.intent.action.VIEW -d "$1" "$PKG" >/dev/null; }
+
+for mode in light dark; do
+  if [ "$mode" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
+  adb shell am force-stop "$PKG"
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  # The "ember." launch animation, caught midway, then Home once it has faded.
+  shot "$mode-0-splash" 0.6
+  shot "$mode-1-home" 4
+  open_url "ember:///reels"; shot "$mode-2-reels"
+  open_url "ember:///chats"; shot "$mode-3-chats"
+  open_url "ember:///menu"; shot "$mode-4-menu"
+  open_url "ember:///parts"; shot "$mode-5-parts"
+done
+adb shell cmd uimode night no
