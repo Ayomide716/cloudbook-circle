@@ -6,7 +6,9 @@
 # each other, not with a phone.
 set -uo pipefail
 PKG="app.ember.social.next"
-SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+SUMMARY="$(mktemp)"
+# Print the results in the job log too (the run summary is not always easy to reach).
+trap 'cat "$SUMMARY"; if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
 {
   echo "## Ember speed checks (CI emulator)"
   echo
