@@ -14,6 +14,9 @@ export type VerifyChecks = {
   need_posts: number;
   reports: number;
   max_reports: number;
+  /** Views on their reels (posts don't count views yet). */
+  views: number;
+  need_views: number;
   profile_done: boolean;
   good_standing: boolean;
   wait_days: number;
@@ -37,6 +40,7 @@ export type VerifySettings = {
   min_friends: number;
   min_posts: number;
   max_reports: number;
+  min_views: number;
   wait_days: number;
 };
 

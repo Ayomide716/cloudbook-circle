@@ -16,6 +16,7 @@ import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { fonts, radius } from "@/theme/tokens";
 
+const num = (n: number) => Number(n ?? 0).toLocaleString("en-NG");
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long" });
 
 export default function Verify() {
@@ -45,11 +46,20 @@ export default function Verify() {
 
   const rows = c
     ? [
-        { ok: c.account_days >= c.need_account_days, text: `Account at least ${c.need_account_days} days old`, now: `${c.account_days} days` },
-        { ok: c.friends >= c.need_friends, text: `At least ${c.need_friends} friends`, now: `${c.friends}` },
-        { ok: c.posts >= c.need_posts, text: `At least ${c.need_posts} posts or reels in the last 90 days`, now: `${c.posts}` },
+        {
+          ok: c.account_days >= c.need_account_days,
+          text: `Account at least ${c.need_account_days} days old`,
+          now: `${c.account_days} days`,
+        },
+        { ok: c.friends >= c.need_friends, text: `At least ${num(c.need_friends)} friends`, now: num(c.friends) },
+        { ok: c.posts >= c.need_posts, text: `At least ${num(c.need_posts)} posts or reels in the last 90 days`, now: num(c.posts) },
+        { ok: c.views >= c.need_views, text: `At least ${num(c.need_views)} views on your reels`, now: num(c.views) },
         { ok: c.profile_done, text: "A profile photo and a bio", now: c.profile_done ? "Done" : "Missing" },
-        { ok: c.reports <= c.max_reports && c.good_standing, text: "In good standing, with few reports", now: c.good_standing ? `${c.reports} reports` : "Limited" },
+        {
+          ok: c.reports <= c.max_reports && c.good_standing,
+          text: c.max_reports === 0 ? "No reports in the last 90 days" : `No more than ${c.max_reports} reports in the last 90 days`,
+          now: c.good_standing ? `${c.reports}` : "Limited",
+        },
       ]
     : [];
 
@@ -74,7 +84,12 @@ export default function Verify() {
           <View style={{ gap: 10 }}>
             {rows.map((r) => (
               <View key={r.text} style={styles.row}>
-                <Icon name={r.ok ? "CheckCircle" : "CircleDashed"} size={20} color={r.ok ? colors.primary : colors.mutedForeground} solid={r.ok} />
+                <Icon
+                  name={r.ok ? "CheckCircle" : "CircleDashed"}
+                  size={20}
+                  color={r.ok ? colors.primary : colors.mutedForeground}
+                  solid={r.ok}
+                />
                 <Text style={{ flex: 1 }}>{r.text}</Text>
                 <Text variant="second" tone="muted">
                   {r.now}

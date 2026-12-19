@@ -43,12 +43,17 @@ export function VerifyAdmin() {
       {queue.data?.length ? (
         queue.data.map((r) => (
           <View key={r.id} style={[styles.box, { borderColor: colors.border }]}>
-            <PressableScale scaleTo={0.98} onPress={() => router.push({ pathname: "/admin-person/[id]", params: { id: r.user_id } })} style={styles.who}>
+            <PressableScale
+              scaleTo={0.98}
+              onPress={() => router.push({ pathname: "/admin-person/[id]", params: { id: r.user_id } })}
+              style={styles.who}
+            >
               <Avatar uri={r.profile?.avatar_url} name={r.profile?.full_name} size={40} />
               <View style={{ flex: 1 }}>
                 <Text variant="name">{r.profile?.full_name ?? "Ember user"}</Text>
                 <Text variant="second" tone="muted">
-                  {r.checks.friends} friends · {r.checks.posts} posts in 90 days · {r.checks.account_days} days old · {r.checks.reports} reports
+                  {r.checks.friends} friends · {r.checks.views} reel views · {r.checks.posts} posts in 90 days · {r.checks.account_days}{" "}
+                  days old · {r.checks.reports} reports
                 </Text>
               </View>
             </PressableScale>
@@ -110,6 +115,7 @@ function Rules() {
         min_friends: n(v.min_friends),
         min_posts: n(v.min_posts),
         max_reports: n(v.max_reports),
+        min_views: n(v.min_views ?? "0"),
         wait_days: n(v.wait_days),
       });
       qc.invalidateQueries({ queryKey: ["verify-settings"] });
@@ -129,6 +135,7 @@ function Rules() {
       {field("min_account_days", "Account at least this many days old")}
       {field("min_friends", "At least this many friends")}
       {field("min_posts", "Posts or reels in the last 90 days")}
+      {field("min_views", "At least this many views on their reels")}
       {field("max_reports", "At most this many reports in 90 days")}
       {field("wait_days", "Days to wait before the tick is given")}
       <Text variant="second" tone="muted">

@@ -44,14 +44,20 @@ DROP TRIGGER IF EXISTS on_friendship_check_verification ON public.friendships;
 
 CREATE TABLE IF NOT EXISTS public.verification_settings (
   id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  min_account_days integer NOT NULL DEFAULT 30 CHECK (min_account_days BETWEEN 0 AND 3650),
-  min_friends integer NOT NULL DEFAULT 50 CHECK (min_friends BETWEEN 0 AND 100000),
-  min_posts integer NOT NULL DEFAULT 5 CHECK (min_posts BETWEEN 0 AND 10000),
-  max_reports integer NOT NULL DEFAULT 2 CHECK (max_reports BETWEEN 0 AND 1000),
+  min_account_days integer NOT NULL DEFAULT 90 CHECK (min_account_days BETWEEN 0 AND 3650),
+  min_friends integer NOT NULL DEFAULT 1000 CHECK (min_friends BETWEEN 0 AND 100000),
+  min_posts integer NOT NULL DEFAULT 20 CHECK (min_posts BETWEEN 0 AND 10000),
+  max_reports integer NOT NULL DEFAULT 0 CHECK (max_reports BETWEEN 0 AND 1000),
   wait_days integer NOT NULL DEFAULT 7 CHECK (wait_days BETWEEN 0 AND 60),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- Views counted on their reels (posts don't count views yet).
+ALTER TABLE public.verification_settings ADD COLUMN IF NOT EXISTS min_views integer NOT NULL DEFAULT 10000 CHECK (min_views BETWEEN 0 AND 1000000000);
 INSERT INTO public.verification_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+-- If an earlier copy of this file set the first, easier defaults, move them to the chosen ones.
+UPDATE public.verification_settings
+   SET min_account_days = 90, min_friends = 1000, min_posts = 20, max_reports = 0, min_views = 10000
+ WHERE id = 1 AND min_account_days = 30 AND min_friends = 50 AND min_posts = 5 AND max_reports = 2;
 ALTER TABLE public.verification_settings ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Signed in people read verification settings" ON public.verification_settings;
 CREATE POLICY "Signed in people read verification settings" ON public.verification_settings
@@ -102,6 +108,7 @@ AS $$
       (SELECT count(*) FROM friendships f WHERE (f.user_id = _user OR f.friend_id = _user) AND f.status = 'accepted')::int AS friends,
       ((SELECT count(*) FROM posts WHERE user_id = _user AND created_at > now() - interval '90 days')
         + (SELECT count(*) FROM reels WHERE user_id = _user AND created_at > now() - interval '90 days'))::int AS posts,
+      (SELECT coalesce(sum(views_count), 0) FROM reels WHERE user_id = _user)::bigint AS views,
       (SELECT count(*) FROM reports r WHERE r.reported_type = 'user' AND r.reported_id = _user AND r.created_at > now() - interval '90 days')::int AS reports,
       (SELECT coalesce(p.avatar_url, '') <> '' AND char_length(coalesce(p.bio, '')) >= 10 FROM p) AS profile_done,
       (SELECT p.banned_at IS NULL AND p.limited_at IS NULL AND (p.suspended_until IS NULL OR p.suspended_until < now()) FROM p) AS good_standing
@@ -111,11 +118,12 @@ AS $$
     'friends', n.friends, 'need_friends', s.min_friends,
     'posts', n.posts, 'need_posts', s.min_posts,
     'reports', n.reports, 'max_reports', s.max_reports,
+    'views', n.views, 'need_views', s.min_views,
     'profile_done', coalesce(n.profile_done, false),
     'good_standing', coalesce(n.good_standing, false),
     'wait_days', s.wait_days,
     'all_met', n.days >= s.min_account_days AND n.friends >= s.min_friends AND n.posts >= s.min_posts
-               AND n.reports <= s.max_reports AND coalesce(n.profile_done, false) AND coalesce(n.good_standing, false)
+               AND n.reports <= s.max_reports AND n.views >= s.min_views AND coalesce(n.profile_done, false) AND coalesce(n.good_standing, false)
   )
   FROM n CROSS JOIN s;
 $$;
