@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View, type LayoutRectangle } from "react-native";
 import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
-import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius, space, spring } from "@/theme/tokens";
 import { PressableScale } from "./PressableScale";
@@ -13,10 +12,12 @@ type Props<T extends string> = {
   onChange: (v: T) => void;
   /** Scroll sideways when there are more than fit (filters); otherwise sit in a row. */
   scroll?: boolean;
+  /** Leave out the page's side margin, for a parent that already has it. */
+  flush?: boolean;
 };
 
 /** A row of chips where the selection is an ink pill that slides between them (spring.snappy). */
-export function Chips<T extends string>({ options, value, onChange, scroll = true }: Props<T>) {
+export function Chips<T extends string>({ options, value, onChange, scroll = true, flush = false }: Props<T>) {
   const { colors } = useTheme();
   const [layouts, setLayouts] = useState<Record<string, LayoutRectangle>>({});
   const at = layouts[value];
@@ -45,7 +46,6 @@ export function Chips<T extends string>({ options, value, onChange, scroll = tru
             }}
             onPress={() => {
               if (on) return;
-              haptic.tick();
               onChange(o.value);
             }}
             style={[
@@ -69,7 +69,7 @@ export function Chips<T extends string>({ options, value, onChange, scroll = tru
       {row}
     </ScrollView>
   ) : (
-    <View style={{ paddingHorizontal: space.page }}>{row}</View>
+    <View style={{ paddingHorizontal: flush ? 0 : space.page }}>{row}</View>
   );
 }
 

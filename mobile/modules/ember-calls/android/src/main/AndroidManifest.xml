@@ -1,0 +1,26 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Calls like WhatsApp: ringing over the lock screen, and an ongoing-call notification that
+       keeps the call alive while Ember is in the background. -->
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+  <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <application>
+    <receiver android:name="expo.modules.embercalls.CallActionReceiver" android:exported="false" />
+    <receiver android:name="expo.modules.embercalls.PipActionReceiver" android:exported="false" />
+    <!-- Ahead of expo-notifications' own service (priority -1), so calls ring with Ember closed. -->
+    <service android:name="expo.modules.embercalls.EmberMessagingService" android:exported="false">
+      <intent-filter android:priority="10">
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+    <service
+      android:name="expo.modules.embercalls.OngoingCallService"
+      android:exported="false"
+      android:foregroundServiceType="phoneCall|microphone|camera" />
+  </application>
+</manifest>

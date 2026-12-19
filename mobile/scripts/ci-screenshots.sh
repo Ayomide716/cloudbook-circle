@@ -7,6 +7,8 @@ mkdir -p "$OUT"
 adb shell settings put global window_animation_scale 1
 adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
 adb install -r "$APK"
+# Notifications, so the welcome's last step and reminders don't wait on a prompt.
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 
 shot() {
   sleep "${2:-3}"
@@ -18,19 +20,20 @@ shot() {
   front=$(adb shell dumpsys activity activities | grep -m1 -E "mResumedActivity|topResumedActivity" || true)
   echo "saved $1 (front: ${front##* })"
 }
-open_url() { adb shell am start -W -a android.intent.action.VIEW -d "$1" "$PKG" >/dev/null; }
+open_url() { adb shell am start -W -a android.intent.action.VIEW -d "'$1'" "$PKG" >/dev/null; }
 
 for mode in light dark; do
   if [ "$mode" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
   adb shell am force-stop "$PKG"
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  # The "ember." launch animation, caught midway, then Home once it has faded.
+  # The "ember." launch animation, caught midway, then the first screen once it has faded.
   shot "$mode-0-splash" 0.6
-  shot "$mode-1-home" 4
-  open_url "ember:///reels"; shot "$mode-2-reels"
-  open_url "ember:///chats"; shot "$mode-3-chats"
-  open_url "ember:///menu"; shot "$mode-4-menu"
-  open_url "ember:///parts"; shot "$mode-5-parts"
+  shot "$mode-1-login" 4
+  open_url "ember:///forgot"; shot "$mode-2-forgot"
+  open_url "ember:///parts"; shot "$mode-3-parts"
+  # An email confirmation link that's no good shows its message instead of crashing.
+  open_url "https://ayo-chat-xi.vercel.app/auth/confirm?token_hash=bad&type=email"; shot "$mode-4-confirm-bad" 5
 done
 adb shell cmd uimode night no
-adb logcat -d -t 2000 | grep -iE "FATAL|AndroidRuntime|ReactNativeJS.*(Error|Warning)" | tail -40 || true
+
+adb logcat -d -t 3000 | grep -iE "FATAL|AndroidRuntime|ReactNativeJS.*(Error|Warning)" | tail -60 || true

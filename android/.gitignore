@@ -57,7 +57,6 @@ captures/
 # secrets). The one exception is the shared test key for the APKs from GitHub.
 *.jks
 *.keystore
-!app/ember-test.keystore
 
 # External native build folder generated in Android Studio 2.2 and later
 .externalNativeBuild

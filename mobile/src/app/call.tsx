@@ -15,13 +15,15 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/Avatar";
+import { AudioRouteSheet } from "@/components/call/AudioRouteSheet";
 import { Video } from "@/components/call/Video";
 import { PressableScale } from "@/components/PressableScale";
 import { Text } from "@/components/Text";
+import { nativeCalls } from "../../modules/ember-calls";
+import { usePipMode } from "@/lib/pip";
 import { useCalls, type ActiveCall } from "@/lib/calls/CallProvider";
 import { formatDuration } from "@/lib/calls/ice";
-import { useCallSession } from "@/lib/calls/session";
-import { haptic } from "@/lib/haptics";
+import { useActiveSession } from "@/lib/calls/ActiveCall";
 import { useUserId } from "@/lib/session";
 import { useSystemBars } from "@/lib/system-bars";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -43,9 +45,14 @@ export default function CallRoute() {
     else if (!active) router.replace("/");
   }, [active]);
 
-  // The back button doesn't drop a call by accident; the red button does.
+  // Back keeps the call on and goes to your chats (a bar at the top brings you back), as on
+  // WhatsApp; only the red button ends it.
   useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (router.canGoBack()) router.back();
+      else router.replace("/");
+      return true;
+    });
     return () => sub.remove();
   }, []);
 
@@ -53,19 +60,49 @@ export default function CallRoute() {
   return <CallScreen key={active.key} call={active} me={me} onEnd={endCall} />;
 }
 
-function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: ReturnType<typeof useCalls>["endCall"] }) {
-  const s = useCallSession(call, me, onEnd);
+function CallScreen({ call }: { call: ActiveCall; me: string; onEnd: ReturnType<typeof useCalls>["endCall"] }) {
+  // The call runs above the screens (ActiveCallHost), so going back keeps it on.
+  const session = useActiveSession();
+  if (!session) return <View style={{ flex: 1, backgroundColor: launch.dark }} />;
+  return <CallView call={call} s={session.s} />;
+}
+
+function CallView({ call, s }: { call: ActiveCall; s: NonNullable<ReturnType<typeof useActiveSession>>["s"] }) {
+  const { peerRinging } = useCalls();
   const insets = useSafeAreaInsets();
   const [controls, setControls] = useState(true);
-  const remoteVideo = !call.isVoiceOnly && !!s.remote && (s.remoteMedia.video || s.remoteMedia.screen);
-  const localVideo = !call.isVoiceOnly && !!s.local && s.camera;
-  const statusText =
-    s.status === "connected"
+  // Leaving Ember during a video call shrinks it into a small floating window, like WhatsApp.
+  const pip = usePipMode();
+  useEffect(() => {
+    // A voice call gets the window too, on the APK that has its buttons (Mute, Hang up).
+    if (!s.video && !nativeCalls.pipAvailable) return;
+    nativeCalls.autoPip(true, s.video ? 9 : 1, s.video ? 16 : 1);
+    nativeCalls.pipActions([s.mic ? "mute" : "unmute", "hangup"]);
+    const sub = nativeCalls.onPipAction((a) => {
+      if (a === "mute" || a === "unmute") s.toggleMic();
+    });
+    return () => {
+      sub.remove();
+      nativeCalls.autoPip(false);
+      nativeCalls.pipActions([]);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.video, s.mic]);
+  const [routesOpen, setRoutesOpen] = useState(false);
+  // A voice call can turn into a video call, so what shows follows the call, not how it started.
+  const remoteVideo = s.video && !!s.remote && (s.remoteMedia.video || s.remoteMedia.screen);
+  const localVideo = !!s.local && s.hasCamera && s.camera;
+  const statusText = s.onHold
+    ? "On hold"
+    : s.status === "connected"
       ? formatDuration(s.seconds)
       : s.status === "reconnecting"
         ? "Reconnecting…"
         : s.status === "ringing"
-          ? "Ringing…"
+          ? // Calling until their phone says it's ringing, as on WhatsApp.
+            peerRinging
+            ? "Ringing…"
+            : "Calling…"
           : "Connecting…";
 
   // Controls fade away during a video call and come back with a tap.
@@ -74,6 +111,21 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
     const t = setTimeout(() => setControls(false), 4000);
     return () => clearTimeout(t);
   }, [remoteVideo, controls]);
+
+  // In the floating window: just the other person (or their photo), nothing to press.
+  if (pip) {
+    return (
+      <View style={styles.root}>
+        {remoteVideo ? (
+          <Video stream={s.remote!} style={StyleSheet.absoluteFill} />
+        ) : (
+          <View style={styles.center}>
+            <Avatar uri={call.peer.avatar} name={call.peer.name} size={64} />
+          </View>
+        )}
+      </View>
+    );
+  }
 
   return (
     <Pressable style={styles.root} onPress={() => remoteVideo && setControls((c) => !c)} accessible={false}>
@@ -112,26 +164,41 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
               {call.isVoiceOnly && s.status !== "connected" ? `Voice call · ${statusText}` : statusText}
             </Text>
           </View>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="Minimize the call"
+            hitSlop={12}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+            style={[styles.minimize, { top: insets.top + 12 }]}
+          >
+            <Icon name="ChevronDown" size={26} color={INK} />
+          </PressableScale>
           {remoteVideo && (
             <LinearGradient colors={["transparent", "rgba(0,0,0,0.55)"]} style={[styles.shadeBottom, { height: insets.bottom + 180 }]} />
           )}
           <View style={[styles.controls, { bottom: insets.bottom + 28 }]}>
             <View style={styles.glass}>
               <Control
-                icon={s.speaker ? "Volume2" : "VolumeX"}
-                label={s.speaker ? "Speaker on" : "Speaker off"}
-                on={s.speaker}
-                onPress={s.toggleSpeaker}
+                icon={s.audio.route === "BLUETOOTH" ? "Radio" : s.speaker ? "Volume2" : "VolumeX"}
+                label={s.audio.extra ? "Choose where the sound plays" : s.speaker ? "Speaker on" : "Speaker off"}
+                on={s.speaker || s.audio.route === "BLUETOOTH" || s.audio.route === "WIRED_HEADSET"}
+                onPress={s.audio.extra ? () => setRoutesOpen(true) : s.toggleSpeaker}
               />
-              {!call.isVoiceOnly && (
+              <Control
+                icon={s.hasCamera && s.camera ? "Video" : "VideoOff"}
+                label={!s.hasCamera ? "Switch to video" : s.camera ? "Turn camera off" : "Turn camera on"}
+                on={s.hasCamera && s.camera}
+                onPress={s.toggleCamera}
+              />
+              {s.hasCamera && s.camera && !s.sharing && <Control icon="SwitchCamera" label="Switch camera" onPress={s.flip} />}
+              {s.video && (s.canShare || s.sharing) && (
                 <Control
-                  icon={s.camera ? "Video" : "VideoOff"}
-                  label={s.camera ? "Turn camera off" : "Turn camera on"}
-                  on={s.camera}
-                  onPress={s.toggleCamera}
+                  icon={s.sharing ? "MonitorOff" : "Monitor"}
+                  label={s.sharing ? "Stop sharing your screen" : "Share your screen"}
+                  on={!s.sharing}
+                  onPress={s.toggleScreen}
                 />
               )}
-              {!call.isVoiceOnly && s.camera && <Control icon="SwitchCamera" label="Switch camera" onPress={s.flip} />}
               <Control icon={s.mic ? "Mic" : "MicOff"} label={s.mic ? "Mute" : "Unmute"} on={s.mic} onPress={s.toggleMic} />
             </View>
             <PressableScale
@@ -139,7 +206,6 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
               accessibilityLabel="End call"
               scaleTo={0.9}
               onPress={() => {
-                haptic.medium();
                 s.end("hangup");
               }}
               style={styles.hangUp}
@@ -150,7 +216,23 @@ function CallScreen({ call, me, onEnd }: { call: ActiveCall; me: string; onEnd: 
         </Animated.View>
       )}
 
-      {localVideo && <SelfView stream={s.local!} mirror={s.front} />}
+      {s.sharing && (
+        <View style={[styles.sharing, { top: insets.top + 96 }]} pointerEvents="none">
+          <Icon name="Monitor" size={15} color={INK} />
+          <Text variant="second" color={INK}>
+            You're sharing your screen
+          </Text>
+        </View>
+      )}
+
+      {localVideo && !s.sharing && <SelfView stream={s.local!} mirror={s.front} />}
+      <AudioRouteSheet
+        open={routesOpen}
+        routes={s.audio.routes}
+        route={s.audio.route}
+        onPick={(r) => s.audio.choose(r)}
+        onClose={() => setRoutesOpen(false)}
+      />
     </Pressable>
   );
 }
@@ -162,7 +244,6 @@ function Control({ icon, label, onPress, on = true }: { icon: IconName; label: s
       accessibilityLabel={label}
       scaleTo={0.9}
       onPress={() => {
-        haptic.tick();
         onPress();
       }}
       style={[styles.ctrl, !on && { backgroundColor: INK }]}
@@ -191,7 +272,13 @@ const SELF_H = 152;
 const EDGE = 16;
 
 /** You, small, in a corner. Drag it to another corner and it springs there. */
-function SelfView({ stream, mirror }: { stream: NonNullable<ReturnType<typeof useCallSession>["local"]>; mirror: boolean }) {
+function SelfView({
+  stream,
+  mirror,
+}: {
+  stream: NonNullable<NonNullable<ReturnType<typeof useActiveSession>>["s"]["local"]>;
+  mirror: boolean;
+}) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const left = EDGE;
@@ -227,6 +314,16 @@ function SelfView({ stream, mirror }: { stream: NonNullable<ReturnType<typeof us
 }
 
 const styles = StyleSheet.create({
+  minimize: {
+    position: "absolute",
+    left: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
   root: { flex: 1, backgroundColor: launch.dark },
   center: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 60 },
   head: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 4 },
@@ -242,6 +339,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "hsla(40, 20%, 92%, 0.12)",
+  },
+  sharing: {
+    position: "absolute",
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "hsla(40, 20%, 92%, 0.14)",
   },
   hangUp: { width: 68, height: 68, borderRadius: 34, alignItems: "center", justifyContent: "center", backgroundColor: HANG_UP },
   breath: { alignItems: "center", justifyContent: "center" },

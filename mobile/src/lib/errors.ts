@@ -11,6 +11,7 @@ export function friendlyError(error: unknown): string {
     return "Couldn't connect. Check your connection and try again.";
   }
   if (/invalid login credentials/i.test(message)) return "That email and password don't match.";
+  if (/user is banned|banned/i.test(message)) return "This account has been suspended by Ember's admins.";
   if (/email not confirmed/i.test(message)) return "Open the link we emailed you first, then log in.";
   if (/user already registered/i.test(message)) return "There's already an account with that email. Try logging in.";
   if (code === "PGRST116" || /JSON object requested/i.test(message)) return "We couldn't find that. It may have been deleted.";

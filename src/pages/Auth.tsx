@@ -55,7 +55,7 @@ const Auth = () => {
           password,
           options: {
             data: { full_name: tidyName(fullName) },
-            emailRedirectTo: publicUrl("/"),
+            emailRedirectTo: publicUrl("/auth/confirm"),
           },
         });
         if (error) throw error;

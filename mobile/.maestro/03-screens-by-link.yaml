@@ -1,0 +1,22 @@
+appId: app.ember.social.next
+name: Groups, Watch, Explore, New group, Notifications
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Chats"
+    timeout: 20000
+- openLink: "ember:///groups"
+- waitForAnimationToEnd
+- back
+- openLink: "ember:///watch"
+- waitForAnimationToEnd
+- back
+- openLink: "ember:///explore"
+- waitForAnimationToEnd
+- back
+- openLink: "ember:///group-chat-new"
+- assertVisible: "New group"
+- back
+- openLink: "ember:///notifications"
+- waitForAnimationToEnd
+- back

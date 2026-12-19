@@ -1,4 +1,6 @@
 import { BlurView } from "expo-blur";
+import { haptic } from "@/lib/haptics";
+import { router } from "expo-router";
 import { useEffect, useState, type ComponentRef, type RefObject } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
@@ -13,7 +15,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { haptic } from "@/lib/haptics";
 import { emitTabReselect } from "@/lib/tab-events";
 import { Icon, type SolarName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -64,7 +65,13 @@ const GLIDE = { stiffness: 260, damping: 30, mass: 1 };
 export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, me }: Props) {
   const theme = useTheme();
   const dark = active === "reels" || theme.scheme === "dark";
-  const colors = dark ? palette.dark : palette.light;
+  const base = dark ? palette.dark : palette.light;
+  // Over Reels the bar sits on moving video, where the blur can't always reach: a deeper glass
+  // and a brighter pill keep the tab you're on clear.
+  const colors =
+    active === "reels"
+      ? { ...base, glass: "hsla(40, 7%, 8%, 0.74)", glassPill: "hsla(38, 30%, 92%, 0.24)", glassPillEdge: "hsla(38, 30%, 92%, 0.26)" }
+      : base;
   const insets = useSafeAreaInsets();
   const { width: screenW } = useWindowDimensions();
   const fullW = Math.min(screenW - 24, 440);
@@ -108,7 +115,6 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
       const land = landing(x.value);
       if (land !== over.value) {
         over.value = land;
-        scheduleOnRN(haptic.tick);
       }
     },
     onDeactivate: (e) => {
@@ -145,7 +151,7 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
   });
 
   const press = (tab: TabName) => {
-    haptic.tick();
+    haptic.select();
     if (tab === active) return emitTabReselect(tab);
     const col = COLUMNS.indexOf(tab);
     over.value = col;
@@ -187,8 +193,9 @@ export function GlassTabBar({ active, onSwitch, slim, blurTarget, badges = {}, m
                         scaleTo={0.9}
                         hitSlop={6}
                         onPress={() => {
-                          haptic.tick();
-                          setMenuOpen((o) => !o);
+                          // On Reels, the plus goes straight to making a reel.
+                          if (active === "reels") router.push("/reel-new");
+                          else setMenuOpen((o) => !o);
                         }}
                       >
                         <Animated.View style={[styles.createDot, { backgroundColor: colors.foreground, shadowColor: colors.shadow }, dot]}>

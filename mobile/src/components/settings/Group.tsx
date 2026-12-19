@@ -12,7 +12,7 @@ export function Group({ title, index = 0, children }: { title?: string; index?: 
   const { colors } = useTheme();
   const rows = Children.toArray(children);
   return (
-    <Animated.View entering={FadeInDown.delay(stagger(index)).duration(380).easing(ease.out)} style={styles.group}>
+    <Animated.View entering={FadeInDown.delay(Math.min(stagger(index), 90)).duration(200).easing(ease.out)} style={styles.group}>
       {title ? (
         <Text variant="second" tone="muted" style={styles.title}>
           {title}

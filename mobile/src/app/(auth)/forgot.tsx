@@ -9,7 +9,6 @@ import { Field } from "@/components/Field";
 import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { friendlyError } from "@/lib/errors";
-import { haptic } from "@/lib/haptics";
 import { WEB_URL } from "@/lib/links";
 import { supabase } from "@/lib/supabase";
 import { useSystemBars } from "@/lib/system-bars";
@@ -45,7 +44,6 @@ export default function Forgot() {
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(to, { redirectTo: `${WEB_URL}/reset-password` });
       if (error) throw error;
-      haptic.success();
       setSentTo(to);
       setWait(30);
     } catch (e) {

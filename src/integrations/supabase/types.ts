@@ -14,6 +14,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      chat_privacy: {
+        Row: { user_a: string; user_b: string; no_screenshots: boolean; updated_by: string | null; updated_at: string }
+        Insert: { user_a: string; user_b: string; no_screenshots?: boolean; updated_by?: string | null; updated_at?: string }
+        Update: { user_a?: string; user_b?: string; no_screenshots?: boolean; updated_by?: string | null; updated_at?: string }
+        Relationships: []
+      }
+      live_locations: {
+        Row: {
+          id: string
+          user_id: string
+          shared_with: string
+          lat: number
+          lng: number
+          accuracy: number | null
+          started_at: string
+          updated_at: string
+          expires_at: string
+          stopped: boolean
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          shared_with: string
+          lat: number
+          lng: number
+          accuracy?: number | null
+          started_at?: string
+          updated_at?: string
+          expires_at: string
+          stopped?: boolean
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          shared_with?: string
+          lat?: number
+          lng?: number
+          accuracy?: number | null
+          started_at?: string
+          updated_at?: string
+          expires_at?: string
+          stopped?: boolean
+        }
+        Relationships: []
+      }
       ad_campaigns: {
         Row: {
           budget_credits: number
@@ -351,10 +396,89 @@ export type Database = {
           },
         ]
       }
+      chat_mutes: {
+        Row: {
+          created_at: string
+          other_id: string
+          until: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          other_id: string
+          until?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          other_id?: string
+          until?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      media_views: {
+        Row: {
+          completed: boolean
+          created_at: string
+          id: number
+          item_id: string
+          kind: string
+          rewatched: boolean
+          seconds: number
+          skipped: boolean
+          user_id: string
+        }
+        Insert: {
+          completed?: boolean
+          created_at?: string
+          id?: number
+          item_id: string
+          kind: string
+          rewatched?: boolean
+          seconds?: number
+          skipped?: boolean
+          user_id: string
+        }
+        Update: {
+          completed?: boolean
+          created_at?: string
+          id?: number
+          item_id?: string
+          kind?: string
+          rewatched?: boolean
+          seconds?: number
+          skipped?: boolean
+          user_id?: string
+        }
+        Relationships: []
+      }
+      not_interested: {
+        Row: {
+          created_at: string
+          kind: string
+          user_id: string
+          value: string
+        }
+        Insert: {
+          created_at?: string
+          kind: string
+          user_id: string
+          value: string
+        }
+        Update: {
+          created_at?: string
+          kind?: string
+          user_id?: string
+          value?: string
+        }
+        Relationships: []
+      }
       comments: {
         Row: {
           content: string
           created_at: string | null
+          edited_at: string | null
           id: string
           parent_id: string | null
           post_id: string
@@ -363,6 +487,7 @@ export type Database = {
         Insert: {
           content: string
           created_at?: string | null
+          edited_at?: string | null
           id?: string
           parent_id?: string | null
           post_id: string
@@ -371,6 +496,7 @@ export type Database = {
         Update: {
           content?: string
           created_at?: string | null
+          edited_at?: string | null
           id?: string
           parent_id?: string | null
           post_id?: string
@@ -821,6 +947,7 @@ export type Database = {
       }
       group_posts: {
         Row: {
+          status: string
           pinned_at: string | null
           content: string
           created_at: string
@@ -830,6 +957,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          status?: string
           pinned_at?: string | null
           content: string
           created_at?: string
@@ -839,6 +967,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          status?: string
           pinned_at?: string | null
           content?: string
           created_at?: string
@@ -859,6 +988,8 @@ export type Database = {
       }
       groups: {
         Row: {
+          who_can_post: string
+          approve_posts: boolean
           category: string | null
           is_private: boolean
           created_at: string
@@ -871,6 +1002,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          who_can_post?: string
+          approve_posts?: boolean
           category?: string | null
           is_private?: boolean
           created_at?: string
@@ -883,6 +1016,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          who_can_post?: string
+          approve_posts?: boolean
           category?: string | null
           is_private?: boolean
           created_at?: string
@@ -1736,10 +1871,12 @@ export type Database = {
       }
       posts: {
         Row: {
+          audience: string
           background: string | null
           location: string | null
           content: string
           created_at: string | null
+          edited_at: string | null
           expires_at: string | null
           id: string
           image_url: string | null
@@ -1749,10 +1886,12 @@ export type Database = {
           video_url: string | null
         }
         Insert: {
+          audience?: string
           background?: string | null
           location?: string | null
           content: string
           created_at?: string | null
+          edited_at?: string | null
           expires_at?: string | null
           id?: string
           image_url?: string | null
@@ -1762,10 +1901,12 @@ export type Database = {
           video_url?: string | null
         }
         Update: {
+          audience?: string
           background?: string | null
           location?: string | null
           content?: string
           created_at?: string | null
+          edited_at?: string | null
           expires_at?: string | null
           id?: string
           image_url?: string | null
@@ -1786,12 +1927,15 @@ export type Database = {
       }
       profiles: {
         Row: {
+          allow_reshare: boolean
           hide_last_seen: boolean
           read_receipts: boolean
           hometown: string | null
           birthday: string | null
+          birthday_visibility: string
           relationship_status: string | null
           avatar_url: string | null
+          banned_at: string | null
           bio: string | null
           cover_url: string | null
           created_at: string | null
@@ -1804,12 +1948,15 @@ export type Database = {
           work: string | null
         }
         Insert: {
+          allow_reshare?: boolean
           hide_last_seen?: boolean
           read_receipts?: boolean
           hometown?: string | null
           birthday?: string | null
+          birthday_visibility?: string
           relationship_status?: string | null
           avatar_url?: string | null
+          banned_at?: string | null
           bio?: string | null
           cover_url?: string | null
           created_at?: string | null
@@ -1822,12 +1969,15 @@ export type Database = {
           work?: string | null
         }
         Update: {
+          allow_reshare?: boolean
           hide_last_seen?: boolean
           read_receipts?: boolean
           hometown?: string | null
           birthday?: string | null
+          birthday_visibility?: string
           relationship_status?: string | null
           avatar_url?: string | null
+          banned_at?: string | null
           bio?: string | null
           cover_url?: string | null
           created_at?: string | null
@@ -1884,6 +2034,7 @@ export type Database = {
         Row: {
           content: string
           created_at: string | null
+          edited_at: string | null
           id: string
           parent_id: string | null
           reel_id: string
@@ -1892,6 +2043,7 @@ export type Database = {
         Insert: {
           content: string
           created_at?: string | null
+          edited_at?: string | null
           id?: string
           parent_id?: string | null
           reel_id: string
@@ -1900,6 +2052,7 @@ export type Database = {
         Update: {
           content?: string
           created_at?: string | null
+          edited_at?: string | null
           id?: string
           parent_id?: string | null
           reel_id?: string
@@ -2252,6 +2405,84 @@ export type Database = {
           story_id?: string
           viewed_at?: string
           viewer_id?: string
+        }
+        Relationships: []
+      }
+      call_logs: {
+        Row: {
+          id: string
+          caller_id: string
+          callee_id: string
+          video: boolean
+          status: string
+          started_at: string
+          answered_at: string | null
+          ended_at: string | null
+          duration: number | null
+        }
+        Insert: {
+          id?: string
+          caller_id: string
+          callee_id: string
+          video?: boolean
+          status?: string
+          started_at?: string
+          answered_at?: string | null
+          ended_at?: string | null
+          duration?: number | null
+        }
+        Update: {
+          id?: string
+          caller_id?: string
+          callee_id?: string
+          video?: boolean
+          status?: string
+          started_at?: string
+          answered_at?: string | null
+          ended_at?: string | null
+          duration?: number | null
+        }
+        Relationships: []
+      }
+      post_shares: {
+        Row: { id: string; post_id: string; user_id: string; via: string; created_at: string }
+        Insert: { id?: string; post_id: string; user_id: string; via?: string; created_at?: string }
+        Update: { id?: string; post_id?: string; user_id?: string; via?: string; created_at?: string }
+        Relationships: []
+      }
+      reel_shares: {
+        Row: { id: string; reel_id: string; user_id: string; via: string; created_at: string }
+        Insert: { id?: string; reel_id: string; user_id: string; via?: string; created_at?: string }
+        Update: { id?: string; reel_id?: string; user_id?: string; via?: string; created_at?: string }
+        Relationships: []
+      }
+      reel_comment_likes: {
+        Row: { comment_id: string; user_id: string; reaction_type: string; created_at: string }
+        Insert: { comment_id: string; user_id: string; reaction_type?: string; created_at?: string }
+        Update: { comment_id?: string; user_id?: string; reaction_type?: string; created_at?: string }
+        Relationships: []
+      }
+      post_snoozes: {
+        Row: { user_id: string; snoozed_id: string; until: string }
+        Insert: { user_id: string; snoozed_id: string; until: string }
+        Update: { user_id?: string; snoozed_id?: string; until?: string }
+        Relationships: []
+      }
+      story_mutes: {
+        Row: {
+          created_at: string
+          muted_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          muted_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          muted_id?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -2630,6 +2861,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      my_wrapped: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       mark_group_read: { Args: { _group: string }; Returns: undefined }
       mark_group_posts_seen: { Args: { _group: string }; Returns: undefined }
       my_group_new_posts: { Args: Record<PropertyKey, never>; Returns: { group_id: string; new_posts: number }[] }
@@ -2778,6 +3013,45 @@ export type Database = {
       set_group_settings: {
         Args: { _group: string; _category: string | null; _is_private: boolean }
         Returns: undefined
+      }
+      set_group_posting: {
+        Args: { _group: string; _who: string; _approve: boolean }
+        Returns: undefined
+      }
+      review_group_post: {
+        Args: { _post: string; _approve: boolean }
+        Returns: undefined
+      }
+      for_you_reels: {
+        Args: { _limit?: number; _exclude?: string[] }
+        Returns: { id: string; score: number; explore: boolean }[]
+      }
+      for_you_watch: {
+        Args: { _limit?: number; _exclude?: string[] }
+        Returns: { id: string; score: number; explore: boolean }[]
+      }
+      related_watch: {
+        Args: { _video: string; _limit?: number }
+        Returns: { id: string; score: number }[]
+      }
+      admin_set_ban: {
+        Args: { _user: string; _banned: boolean }
+        Returns: undefined
+      }
+      admin_set_verified: {
+        Args: { _user: string; _verified: boolean }
+        Returns: undefined
+      }
+      is_banned: {
+        Args: { _user: string }
+        Returns: boolean
+      }
+      my_block_list: { Args: never; Returns: string[] }
+      mark_notifications_seen: { Args: never; Returns: undefined }
+      unseen_notification_count: { Args: never; Returns: number }
+      share_preview: {
+        Args: { _kind: string; _id: string }
+        Returns: { title: string; description: string; image: string | null }[]
       }
     }
     Enums: {

@@ -1,0 +1,17 @@
+appId: app.ember.social.next
+name: Sign in
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 20000
+- tapOn: "you@example.com"
+- inputText: ${EMAIL}
+- tapOn: "Your password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn: "Log in"
+- extendedWaitUntil:
+    visible: "Chats"
+    timeout: 30000

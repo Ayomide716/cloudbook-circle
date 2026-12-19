@@ -19,7 +19,7 @@ export function Switch({ value, onChange, label }: { value: boolean; onChange: (
       accessibilityState={{ checked: value }}
       hitSlop={8}
       onPress={() => {
-        haptic.light();
+        haptic.select();
         onChange(!value);
       }}
     >

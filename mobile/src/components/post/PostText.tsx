@@ -5,6 +5,7 @@ import { POST_BACKGROUNDS } from "@shared/post-backgrounds";
 import { fonts } from "@/theme/tokens";
 import { useTheme } from "@/theme/ThemeProvider";
 import { Text } from "../Text";
+import { TaggedText } from "../TaggedText";
 
 /** "@[Name](id)" mentions read as the name. */
 const plain = (s: string) => s.replace(/@\[([^\]\n]{1,80})\]\([0-9a-fA-F-]{36}\)/g, "$1");
@@ -42,16 +43,20 @@ export function PostText({ content, standalone, background }: Props) {
   if (g) {
     return (
       <LinearGradient colors={g.colors} locations={g.locations} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.card}>
-        <Text style={[styles.quote, { fontSize: text.length > 90 ? 22 : 26, lineHeight: text.length > 90 ? 29 : 33 }]} color="#fff">
+        <TaggedText
+          style={[styles.quote, { fontSize: text.length > 90 ? 22 : 26, lineHeight: text.length > 90 ? 29 : 33 }]}
+          color="#fff"
+          tagColor="#fff"
+        >
           {text}
-        </Text>
+        </TaggedText>
       </LinearGradient>
     );
   }
   const size = standalone ? standaloneSize(text) : { fontSize: 17, lineHeight: 25 };
   return (
     <View style={{ marginTop: standalone ? 10 : 8 }}>
-      <Text
+      <TaggedText
         style={[{ fontFamily: fonts.serif }, size]}
         numberOfLines={open ? undefined : 6}
         onTextLayout={(e) => {
@@ -60,7 +65,7 @@ export function PostText({ content, standalone, background }: Props) {
         selectable
       >
         {text}
-      </Text>
+      </TaggedText>
       {long && (
         <Text variant="name" tone="muted" onPress={() => setOpen((o) => !o)} style={{ marginTop: 2 }} accessibilityRole="button">
           {open ? "See less" : "See more"}

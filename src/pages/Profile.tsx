@@ -1,3 +1,4 @@
+import { smallPhoto } from "@/lib/photo-sizes";
 import StoryHighlights from "@/components/stories/StoryHighlights";
 import PhotoViewer from "@/components/PhotoViewer";
 import ProfileQrDialog from "@/components/ProfileQrDialog";
@@ -894,7 +895,7 @@ const Profile = () => {
                   <div className="grid grid-cols-3 gap-1">
                     {photoPosts.slice(0, 6).map((p) =>
                 <button key={p.id} type="button" onClick={() => navigate(`/post/${p.id}`)} className="press aspect-square overflow-hidden rounded-[10px] bg-muted" aria-label="Open photo post">
-                        <img src={postImages(p)[0]} alt="" loading="lazy" className="h-full w-full object-cover" />
+                        <img src={smallPhoto(postImages(p)[0])} alt="" loading="lazy" className="h-full w-full object-cover" />
                       </button>
                 )}
                   </div>
@@ -1018,7 +1019,7 @@ const Profile = () => {
                   onClick={() => navigate(`/post/${p.id}`)}
                   aria-label={count > 1 ? `Open post with ${count} photos` : "Open photo post"}
                   className="group relative aspect-square overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                    <img src={postImages(p)[0]} alt="" loading="lazy" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                    <img src={smallPhoto(postImages(p)[0])} alt="" loading="lazy" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
                     {count > 1 && <Images className="absolute top-1.5 right-1.5 h-5 w-5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" aria-hidden="true" />}
                   </button>);
             })}
@@ -1102,7 +1103,7 @@ const Profile = () => {
                   className="aspect-square rounded-2xl overflow-hidden bento-card relative group">
                   
                           <button className="w-full h-full" onClick={() => setViewPhotos({ images: photos.map((x) => x.image_url), index: i })} aria-label="View photo">
-                            <img src={photo.image_url} alt={photo.caption || ""} loading="lazy" className="w-full h-full object-cover" />
+                            <img src={smallPhoto(photo.image_url)} alt={photo.caption || ""} loading="lazy" className="w-full h-full object-cover" />
                           </button>
                           {isOwnProfile &&
                   <button

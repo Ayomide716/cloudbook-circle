@@ -1,0 +1,27 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Uploads and downloads that keep going in the background, and live location. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <application>
+    <service
+      android:name="expo.modules.embermedia.TransferService"
+      android:exported="false"
+      android:foregroundServiceType="dataSync" />
+    <service
+      android:name="expo.modules.embermedia.LiveLocationService"
+      android:exported="false"
+      android:foregroundServiceType="location" />
+    <receiver
+      android:name="expo.modules.embermedia.EmberWidget"
+      android:exported="true"
+      android:label="@string/ember_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/ember_widget_info" />
+    </receiver>
+  </application>
+</manifest>

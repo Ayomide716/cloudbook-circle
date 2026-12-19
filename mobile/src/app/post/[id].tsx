@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { LoadError } from "@/components/LoadError";
 import { CommentsSheet } from "@/components/post/CommentsSheet";
@@ -8,15 +8,29 @@ import { PostCard } from "@/components/post/PostCard";
 import { Screen } from "@/components/Screen";
 import { PostSkeleton } from "@/components/Skeleton";
 import { EmptyState } from "@/components/EmptyState";
-import { fetchPost, type Post } from "@/lib/feed";
+import { cachedPost, fetchPost, type Post } from "@/lib/feed";
 import { useUserId } from "@/lib/session";
 
 /** One post on its own page. */
 export default function PostPage() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `comments`: opened from an alert about a comment, so the comments open at that person's comment.
+  const { id, comments: at } = useLocalSearchParams<{ id: string; comments?: string }>();
   const userId = useUserId()!;
   const [comments, setComments] = useState<Post | null>(null);
-  const q = useQuery({ queryKey: ["post", id], queryFn: () => fetchPost(id, userId) });
+  const qc = useQueryClient();
+  // Opens at once with the copy the feed already has, then checks the server for the latest.
+  const q = useQuery({
+    queryKey: ["post", id],
+    queryFn: () => fetchPost(id, userId),
+    initialData: () => cachedPost(qc, id),
+    initialDataUpdatedAt: 0,
+  });
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!at || !q.data || opened.current === `${id}:${at}`) return;
+    opened.current = `${id}:${at}`;
+    setComments(q.data);
+  }, [at, q.data, id]);
   return (
     <Screen title="Post" back>
       {q.isLoading ? (
@@ -31,10 +45,15 @@ export default function PostPage() {
         />
       ) : (
         <View>
-          <PostCard post={q.data} userId={userId} onComments={setComments} />
+          <PostCard post={q.data} userId={userId} onComments={setComments} videoAlwaysActive />
         </View>
       )}
-      <CommentsSheet post={comments} userId={userId} onClose={() => setComments(null)} />
+      <CommentsSheet
+        post={comments}
+        userId={userId}
+        focus={at && at !== "1" ? at : null}
+        onClose={() => setComments(null)}
+      />
     </Screen>
   );
 }

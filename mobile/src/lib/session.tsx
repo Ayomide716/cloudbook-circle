@@ -30,7 +30,13 @@ export function useUserId() {
   return useContext(SessionContext).session?.user.id ?? null;
 }
 
-export type MyProfile = { id: string; full_name: string | null; avatar_url: string | null; is_verified: boolean | null };
+export type MyProfile = {
+  id: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  is_verified: boolean | null;
+  created_at?: string | null;
+};
 
 /** Your own name and photo (the tab bar, the composer, your story bubble). */
 export function useMyProfile() {
@@ -40,7 +46,11 @@ export function useMyProfile() {
     enabled: !!id,
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<MyProfile | null> => {
-      const { data, error } = await supabase.from("profiles").select("id, full_name, avatar_url, is_verified").eq("id", id!).maybeSingle();
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, full_name, avatar_url, is_verified, created_at")
+        .eq("id", id!)
+        .maybeSingle();
       if (error) throw error;
       return data;
     },

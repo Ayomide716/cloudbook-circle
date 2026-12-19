@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { plainMentions } from "@/lib/mentions";
+import { stickerId, stickerName, stickerUrl } from "@/lib/stickers";
 import MentionText from "@/components/MentionText";
 import { Link } from "react-router-dom";
 import { formatDistanceToNowStrict } from "date-fns";
@@ -209,7 +210,12 @@ export function CommentThread<T extends ThreadComment>({
                 </div>
               </div>
             ) : (
-              <p className="whitespace-pre-wrap break-words text-sm"><MentionText text={c.content} /></p>
+              stickerId(c.content) ? (
+                // A sticker sent from the app's comment box.
+                <img src={stickerUrl(stickerId(c.content)!)} alt={stickerName(stickerId(c.content)!)} className="mt-1 h-24 w-24 object-contain" loading="lazy" />
+              ) : (
+                <p className="whitespace-pre-wrap break-words text-sm"><MentionText text={c.content} /></p>
+              )
             )}
           </div>
           {sending ? (

@@ -1,0 +1,25 @@
+appId: app.ember.social.next
+name: Tabs, Chats, a chat and back
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Chats"
+    timeout: 20000
+- tapOn: "Chats"
+- assertVisible: "Search chats"
+- tapOn:
+    text: "Search chats"
+    below: "Chats"
+- back
+- tapOn: "Reels"
+- waitForAnimationToEnd
+- swipe:
+    direction: UP
+- waitForAnimationToEnd
+- swipe:
+    direction: UP
+- tapOn: "Home"
+- waitForAnimationToEnd
+- scroll
+- tapOn: "Menu"
+- waitForAnimationToEnd

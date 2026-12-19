@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.ember.social.next",
+      "sha256_cert_fingerprints": [
+        "6C:90:7C:A2:C7:74:12:8E:AC:B2:A3:8B:80:32:94:8F:54:CD:76:B1:61:B2:08:6E:EC:14:72:41:CD:96:E2:E8"
+      ]
+    }
+  }
+]

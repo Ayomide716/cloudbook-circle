@@ -1,5 +1,4 @@
 import { StyleSheet, View } from "react-native";
-import { haptic } from "@/lib/haptics";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { hit } from "@/theme/tokens";
@@ -30,7 +29,6 @@ export function IconButton({ icon, label, onPress, variant = "soft", size = 38, 
       hitSlop={pad}
       scaleTo={0.92}
       onPress={() => {
-        haptic.tick();
         onPress?.();
       }}
       style={[

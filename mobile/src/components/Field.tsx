@@ -17,7 +17,13 @@ export const Field = forwardRef<ComponentRef<typeof TextInput>, Props>(function 
       <Text variant="second" style={styles.label}>
         {label}
       </Text>
-      <View style={[styles.box, { backgroundColor: colors.secondary, borderColor: focused ? colors.foreground : "transparent" }]}>
+      <View
+        style={[
+          styles.box,
+          rest.multiline && styles.boxTall,
+          { backgroundColor: colors.secondary, borderColor: focused ? colors.foreground : "transparent" },
+        ]}
+      >
         {icon && <Icon name={icon} size={19} color={colors.mutedForeground} />}
         <TextInput
           ref={ref}
@@ -26,6 +32,7 @@ export const Field = forwardRef<ComponentRef<typeof TextInput>, Props>(function 
           cursorColor={colors.primary}
           secureTextEntry={secret && !shown}
           accessibilityLabel={label}
+          importantForAutofill="yes"
           {...rest}
           onFocus={(e) => {
             setFocused(true);
@@ -35,7 +42,7 @@ export const Field = forwardRef<ComponentRef<typeof TextInput>, Props>(function 
             setFocused(false);
             rest.onBlur?.(e);
           }}
-          style={[styles.input, { color: colors.foreground }, style]}
+          style={[styles.input, rest.multiline && styles.inputTall, { color: colors.foreground }, style]}
         />
         {secret && (
           <Pressable
@@ -65,4 +72,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   input: { flex: 1, fontFamily: fonts.sans, fontSize: 16, height: "100%", paddingVertical: 0 },
+  // A box that grows with its text: the caret starts inside it, at the top left.
+  boxTall: { height: undefined, minHeight: 110, alignItems: "flex-start", paddingVertical: 12 },
+  inputTall: { height: undefined, minHeight: 84, maxHeight: 220, textAlignVertical: "top", paddingTop: 0 },
 });

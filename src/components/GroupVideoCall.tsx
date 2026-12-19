@@ -7,6 +7,7 @@ import { Maximize2, Mic, MicOff, Minimize2, Monitor, MonitorOff, PhoneOff, Users
 import { cn } from "@/lib/utils";
 import { canShareScreen, formatCallDuration, getIceServers, loadIceServers } from "@/lib/webrtc";
 import { freshChannel } from "@/lib/realtime-broadcast";
+import { SfuCall, sfuReady, type SfuPublished, type SfuRequest } from "@/lib/sfu";
 import { CallButton, StreamAudio, StreamVideo } from "@/components/calls/CallControls";
 import { toast } from "@/hooks/use-toast";
 import DarkStatusBar from "@/components/DarkStatusBar";
@@ -28,6 +29,8 @@ interface PresenceInfo {
   audio: boolean;
   video: boolean;
   screen: boolean;
+  /** Set when this person sends through Cloudflare's SFU: what to pull. */
+  sfu?: SfuPublished;
 }
 
 interface Peer extends PresenceInfo {
@@ -48,9 +51,18 @@ const GRID: Record<number, string> = {
   4: "grid-cols-2",
 };
 
+/** The sfu edge function, which talks to Cloudflare (see src/lib/sfu.ts). */
+const sfuRequest: SfuRequest = async (body) => {
+  const { data, error } = await supabase.functions.invoke("sfu", { body });
+  if (error) throw error;
+  return data;
+};
+
 /**
- * Group voice/video call: every pair of people has its own peer connection (a mesh), which
- * suits small groups. Who is in the call comes from Realtime presence, so people who close
+ * Group voice/video call. When the sfu function has Cloudflare's keys, everyone sends their sound
+ * and video to Cloudflare once and pulls everyone else's (the phone app works the same way, so
+ * both meet in one call). Otherwise every pair of people has its own peer connection (a mesh),
+ * which suits small groups. Who is in the call comes from Realtime presence, so people who close
  * the tab disappear on their own. Of each pair, the person with the smaller id makes the
  * offer, so two people never offer to each other at once.
  */
@@ -76,6 +88,9 @@ const GroupVideoCall = ({
   // person shows up in the call's member list, and updatePeer would otherwise drop them (then
   // nobody hears or sees each other).
   const streamsRef = useRef(new Map<string, MediaStream>());
+  const sfuRef = useRef<SfuCall | null>(null);
+  // Whose SFU session is whose, so a pulled track lands on the right person.
+  const sfuOwnerRef = useRef(new Map<string, string>());
   const presenceRef = useRef<PresenceInfo>({
     name: currentUserName, avatar: currentUserAvatar ?? null, audio: true, video: !isVoiceOnly, screen: false,
   });
@@ -146,7 +161,7 @@ const GroupVideoCall = ({
   }, [createPeer, currentUserId, sendSignal]);
 
   const onSignal = useEffectEvent(async (signal: Signal) => {
-    if (signal.to !== currentUserId) return;
+    if (signal.to !== currentUserId || sfuRef.current) return;
     const { from } = signal;
     try {
       if (signal.type === "offer") {
@@ -192,6 +207,7 @@ const GroupVideoCall = ({
           audio: info.audio,
           video: info.video,
           screen: info.screen,
+          sfu: info.sfu,
           stream: prev[id]?.stream ?? streamsRef.current.get(id) ?? null,
           connected: prev[id]?.connected ?? pcsRef.current.get(id)?.pc.connectionState === "connected",
         };
@@ -199,14 +215,67 @@ const GroupVideoCall = ({
       return next;
     });
 
+    const sfu = sfuRef.current;
+    if (sfu) {
+      const owners = sfuOwnerRef.current;
+      const live = new Set<string>();
+      for (const id of present) {
+        const info = state[id][state[id].length - 1];
+        if (!info.sfu) continue;
+        live.add(info.sfu.sessionId);
+        owners.set(info.sfu.sessionId, id);
+        sfu.pull(info.sfu).catch((e) => console.warn("[GroupCall] Pull failed", e));
+      }
+      for (const [sessionId, id] of [...owners]) {
+        if (live.has(sessionId)) continue;
+        owners.delete(sessionId);
+        streamsRef.current.delete(id);
+        sfu.drop(sessionId).catch(() => {});
+      }
+      return;
+    }
     for (const id of pcsRef.current.keys()) if (!present.has(id)) closePeer(id);
     for (const id of present) {
       if (!pcsRef.current.has(id) && currentUserId < id) callPeer(id);
     }
   });
 
+  // Cloudflare's SFU, when it's set up: one connection up, everyone else's pulled down.
+  const startSfu = useEffectEvent(async (stream: MediaStream) => {
+    if (!(await sfuReady(sfuRequest))) return false;
+    const sfu = new SfuCall({
+      request: sfuRequest,
+      createPeer: (config) => new RTCPeerConnection(config as RTCConfiguration) as never,
+      iceServers: getIceServers().filter((x) => String(x.urls).includes("turn")),
+      onTrack: (sessionId, _name, track) => {
+        const userId = sfuOwnerRef.current.get(sessionId);
+        if (!userId) return;
+        const prev = streamsRef.current.get(userId);
+        const kept = prev ? prev.getTracks().filter((t) => t.kind !== track.kind) : [];
+        const next = new MediaStream([...kept, track as unknown as MediaStreamTrack]);
+        streamsRef.current.set(userId, next);
+        updatePeer(userId, { stream: next, connected: true });
+      },
+      onFailed: () => toast({ title: "The call connection dropped", description: "Leave and join again to reconnect.", variant: "destructive" }),
+    });
+    try {
+      await sfu.start();
+      presenceRef.current.sfu = await sfu.publish({
+        audio: stream.getAudioTracks()[0] ?? null,
+        video: stream.getVideoTracks()[0] ?? null,
+      });
+      sfuRef.current = sfu;
+      return true;
+    } catch (e) {
+      console.warn("[GroupCall] SFU unavailable, calling directly", e);
+      sfu.close();
+      return false;
+    }
+  });
+
   // Retry pairs that never connected (a lost offer) or dropped.
   const retryStuckPeers = useEffectEvent(() => {
+    if (sfuRef.current) return;
     for (const [id, { pc, createdAt }] of pcsRef.current) {
       const stuck = pc.connectionState === "failed" || (pc.connectionState !== "connected" && Date.now() - createdAt > 12_000);
       if (stuck && currentUserId < id) callPeer(id);
@@ -238,6 +307,8 @@ const GroupVideoCall = ({
     localStreamRef.current = stream;
     setLocalPreview(stream);
     await loadIceServers();
+    await startSfu(stream);
+    if (isCancelled()) return;
 
     const channel = await freshChannel(`group-call-${groupId}`, { config: { presence: { key: currentUserId } } });
     if (isCancelled()) {
@@ -266,6 +337,9 @@ const GroupVideoCall = ({
 
   const leave = useEffectEvent(() => {
     left.current = true;
+    sfuRef.current?.close();
+    sfuRef.current = null;
+    sfuOwnerRef.current.clear();
     for (const id of [...pcsRef.current.keys()]) closePeer(id);
     // Let go of the microphone, camera and screen share straight away.
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -315,6 +389,7 @@ const GroupVideoCall = ({
   };
 
   const replaceOutgoingVideo = (track: MediaStreamTrack) => {
+    sfuRef.current?.replace("video", track).catch(() => {});
     for (const { pc } of pcsRef.current.values()) {
       pc.getSenders().find((s) => s.track?.kind === "video")?.replaceTrack(track);
     }
