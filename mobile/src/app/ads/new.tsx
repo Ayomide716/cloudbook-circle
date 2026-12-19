@@ -36,6 +36,7 @@ import {
 import { friendlyError } from "@/lib/errors";
 import { preparePhoto, uploadMedia, uploadPhoto } from "@/lib/media";
 import { useMyProfile } from "@/lib/session";
+import { usePro } from "@/lib/pro";
 import { supabase } from "@/lib/supabase";
 import { coverOf } from "@/lib/uploads";
 import { Icon } from "@/icons/Icon";
@@ -71,6 +72,7 @@ export default function NewAd() {
   const qc = useQueryClient();
   const admin = useIsAdmin();
   const me = useMyProfile().data;
+  const isPro = !!usePro(me?.id ?? null).data;
   const settings = useAdSettings().data;
   const [step, setStep] = useState<Step>(0);
   const [media, setMedia] = useState<Picked[]>([]);
@@ -164,7 +166,7 @@ export default function NewAd() {
     return d;
   }, [startDay]);
   const end = days ? new Date(start.getTime() + days * 86_400_000) : null;
-  const price = settings && end ? priceFor(settings, start, end, boosting) : null;
+  const price = settings && end ? priceFor(settings, start, end, boosting, isPro) : null;
   const audience = { locations: places, age_min: ageMin, age_max: ageMax, interests };
   const reach = useReachEstimate(audience, days, step >= 1);
 
@@ -576,7 +578,7 @@ export default function NewAd() {
                     {PACK_DAYS.map((n) => {
                       const cost =
                         settings && !admin
-                          ? naira(priceFor(settings, start, new Date(start.getTime() + n * 86_400_000), boosting).total)
+                          ? naira(priceFor(settings, start, new Date(start.getTime() + n * 86_400_000), boosting, isPro).total)
                           : null;
                       return chip(`${n === 1 ? "1 day" : `${n} days`}${cost ? ` · ${cost}` : ""}`, days === n, () => setDays(n), `l${n}`);
                     })}

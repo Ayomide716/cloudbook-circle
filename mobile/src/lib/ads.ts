@@ -270,7 +270,8 @@ export async function deleteAd(id: string) {
  * a boost is its daily price times the days; other ads use the 1, 3 and 7 day packs, and longer
  * runs cost what a day costs in the 7 day pack.
  */
-export function priceFor(s: AdSettings, start: Date, end: Date, boost = false) {
+/** What an ad costs; pro takes 20% off boosts (the server works out the real price the same way). */
+export function priceFor(s: AdSettings, start: Date, end: Date, boost = false, pro = false) {
   const days = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / 86_400_000));
   const p3 = s.pack_3_days ?? s.price_per_day * 3;
   const p7 = s.pack_7_days ?? s.price_per_day * 7;
@@ -281,7 +282,8 @@ export function priceFor(s: AdSettings, start: Date, end: Date, boost = false) {
       : days >= 3
         ? Math.ceil((p3 * days) / 3)
         : s.price_per_day * days;
-  return { days, total, perDay: Math.round(total / days) };
+  const due = boost && pro ? Math.max(100, Math.floor((total * 80) / 100)) : total;
+  return { days, total: due, perDay: Math.round(due / days) };
 }
 
 /** Roughly how many people may see an ad: counted on the server from people active this week. */

@@ -12,13 +12,20 @@ import { naira, useAdSettings } from "@/lib/ads";
 import { buyPro, usePro, useRefreshPro, type ProPlan } from "@/lib/pro";
 import { useMyProfile } from "@/lib/session";
 import { Icon } from "@/icons/Icon";
-import { useTheme } from "@/theme/ThemeProvider";
+import { ACCENTS, useTheme, type Accent } from "@/theme/ThemeProvider";
+import { PressableScale } from "@/components/PressableScale";
 import { fonts, radius } from "@/theme/tokens";
 
-const PERKS = ["No ads in your feed", "No ads in Reels", "Supports Ember as it grows"];
+const PERKS = [
+  "No ads in your feed or Reels",
+  "A ring around your profile photo, seen by everyone",
+  "A Pro crown by your name",
+  "Your own colour for Ember's buttons and highlights",
+  "20% off boosting your posts and reels",
+];
 
 export default function Pro() {
-  const { colors } = useTheme();
+  const { colors, scheme, accent, setAccent } = useTheme();
   const toast = useToast();
   const me = useMyProfile().data?.id ?? null;
   const pro = usePro(me);
@@ -69,6 +76,35 @@ export default function Pro() {
         </View>
       ) : null}
 
+      {until ? (
+        <View style={{ gap: 10, marginBottom: 16 }}>
+          <Text style={{ fontFamily: fonts.sansSemiBold }}>Your colour</Text>
+          <View style={styles.swatches}>
+            {(Object.keys(ACCENTS) as Accent[]).map((k) => {
+              const on = accent === k;
+              return (
+                <PressableScale
+                  key={k}
+                  scaleTo={0.9}
+                  onPress={() => setAccent(k)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={ACCENTS[k].label}
+                  style={styles.swatchWrap}
+                >
+                  <View style={[styles.swatch, { backgroundColor: ACCENTS[k][scheme], borderColor: on ? colors.foreground : "transparent" }]}>
+                    {on && <Icon name="Check" size={18} color="#fff" />}
+                  </View>
+                  <Text variant="second" tone={on ? undefined : "muted"}>
+                    {ACCENTS[k].label}
+                  </Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
+
       {month || year ? (
         <View style={{ gap: 10 }}>
           {month ? (
@@ -101,5 +137,8 @@ const styles = StyleSheet.create({
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.card, padding: 20, alignItems: "center", gap: 14, marginBottom: 16 },
   badge: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
   perk: { flexDirection: "row", alignItems: "center", gap: 10 },
+  swatches: { flexDirection: "row", justifyContent: "space-between" },
+  swatchWrap: { alignItems: "center", gap: 6 },
+  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   state: { borderRadius: radius.field, padding: 14, gap: 4, marginBottom: 16 },
 });

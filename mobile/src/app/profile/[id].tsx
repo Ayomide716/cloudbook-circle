@@ -1,5 +1,6 @@
 import { smallPhoto } from "@shared/photo-sizes";
 import { useQuery } from "@tanstack/react-query";
+import { ProBadge } from "@/components/ProBadge";
 import { Image } from "expo-image";
 import { VideoFrame } from "@/components/video/VideoFrame";
 import { LinearGradient } from "expo-linear-gradient";
@@ -154,6 +155,7 @@ export default function ProfilePage() {
                   {p.full_name || "Ember user"}
                 </Text>
                 {p.is_verified && <Icon name="BadgeCheck" size={22} color={colors.primary} solid />}
+                <ProBadge id={p.id} size={20} />
               </View>
               <View style={styles.friendsRow}>
                 <PressableScale

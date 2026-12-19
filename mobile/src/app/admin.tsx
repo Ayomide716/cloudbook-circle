@@ -1,4 +1,5 @@
 import { AdSettingsSection, AdsReview } from "@/components/admin/AdsAdmin";
+import { VerifyAdmin } from "@/components/admin/VerifyAdmin";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -69,7 +70,7 @@ export default function Admin() {
   const qc = useQueryClient();
   // Opened from an admin alert: straight to Ads (with that ad) or the reports.
   const params = useLocalSearchParams<{ tab?: string; ad?: string }>();
-  const [tab, setTab] = useState<"open" | "all" | "held" | "people" | "ads" | "log">(params.tab === "ads" ? "ads" : "open");
+  const [tab, setTab] = useState<"open" | "all" | "held" | "people" | "ads" | "verify" | "log">(params.tab === "ads" ? "ads" : "open");
   useEffect(() => {
     if (params.tab === "ads" || params.tab === "open") setTab(params.tab);
   }, [params.tab, params.ad]);
@@ -250,6 +251,7 @@ export default function Admin() {
             { value: "held", label: heldCount ? `Held · ${heldCount}` : "Held" },
             { value: "people", label: "People" },
             ...(admin ? [{ value: "ads" as const, label: "Ads" }] : []),
+            ...(admin ? [{ value: "verify" as const, label: "Verify" }] : []),
             { value: "log", label: "Admin log" },
           ]}
         />
@@ -259,6 +261,7 @@ export default function Admin() {
       {tab === "log" && <AdminLogList />}
       {tab === "people" && <PeopleSearch />}
       {tab === "ads" && <AdsReview openId={params.ad} />}
+      {tab === "verify" && <VerifyAdmin />}
 
       {(tab === "open" || tab === "all") &&
         (shown.length === 0 ? (

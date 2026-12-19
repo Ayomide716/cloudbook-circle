@@ -72,3 +72,34 @@ export async function buyPro(plan: ProPlan): Promise<boolean> {
   await WebBrowser.openAuthSessionAsync(out.link, "ember://pay-return");
   return checkPro(out.payment);
 }
+
+/**
+ * Everyone with Pro now, by id and by profile photo address (for the ring around their photo and
+ * the badge by their name). Small, so it's read in one go and kept for ten minutes.
+ * Empty until update 32's SQL lets everyone read who has Pro.
+ */
+export function useProPeople() {
+  return useQuery({
+    queryKey: ["pro-people"],
+    staleTime: 10 * 60_000,
+    gcTime: 60 * 60_000,
+    queryFn: async (): Promise<{ ids: Set<string>; photos: Set<string> }> => {
+      const { data, error } = await supabase
+        .from("pro_members" as never)
+        .select("user_id, profiles(avatar_url)")
+        .gt("until", new Date().toISOString())
+        .limit(5000);
+      const ids = new Set<string>();
+      const photos = new Set<string>();
+      if (error || !data) return { ids, photos };
+      for (const row of data as { user_id: string; profiles: { avatar_url: string | null } | null }[]) {
+        ids.add(row.user_id);
+        if (row.profiles?.avatar_url) photos.add(row.profiles.avatar_url);
+      }
+      return { ids, photos };
+    },
+  });
+}
+
+/** The 20% off boosts that Pro gets (the server works out the real price; this only shows it). */
+export const PRO_BOOST_OFF = 0.2;

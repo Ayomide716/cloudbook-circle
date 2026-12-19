@@ -316,7 +316,10 @@ export default function Settings() {
       </Group>
 
       <Group title="ABOUT" index={7}>
-        <Row icon="Crown" label="Ember Pro" second="Ember with no ads" onPress={() => router.push("/pro")} />
+        <Row icon="Crown" label="Ember Pro" second="No ads, a ring on your photo and more" onPress={() => router.push("/pro")} />
+        {!profile?.is_verified && (
+          <Row icon="BadgeCheck" label="Get verified" second="The free tick that shows it's really you" onPress={() => router.push("/verify")} />
+        )}
         <Row
           icon="Info"
           label="About Ember and what's new"

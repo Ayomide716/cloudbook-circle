@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
+import { ProBadge } from "@/components/ProBadge";
 import { Image } from "expo-image";
 import { memo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -172,6 +173,7 @@ export const PostCard = memo(function PostCard({ post, userId, onComments, video
               {post.author.name}
             </Text>
             {post.author.verified && <Icon name="BadgeCheck" size={15} color={colors.primary} solid />}
+            <ProBadge id={post.user_id} size={14} />
           </View>
           {!!post.tags?.length && (
             <Text variant="second" tone="muted" numberOfLines={1}>

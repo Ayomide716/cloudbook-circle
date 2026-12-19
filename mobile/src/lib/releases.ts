@@ -10,8 +10,10 @@ export const RELEASES: Release[] = [
   {
     update: 32,
     date: "Dec 19, 2026",
-    title: "Ember Pro, easier to find",
+    title: "Ember Pro perks, and the verified tick",
     highlights: [
+      "Ember Pro now brings a ring around your profile photo, a Pro crown by your name, your own colour for Ember and 20% off boosts",
+      "Get verified: see what you need for the free verified tick, and ask for it in Settings",
       "Ember Pro now has its own row at the top of Menu, and ads have a Remove ads link",
       "The yearly Ember Pro button shows how much you save, and only when there's a saving",
     ],

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { ProBadge } from "@/components/ProBadge";
 import { Icon } from "@/icons/Icon";
 import { useTheme } from "@/theme/ThemeProvider";
 import { space } from "@/theme/tokens";
@@ -38,6 +39,7 @@ export function PersonRow({ name, second, avatar, online, verified, trailing, on
             {name}
           </Text>
           {verified ? <Icon name="BadgeCheck" size={15} color={colors.primary} solid /> : null}
+          <ProBadge photo={avatar} size={14} />
         </View>
         {second ? (
           <Text variant="second" tone="muted" numberOfLines={1}>
