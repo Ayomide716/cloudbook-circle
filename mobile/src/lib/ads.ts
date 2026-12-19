@@ -70,6 +70,8 @@ export type MyAd = {
   created_at: string;
   boost_post_id?: string | null;
   boost_reel_id?: string | null;
+  /** Hours of the day it shows (Nigeria time); empty or missing means all day. */
+  show_hours?: number[] | null;
 };
 
 export type AdSettings = {
@@ -83,7 +85,24 @@ export type AdSettings = {
   boost_per_day?: number;
   transfer_note: string | null;
   card_payments: boolean;
+  /** Most times one person sees the same ad in a day (update 31's SQL). */
+  ad_daily_cap?: number;
+  /** Ember Pro's prices; empty means not on sale yet (update 31's SQL). */
+  pro_month_price?: number | null;
+  pro_year_price?: number | null;
 };
+
+/** Parts of the day an ad can show in (hours in Nigeria time, 0 to 23). */
+export const AD_WINDOWS: { key: string; label: string; hours: number[] }[] = [
+  { key: "morning", label: "Morning, 6 am to 12 pm", hours: [6, 7, 8, 9, 10, 11] },
+  { key: "afternoon", label: "Afternoon, 12 to 5 pm", hours: [12, 13, 14, 15, 16] },
+  { key: "evening", label: "Evening, 5 to 10 pm", hours: [17, 18, 19, 20, 21] },
+  { key: "night", label: "Night, 10 pm to 6 am", hours: [22, 23, 0, 1, 2, 3, 4, 5] },
+];
+export const hoursOf = (keys: string[]) =>
+  [...new Set(AD_WINDOWS.filter((w) => keys.includes(w.key)).flatMap((w) => w.hours))].sort((a, b) => a - b);
+export const windowsOf = (hours: number[] | null) =>
+  hours?.length ? AD_WINDOWS.filter((w) => w.hours.every((h) => hours.includes(h))).map((w) => w.key) : [];
 
 /** The day packs offered, longest last. */
 export const PACK_DAYS = [1, 3, 7, 14, 30];
@@ -217,6 +236,7 @@ export type AdInput = {
   ends_at: string | null;
   boost_post_id?: string | null;
   boost_reel_id?: string | null;
+  show_hours?: number[] | null;
 };
 
 export async function createAd(input: AdInput): Promise<MyAd> {

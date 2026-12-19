@@ -240,6 +240,9 @@ export function AdSettingsSection() {
   const [pack7, setPack7] = useState("");
   const [boost, setBoost] = useState("");
   const [note, setNote] = useState("");
+  const [cap, setCap] = useState("");
+  const [proMonth, setProMonth] = useState("");
+  const [proYear, setProYear] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!s) return;
@@ -251,6 +254,9 @@ export function AdSettingsSection() {
     setPack7(s.pack_7_days != null ? String(s.pack_7_days) : "");
     setBoost(s.boost_per_day != null ? String(s.boost_per_day) : "");
     setNote(s.transfer_note ?? "");
+    setCap(s.ad_daily_cap != null ? String(s.ad_daily_cap) : "");
+    setProMonth(s.pro_month_price != null ? String(s.pro_month_price) : "");
+    setProYear(s.pro_year_price != null ? String(s.pro_year_price) : "");
   }, [s]);
   if (!s) {
     return (
@@ -265,10 +271,21 @@ export function AdSettingsSection() {
     const packs = s.pack_3_days != null ? { pack_3_days: num(pack3), pack_7_days: num(pack7), boost_per_day: num(boost) } : {};
     if (!extra && [perDay, ...Object.values(packs)].some((n) => !n || n < 100))
       return toast.show("Each price needs to be at least ₦100", "error");
+    // Update 31's settings, sent only once its SQL is in.
+    const v31 = s.ad_daily_cap != null;
+    const proPrice = (v: string) => (v.trim() ? num(v) : null);
+    if (!extra && v31) {
+      const c = num(cap);
+      if (!c || c > 50) return toast.show("Times a day needs to be between 1 and 50", "error");
+      if ([proPrice(proMonth), proPrice(proYear)].some((n) => n !== null && n < 100))
+        return toast.show("Pro prices need to be at least ₦100, or left empty", "error");
+    }
+    const more = v31 ? { ad_daily_cap: num(cap), pro_month_price: proPrice(proMonth), pro_year_price: proPrice(proYear) } : {};
     setBusy(true);
     try {
       await saveAdSettings(
         extra ?? {
+          ...more,
           bank_name: bank.trim() || null,
           account_name: name.trim() || null,
           account_number: number.replace(/\s/g, "") || null,
@@ -300,6 +317,20 @@ export function AdSettingsSection() {
       ) : (
         <Text variant="second" tone="muted">
           Run update 14's SQL file for the 3 and 7 day packs and Boost a post.
+        </Text>
+      )}
+      {s.ad_daily_cap != null ? (
+        <>
+          <Field label="Times one person sees the same ad a day" keyboardType="number-pad" value={cap} onChangeText={setCap} />
+          <Field label="Ember Pro, a month (₦)" placeholder="Empty: not on sale yet" keyboardType="number-pad" value={proMonth} onChangeText={setProMonth} />
+          <Field label="Ember Pro, a year (₦)" placeholder="Empty: not on sale yet" keyboardType="number-pad" value={proYear} onChangeText={setProYear} />
+          <Text variant="second" tone="muted">
+            Ember Pro removes ads. People pay by card through Flutterwave.
+          </Text>
+        </>
+      ) : (
+        <Text variant="second" tone="muted">
+          Run update 31's SQL file for Ember Pro and the daily limit per person.
         </Text>
       )}
       <Field label="Bank" placeholder="Your bank's name" value={bank} onChangeText={setBank} />

@@ -16,7 +16,10 @@ import { Text } from "@/components/Text";
 import { useToast } from "@/components/Toast";
 import { useIsAdmin } from "@/lib/admin";
 import {
+  AD_WINDOWS,
   createAd,
+  hoursOf,
+  windowsOf,
   CTAS,
   naira,
   PACK_DAYS,
@@ -85,6 +88,8 @@ export default function NewAd() {
   const [onReels, setOnReels] = useState(true);
   const [startDay, setStartDay] = useState(0);
   const [days, setDays] = useState<number | null>(7);
+  // Times of day it shows (Lagos time); none picked means all day.
+  const [windows, setWindows] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
   // Changing an ad: start from what it says now.
@@ -101,6 +106,7 @@ export default function NewAd() {
     setInterests(editing.audience.interests ?? []);
     setOnFeed(editing.placements.includes("feed"));
     setOnReels(editing.placements.includes("reels"));
+    setWindows(windowsOf(editing.show_hours ?? null));
     if (editing.ends_at) setDays(Math.max(1, Math.round((Date.parse(editing.ends_at) - Date.parse(editing.starts_at)) / 86_400_000)));
     else setDays(null);
   }, [editing]);
@@ -284,6 +290,8 @@ export default function NewAd() {
         },
         starts_at: start.toISOString(),
         ends_at: end ? end.toISOString() : null,
+        // Sent only when set, or when an ad that had hours goes back to all day.
+        ...(windows.length ? { show_hours: hoursOf(windows) } : editing?.show_hours?.length ? { show_hours: null } : {}),
         ...(boostId && !editing ? { boost_post_id: boostId } : {}),
         ...(boostReelId && !editing ? { boost_reel_id: boostReelId } : {}),
       };
@@ -581,6 +589,23 @@ export default function NewAd() {
                     </Text>
                   )}
                 </View>
+                <View style={{ gap: 8 }}>
+                  <Text style={styles.label}>Shows at</Text>
+                  <View style={styles.wrap}>
+                    {chip("All day", windows.length === 0, () => setWindows([]), "w-all")}
+                    {AD_WINDOWS.map((w) =>
+                      chip(
+                        w.label,
+                        windows.includes(w.key),
+                        () => setWindows((cur) => (cur.includes(w.key) ? cur.filter((k) => k !== w.key) : [...cur, w.key])),
+                        `w-${w.key}`
+                      )
+                    )}
+                  </View>
+                  <Text variant="second" tone="muted">
+                    Nigeria time. Pick the parts of the day your customers are most likely to buy. The price stays the same.
+                  </Text>
+                </View>
               </>
             )}
             <View style={[styles.priceBox, { backgroundColor: colors.secondary }]}>
@@ -622,6 +647,7 @@ export default function NewAd() {
                 value={ageMin == null && ageMax == null ? "Any age" : `${ageLabel(ageMin, "Any")} to ${ageLabel(ageMax, "any")}`}
               />
               <Summary label="Interests" value={interests.length ? interests.join(", ") : "Anyone"} />
+              <Summary label="Shows at" value={windows.length ? AD_WINDOWS.filter((w) => windows.includes(w.key)).map((w) => w.label).join(", ") : "All day"} />
               <Summary
                 label="Runs"
                 value={

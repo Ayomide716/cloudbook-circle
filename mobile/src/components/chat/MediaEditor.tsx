@@ -1,14 +1,15 @@
 /**
- * The preview before sending a photo or video you just took, as on WhatsApp: full screen, HD,
- * turn a photo, trim a video along its frames (with its length and size), a caption, and Send
- * with who it's going to.
+ * The preview before sending photos or videos, as on WhatsApp: full screen, HD, turn a photo,
+ * trim a video along its frames (with its length and size), a caption, and Send with who it's
+ * going to. With several picked, a row of small pictures along the bottom switches between them,
+ * and the selected one can be taken out.
  */
 import { Image } from "expo-image";
 import { VideoView, type VideoThumbnail } from "expo-video";
 import { useVideoPlayer } from "@/lib/video-player";
 import * as FS from "expo-file-system/legacy";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import { useEvent } from "expo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,59 +28,93 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60))
 const sizeLabel = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} kB`);
 
 export function MediaEditor({
-  item,
+  items,
   to,
   onClose,
   onSend,
 }: {
-  item: AttachItem | null;
+  items: AttachItem[] | null;
   to: string;
   onClose: () => void;
-  onSend: (item: AttachItem, caption: string, hd: boolean) => void;
+  onSend: (items: AttachItem[], caption: string, hd: boolean) => void;
 }) {
+  const open = !!items?.length;
   return (
-    <Modal visible={!!item} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <GestureHandlerRootView style={{ flex: 1 }}>{item && <Editor item={item} to={to} onClose={onClose} onSend={onSend} />}</GestureHandlerRootView>
+    <Modal visible={open} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+      <GestureHandlerRootView style={{ flex: 1 }}>{open && <Editor items={items} to={to} onClose={onClose} onSend={onSend} />}</GestureHandlerRootView>
     </Modal>
   );
 }
 
-function Editor({ item, to, onClose, onSend }: { item: AttachItem; to: string; onClose: () => void; onSend: (item: AttachItem, caption: string, hd: boolean) => void }) {
+type Edit = { rotate: number; range: [number, number] };
+const NO_EDIT: Edit = { rotate: 0, range: [0, 1] };
+
+function Editor({
+  items,
+  to,
+  onClose,
+  onSend,
+}: {
+  items: AttachItem[];
+  to: string;
+  onClose: () => void;
+  onSend: (items: AttachItem[], caption: string, hd: boolean) => void;
+}) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const toast = useToast();
   const prefs = usePrefs();
+  const [list, setList] = useState(items);
+  const [at, setAt] = useState(0);
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [caption, setCaption] = useState("");
   const [hd, setHd] = useState(prefs.chatHd);
-  const [rotate, setRotate] = useState(0);
   const [bytes, setBytes] = useState(0);
   const [busy, setBusy] = useState(false);
+  const item = list[Math.min(at, list.length - 1)];
+  const edit = edits[item.key] ?? NO_EDIT;
+  const rotate = edit.rotate;
   // Trim, as a share of the video (0 to 1).
-  const [range, setRange] = useState<[number, number]>([0, 1]);
+  const range = edit.range;
+  const change = (e: Partial<Edit>) => setEdits((cur) => ({ ...cur, [item.key]: { ...(cur[item.key] ?? NO_EDIT), ...e } }));
+  const setRotate = (f: (r: number) => number) => change({ rotate: f(rotate) });
+  const setRange = (r: [number, number]) => change({ range: r });
 
   useEffect(() => {
+    setBytes(0);
     FS.getInfoAsync(item.uri)
       .then((i) => setBytes(i.exists ? (i.size ?? 0) : 0))
       .catch(() => {});
   }, [item.uri]);
 
+  const remove = () => {
+    if (list.length <= 1) return onClose();
+    setList((cur) => cur.filter((x) => x.key !== item.key));
+    setAt((i) => Math.max(0, Math.min(i, list.length - 2)));
+  };
+
   const send = async () => {
     if (busy) return;
-    let out: AttachItem = rotate ? { ...item, rotate } : item;
-    if (item.video) {
-      const player = playerRef;
-      const total = player?.duration ?? 0;
-      const trimmed = range[0] > 0.01 || range[1] < 0.99;
-      if (trimmed && total > 0 && canTrim) {
-        setBusy(true);
-        try {
-          const uri = await trimVideo(item.uri, range[0] * total * 1000, range[1] * total * 1000);
-          out = { ...item, uri, duration: (range[1] - range[0]) * total };
-        } catch {
-          setBusy(false);
-          return toast.show("Couldn't trim the video. Try again, or send it whole.", "error");
+    const out: AttachItem[] = [];
+    for (const it of list) {
+      const e = edits[it.key] ?? NO_EDIT;
+      let one: AttachItem = e.rotate ? { ...it, rotate: e.rotate } : it;
+      const trimmed = e.range[0] > 0.01 || e.range[1] < 0.99;
+      if (it.video && trimmed && canTrim) {
+        // The one on screen has its player's exact length; the others use the picker's.
+        const total = it.key === item.key && playerRef?.duration ? playerRef.duration : it.duration;
+        if (total > 0) {
+          setBusy(true);
+          try {
+            const uri = await trimVideo(it.uri, e.range[0] * total * 1000, e.range[1] * total * 1000);
+            one = { ...one, uri, duration: (e.range[1] - e.range[0]) * total };
+          } catch {
+            setBusy(false);
+            return toast.show("Couldn't trim a video. Try again, or send it whole.", "error");
+          }
         }
       }
+      out.push(one);
     }
     onSend(out, caption.trim(), hd);
   };
@@ -88,9 +123,9 @@ function Editor({ item, to, onClose, onSend }: { item: AttachItem; to: string; o
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
       <View style={StyleSheet.absoluteFill}>
         {item.video ? (
-          <VideoStage uri={item.uri} range={range} onRange={setRange} bytes={bytes} topInset={insets.top} />
+          <VideoStage key={item.key} uri={item.uri} range={range} onRange={setRange} bytes={bytes} topInset={insets.top} />
         ) : (
-          <Image source={{ uri: item.uri }} style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${rotate}deg` }] }]} contentFit="contain" />
+          <Image key={item.key} source={{ uri: item.uri }} style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${rotate}deg` }] }]} contentFit="contain" />
         )}
       </View>
 
@@ -116,6 +151,34 @@ function Editor({ item, to, onClose, onSend }: { item: AttachItem; to: string; o
       </View>
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 10 }]}>
+        {list.length > 1 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbs} keyboardShouldPersistTaps="handled">
+            {list.map((x, i) => {
+              const on = x.key === item.key;
+              return (
+                <Pressable
+                  key={x.key}
+                  onPress={() => (on ? remove() : setAt(i))}
+                  accessibilityRole="button"
+                  accessibilityLabel={on ? `Take out ${x.video ? "this video" : "this photo"}` : `Show ${x.video ? "video" : "photo"} ${i + 1}`}
+                  style={[styles.thumb, on && { borderColor: colors.primary }]}
+                >
+                  <Image source={{ uri: x.uri }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={x.key} />
+                  {x.video && !on && (
+                    <View style={styles.thumbBadge}>
+                      <Icon name="Play" size={10} color="#fff" solid />
+                    </View>
+                  )}
+                  {on && (
+                    <View style={styles.thumbRemove}>
+                      <Icon name="Trash2" size={16} color="#fff" />
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
         <View style={styles.captionRow}>
           <TextInput
             value={caption}
@@ -269,4 +332,8 @@ const styles = StyleSheet.create({
   handleBar: { width: 8, height: 30, borderRadius: 4, backgroundColor: "#fff" },
   info: { alignSelf: "flex-start", backgroundColor: "rgba(20,18,15,0.6)", borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4 },
   infoText: { fontFamily: fonts.sansSemiBold, fontSize: 13 },
+  thumbs: { gap: 8, paddingHorizontal: 2 },
+  thumb: { width: 54, height: 54, borderRadius: 10, overflow: "hidden", borderWidth: 2, borderColor: "transparent", backgroundColor: "rgba(255,255,255,0.1)" },
+  thumbBadge: { position: "absolute", left: 4, bottom: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
+  thumbRemove: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
 });

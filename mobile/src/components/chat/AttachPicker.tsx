@@ -139,7 +139,7 @@ type SheetProps = {
   /** Send these now, with a caption and in HD or not. */
   onSend: (items: AttachItem[], caption: string, hd: boolean) => void;
   /** One photo or video from the phone's gallery: the preview (HD, caption, trim) before it sends. */
-  onPreview?: (item: AttachItem) => void;
+  onPreview?: (items: AttachItem[]) => void;
   /** A document picked from the phone's files. */
   onDocument: (doc: PickedDoc) => void;
   onCamera: () => void;
@@ -192,6 +192,8 @@ export function AttachSheet({ open, onClose, onSend, onPreview, onDocument, onCa
   const sendPicked = async () => {
     const items = await Promise.all(picked.map(toItem));
     const words = caption.trim();
+    // No caption typed here: the full preview first, to look them over, trim or take one out.
+    if (!words && onPreview) return close(() => onPreview(items));
     onClose();
     onSend(items, words, hd);
   };
@@ -204,8 +206,8 @@ export function AttachSheet({ open, onClose, onSend, onPreview, onDocument, onCa
       onPress: () =>
         phonePicker().then((items) => {
           if (!items?.length) return;
-          // One picked: the preview first, with HD and a caption, as on WhatsApp.
-          if (items.length === 1 && onPreview) return close(() => onPreview(items[0]));
+          // The preview first, with HD, a caption and a row to switch between them, as on WhatsApp.
+          if (onPreview) return close(() => onPreview(items));
           onClose();
           onSend(items, "", hd);
         }),

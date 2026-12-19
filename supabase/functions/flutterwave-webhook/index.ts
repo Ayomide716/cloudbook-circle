@@ -32,6 +32,7 @@ const APP_RETURN = "ember://pay-return";
  * the ad's price, marks that ad paid. Used by the webhook and by the return from the payment page.
  */
 async function settle(secret: string, id: string | number, ref: string): Promise<void> {
+  if (/^ember-pro-[0-9a-f-]{36}-\d+$/i.test(ref)) return settlePro(secret, id, ref);
   if (!/^ember-ad-[0-9a-f-]{36}-\d+$/i.test(ref)) return;
   const check = await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(String(id))}/verify`, {
     headers: { Authorization: `Bearer ${secret}` },
@@ -76,6 +77,30 @@ async function settle(secret: string, id: string | number, ref: string): Promise
   });
 }
 
+/**
+ * Ember Pro: checks the payment with Flutterwave itself, then grant_pro (in the database) adds the
+ * month or year, only if the amount covers that payment's price and it wasn't counted before.
+ */
+async function settlePro(secret: string, id: string | number, ref: string): Promise<void> {
+  const check = await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(String(id))}/verify`, {
+    headers: { Authorization: `Bearer ${secret}` },
+  });
+  const tx = (await check.json().catch(() => null)) as {
+    status?: string;
+    data?: { status?: string; currency?: string; amount?: number; tx_ref?: string };
+  } | null;
+  const d = tx?.data;
+  if (!check.ok || tx?.status !== "success" || d?.status !== "successful" || d.currency !== "NGN" || d.tx_ref !== ref) return;
+  const payment = ref.slice("ember-pro-".length, "ember-pro-".length + 36);
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  await fetch(`${url}/rest/v1/rpc/grant_pro`, {
+    method: "POST",
+    headers: { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ _payment: payment, _amount: Number(d.amount ?? 0), _ref: ref }),
+  });
+}
+
 Deno.serve(async (req) => {
   const secret = Deno.env.get("FLW_SECRET_KEY");
 
@@ -83,6 +108,14 @@ Deno.serve(async (req) => {
   // check the payment now, then hand straight back to the app.
   if (req.method === "GET") {
     const q = new URL(req.url).searchParams;
+    const pro = q.get("pro") ?? "";
+    if (UUID_RE.test(pro)) {
+      const id = q.get("transaction_id");
+      const ref = q.get("tx_ref") ?? "";
+      if (secret && id && /^\d+$/.test(id) && ref.startsWith(`ember-pro-${pro}-`)) await settlePro(secret, id, ref).catch(() => {});
+      const status = (q.get("status") ?? "").replace(/[^a-z_]/gi, "").slice(0, 20);
+      return new Response(null, { status: 302, headers: { Location: `${APP_RETURN}?pro=${pro}&status=${status}` } });
+    }
     const back = q.get("back") ?? "";
     if (!UUID_RE.test(back)) return ok(404);
     const id = q.get("transaction_id");

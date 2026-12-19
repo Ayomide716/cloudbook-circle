@@ -2,11 +2,22 @@
  * What's in each over-the-air update, newest first, for Settings > About Ember and the one-time
  * "What's new" sheet. Each new update adds one entry at the top and raises CURRENT_UPDATE.
  */
-export const CURRENT_UPDATE = 30;
+export const CURRENT_UPDATE = 31;
 
 export type Release = { update: number; date: string; title: string; highlights: string[] };
 
 export const RELEASES: Release[] = [
+  {
+    update: 31,
+    date: "Dec 19, 2026",
+    title: "Ember Pro, and a look before you send",
+    highlights: [
+      "Pick several photos or videos and see them all before sending: switch between them, trim, turn or take one out",
+      "Ember Pro: Ember with no ads, for a month or a year (Settings, Ember Pro)",
+      "Advertisers can pick the times of day their ad shows",
+      "You see the same ad fewer times a day, and ads take turns more fairly",
+    ],
+  },
   {
     update: 30,
     date: "Dec 14, 2026",

@@ -176,6 +176,7 @@ function Shell() {
             <Stack.Screen name="settings/index" />
             <Stack.Screen name="settings/profile" />
             <Stack.Screen name="settings/about" />
+            <Stack.Screen name="pro" />
             <Stack.Screen name="groups" />
             <Stack.Screen name="group/[id]" />
             <Stack.Screen name="events" />

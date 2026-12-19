@@ -495,7 +495,7 @@ export default function Chat() {
 
   // Ember's camera, then the preview (trim, HD, caption) before sending.
   const [camera, setCamera] = useState(false);
-  const [editing2, setEditing2] = useState<AttachItem | null>(null);
+  const [editing2, setEditing2] = useState<AttachItem[] | null>(null);
   const [polling, setPolling] = useState(false);
   // Your location, as the web sends it (a Maps link), after a quick yes.
   const [locating, setLocating] = useState(false);
@@ -624,8 +624,7 @@ export default function Chat() {
       return;
     }
     const t = setTimeout(() => {
-      if (got.items.length === 1) setEditing2(got.items[0]);
-      else sendAttach({ items: got.items, caption: got.text, hd: false, once: false });
+      setEditing2(got.items);
     }, 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1526,7 +1525,7 @@ export default function Chat() {
         open={attach}
         onClose={() => setAttach(false)}
         onSend={(items, caption, hd) => sendAttach({ items, caption, hd, once: false })}
-        onPreview={(item) => setEditing2(item)}
+        onPreview={(items) => setEditing2(items)}
         onDocument={sendDocument}
         onCamera={() => setCamera(true)}
         onLocation={() => setTimeout(() => setLocating(true), 250)}
@@ -1539,16 +1538,16 @@ export default function Chat() {
         onClose={() => setCamera(false)}
         onTaken={(item) => {
           setCamera(false);
-          setTimeout(() => setEditing2(item), 250);
+          setTimeout(() => setEditing2([item]), 250);
         }}
       />
       <MediaEditor
-        item={editing2}
+        items={editing2}
         to={shownName || "them"}
         onClose={() => setEditing2(null)}
-        onSend={(item, caption, hd) => {
+        onSend={(items, caption, hd) => {
           setEditing2(null);
-          sendAttach({ items: [item], caption, hd, once: false });
+          sendAttach({ items, caption, hd, once: false });
         }}
       />
       <PollComposer

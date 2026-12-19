@@ -316,6 +316,7 @@ export default function Settings() {
       </Group>
 
       <Group title="ABOUT" index={7}>
+        <Row icon="Crown" label="Ember Pro" second="Ember with no ads" onPress={() => router.push("/pro")} />
         <Row
           icon="Info"
           label="About Ember and what's new"
