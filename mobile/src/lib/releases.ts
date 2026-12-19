@@ -10,8 +10,11 @@ export const RELEASES: Release[] = [
   {
     update: 32,
     date: "Dec 19, 2026",
-    title: "Ember Pro prices shown right",
-    highlights: ["The yearly Ember Pro button shows how much you save, and only when there's a saving"],
+    title: "Ember Pro, easier to find",
+    highlights: [
+      "Ember Pro now has its own row at the top of Menu, and ads have a Remove ads link",
+      "The yearly Ember Pro button shows how much you save, and only when there's a saving",
+    ],
   },
   {
     update: 31,

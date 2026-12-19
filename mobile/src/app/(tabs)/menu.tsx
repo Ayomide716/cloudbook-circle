@@ -19,6 +19,7 @@ import { signOut } from "@/lib/push";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/ThemeProvider";
 import { ease, radius, space, stagger } from "@/theme/tokens";
+import { usePro } from "@/lib/pro";
 
 const PLACES: { label: string; icon: SolarName; href?: string }[] = [
   { label: "Friends", icon: "Users", href: "/friends" },
@@ -39,6 +40,7 @@ const PLACES: { label: string; icon: SolarName; href?: string }[] = [
 export default function Menu() {
   const { colors } = useTheme();
   const me = useMyProfile().data;
+  const pro = usePro(me?.id ?? null);
   const staff = useStaff();
   const isAdmin = staff.staff;
   const toast = useToast();
@@ -60,6 +62,26 @@ export default function Menu() {
         </View>
         <Icon name="ChevronRight" size={18} color={colors.mutedForeground} />
       </PressableScale>
+
+      {!pro.data && (
+        <PressableScale
+          scaleTo={0.985}
+          onPress={() => router.push("/pro")}
+          accessibilityRole="button"
+          style={[styles.profile, { borderColor: colors.border, marginTop: 10 }]}
+        >
+          <View style={[styles.proBadge, { backgroundColor: colors.primary }]}>
+            <Icon name="Crown" size={22} color="#fff" solid />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text variant="name">Ember Pro, no ads</Text>
+            <Text variant="second" tone="muted">
+              No ads in your feed or Reels
+            </Text>
+          </View>
+          <Icon name="ChevronRight" size={18} color={colors.mutedForeground} />
+        </PressableScale>
+      )}
 
       <View style={styles.grid}>
         {PLACES.map((p, i) => (
@@ -107,6 +129,7 @@ export default function Menu() {
 }
 
 const styles = StyleSheet.create({
+  proBadge: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   profile: {
     marginHorizontal: space.page,
     flexDirection: "row",

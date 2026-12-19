@@ -204,9 +204,18 @@ export function AdCard({ ad, preview = false, maxMediaHeight }: { ad: ShownAd; p
             </Text>
             {ad.owner_verified && <Icon name="BadgeCheck" size={15} color={colors.primary} solid />}
           </View>
-          <Text variant="second" tone="muted">
-            Sponsored
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text variant="second" tone="muted">
+              Sponsored
+            </Text>
+            {!preview && (
+              <PressableScale hitSlop={8} onPress={() => router.push("/pro")} accessibilityRole="link" accessibilityLabel="Remove ads with Ember Pro">
+                <Text variant="second" color={colors.primary}>
+                  {"  ·  Remove ads"}
+                </Text>
+              </PressableScale>
+            )}
+          </View>
         </View>
         {!preview && <IconButton icon="MoreHorizontal" label="Ad options" variant="plain" onPress={() => setMenu(true)} />}
       </View>
@@ -364,6 +373,13 @@ export function ReelAd({
                 Sponsored
               </Text>
             </View>
+            {!preview && (
+              <PressableScale hitSlop={8} onPress={() => router.push("/pro")} accessibilityRole="link" accessibilityLabel="Remove ads with Ember Pro">
+                <Text style={{ fontFamily: fonts.sansSemiBold, fontSize: 12 }} color="#fff">
+                  Remove ads
+                </Text>
+              </PressableScale>
+            )}
             <View style={{ flex: 1 }} />
             <PressableScale hitSlop={10} onPress={() => !preview && setMenu(true)} accessibilityLabel="Ad options">
               <Icon name="MoreHorizontal" size={22} color="#fff" />
