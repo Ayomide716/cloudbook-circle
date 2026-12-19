@@ -18,7 +18,7 @@ import { fonts, radius } from "@/theme/tokens";
 
 const PERKS = [
   "No ads in your feed or Reels",
-  "A ring around your profile photo, seen by everyone",
+  "A soft glow around your profile photo, seen by everyone",
   "A Pro crown by your name",
   "Your own colour for Ember's buttons and highlights",
   "20% off boosting your posts and reels",
