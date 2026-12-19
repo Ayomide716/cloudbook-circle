@@ -72,6 +72,13 @@ CREATE TABLE IF NOT EXISTS public.verification_requests (
   decided_at timestamptz,
   decided_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL
 );
+-- If an earlier copy of this file was run: allow 'held', one open request at a time, a 7 day wait.
+ALTER TABLE public.verification_requests DROP CONSTRAINT IF EXISTS verification_requests_status_check;
+ALTER TABLE public.verification_requests ADD CONSTRAINT verification_requests_status_check
+  CHECK (status IN ('pending', 'held', 'approved', 'rejected'));
+DROP INDEX IF EXISTS public.verification_one_pending;
+ALTER TABLE public.verification_settings ALTER COLUMN wait_days SET DEFAULT 7;
+UPDATE public.verification_settings SET wait_days = 7 WHERE id = 1 AND wait_days = 3;
 CREATE UNIQUE INDEX IF NOT EXISTS verification_one_open ON public.verification_requests (user_id) WHERE status IN ('pending', 'held');
 CREATE INDEX IF NOT EXISTS verification_requests_status_idx ON public.verification_requests (status, created_at);
 ALTER TABLE public.verification_requests ENABLE ROW LEVEL SECURITY;
