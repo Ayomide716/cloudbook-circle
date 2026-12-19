@@ -326,6 +326,15 @@ export function AdSettingsSection() {
           <Field label="Ember Pro, a year (₦)" placeholder="Empty: not on sale yet" keyboardType="number-pad" value={proYear} onChangeText={setProYear} />
           <Text variant="second" tone="muted">
             Ember Pro removes ads. People pay by card through Flutterwave.
+            {(() => {
+              const m = Number(proMonth.replace(/[^0-9]/g, ""));
+              const y = Number(proYear.replace(/[^0-9]/g, ""));
+              if (!m || !y) return "";
+              const save = m * 12 - y;
+              return save > 0
+                ? ` A year saves ${naira(save)} (${Math.round((save / (m * 12)) * 100)}% off 12 months).`
+                : " The year costs as much as 12 months or more, so it shows no saving.";
+            })()}
           </Text>
         </>
       ) : (

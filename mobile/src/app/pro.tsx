@@ -76,7 +76,7 @@ export default function Pro() {
           ) : null}
           {year ? (
             <Button
-              label={`${naira(year)} for a year${month ? `, saves ${naira(month * 12 - year)}` : ""}`}
+              label={`${naira(year)} for a year${month && month * 12 - year > 0 ? `, saves ${naira(month * 12 - year)}` : ""}`}
               size="lg"
               full
               variant={month ? "outline" : "ink"}
