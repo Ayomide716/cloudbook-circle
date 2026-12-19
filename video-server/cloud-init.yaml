@@ -1,0 +1,32 @@
+#cloud-config
+# Ember video server: paste all of this into Oracle's "Paste cloud-init script" box when you create
+# the server (Ubuntu 24.04, Ampere). It installs ffmpeg, Node and Caddy, opens ports 80 and 443,
+# and starts the HLS maker. Nothing secret is in here.
+package_update: true
+packages: [ffmpeg, nodejs, caddy, curl]
+write_files:
+  - path: /etc/ember-video.env
+    content: |
+      HLS_DIR=/srv/hls
+      WORKERS=2
+      ALLOWED_HOSTS=pub-04dbd7976d174440ac7a0bd6fa475de0.r2.dev,nipflgszescgafesikzo.supabase.co
+  - path: /etc/systemd/system/ember-video.service
+    content: |
+      [Unit]
+      Description=Ember video server (HLS)
+      After=network-online.target
+      [Service]
+      EnvironmentFile=/etc/ember-video.env
+      ExecStart=/usr/bin/node /opt/ember-video/server.mjs
+      Restart=always
+      User=www-data
+      [Install]
+      WantedBy=multi-user.target
+runcmd:
+  - mkdir -p /opt/ember-video /srv/hls && chown www-data:www-data /srv/hls
+  - curl -fsSL https://raw.githubusercontent.com/Ayomide716/cloudbook-circle/native-app-stage-4/video-server/server.mjs -o /opt/ember-video/server.mjs || true
+  - IP=$(curl -fsS https://api.ipify.org) && echo "PUBLIC_BASE=https://$(echo $IP | tr . -).sslip.io" >> /etc/ember-video.env && printf '%s {\n  encode gzip\n  handle /hls* {\n    reverse_proxy 127.0.0.1:8080\n  }\n  handle /health {\n    reverse_proxy 127.0.0.1:8080\n  }\n  handle_path /h/* {\n    root * /srv/hls\n    header Access-Control-Allow-Origin *\n    header Cache-Control "public, max-age=31536000, immutable"\n    file_server\n  }\n}\n' "$(echo $IP | tr . -).sslip.io" > /etc/caddy/Caddyfile
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+  - netfilter-persistent save || true
+  - systemctl daemon-reload && systemctl enable --now ember-video && systemctl restart caddy
