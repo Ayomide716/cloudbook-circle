@@ -10,8 +10,11 @@ export const RELEASES: Release[] = [
   {
     update: 33,
     date: "Dec 19, 2026",
-    title: "A softer Pro look",
-    highlights: ["Ember Pro members now have a soft glow behind their profile photo instead of a ring, so rings only mean stories"],
+    title: "A softer Pro look, and loose ends tied",
+    highlights: [
+      "Ember Pro members now have a soft glow behind their profile photo instead of a ring, so rings only mean stories",
+      "Admin shows how many people were active today",
+    ],
   },
   {
     update: 32,

@@ -87,14 +87,14 @@ export default function Admin() {
         supabase.from("profiles").select("id", { count: "exact", head: true }),
         supabase.from("posts").select("id", { count: "exact", head: true }),
         supabase.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", since),
-        supabase.from("profiles").select("id", { count: "exact", head: true }).gte("last_seen", since),
+        supabase.rpc("admin_active_since" as never, { _since: since } as never),
         supabase.from("posts").select("id", { count: "exact", head: true }).gte("created_at", since),
       ]);
       return {
         users: users.count ?? 0,
         posts: posts.count ?? 0,
         newUsers: newUsers.count ?? 0,
-        active: active.count ?? 0,
+        active: Number((active as { data: unknown }).data ?? 0) || 0,
         postsToday: postsToday.count ?? 0,
       };
     },
