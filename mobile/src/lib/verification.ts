@@ -24,7 +24,7 @@ export type VerifyRequest = {
   id: string;
   user_id: string;
   note: string | null;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "held" | "approved" | "rejected";
   checks: VerifyChecks;
   reject_reason: string | null;
   created_at: string;
@@ -64,7 +64,7 @@ export async function requestVerification(note: string) {
   if (error) throw new Error(error.message);
 }
 
-/** Admin: the requests waiting, oldest first, with who's asking. */
+/** Admin: the unusual requests held for a look, oldest first, with who's asking. */
 export function useVerificationQueue(enabled = true) {
   return useQuery({
     queryKey: ["verification-queue"],
@@ -73,7 +73,7 @@ export function useVerificationQueue(enabled = true) {
       const { data, error } = await supabase
         .from("verification_requests" as never)
         .select("*, profile:profiles!verification_requests_user_id_fkey(full_name, avatar_url)")
-        .eq("status", "pending")
+        .eq("status", "held")
         .order("created_at", { ascending: true })
         .limit(100);
       if (error) return [];

@@ -83,11 +83,13 @@ export default function Verify() {
             ))}
           </View>
 
-          {req?.status === "pending" ? (
+          {req?.status === "pending" || req?.status === "held" ? (
             <View style={[styles.state, { backgroundColor: colors.secondary }]}>
-              <Text style={{ fontFamily: fonts.sansSemiBold }}>Your request is being reviewed</Text>
+              <Text style={{ fontFamily: fonts.sansSemiBold }}>Your request is in</Text>
               <Text variant="second" tone="muted">
-                Sent {day(req.created_at)}. If nothing changes, you'll get the tick from {day(req.decide_after)}.
+                {req.status === "pending"
+                  ? `Sent ${day(req.created_at)}. If you still meet everything, you'll get the tick on ${day(req.decide_after)}.`
+                  : `Sent ${day(req.created_at)}. We're taking a closer look, which can take a little longer.`}
               </Text>
             </View>
           ) : (

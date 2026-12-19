@@ -1,6 +1,6 @@
 /**
- * Admin: verification requests waiting (approve or turn down, with a reason), and the conditions
- * people must meet before they can ask.
+ * Admin: the few verification requests held for a look (new reports while waiting, or a sudden
+ * jump in friends), and the conditions. Everything else is decided by itself.
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -54,7 +54,8 @@ export function VerifyAdmin() {
             </PressableScale>
             {!!r.note && <Text>“{r.note}”</Text>}
             <Text variant="second" tone="muted">
-              Gets the tick by itself from {new Date(r.decide_after).toLocaleDateString(undefined, { day: "numeric", month: "short" })} if nothing changes.
+              Held because of new reports or a sudden jump in friends while waiting. When they asked: {r.checks.friends} friends,{" "}
+              {r.checks.reports} reports.
             </Text>
             <Field
               label="Reason if you turn it down (they see it)"
@@ -72,7 +73,11 @@ export function VerifyAdmin() {
           </View>
         ))
       ) : (
-        <EmptyState icon="BadgeCheck" title={queue.isLoading ? "Loading…" : "No requests waiting"} body="People who ask for the verified tick show up here." />
+        <EmptyState
+          icon="BadgeCheck"
+          title={queue.isLoading ? "Loading…" : "Nothing to look at"}
+          body="Requests are decided by themselves after the waiting time. Only unusual ones show up here."
+        />
       )}
       <Rules />
     </View>
@@ -125,7 +130,10 @@ function Rules() {
       {field("min_friends", "At least this many friends")}
       {field("min_posts", "Posts or reels in the last 90 days")}
       {field("max_reports", "At most this many reports in 90 days")}
-      {field("wait_days", "Days before the tick is given by itself")}
+      {field("wait_days", "Days to wait before the tick is given")}
+      <Text variant="second" tone="muted">
+        To take a tick away, open the person from People and tap Remove badge.
+      </Text>
       <Button label="Save" full loading={busy} onPress={save} />
     </View>
   );

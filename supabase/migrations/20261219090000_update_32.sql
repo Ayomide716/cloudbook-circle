@@ -37,8 +37,9 @@ SELECT p.id, '2100-01-01'::timestamptz, now() FROM public.profiles p WHERE publi
 ON CONFLICT (user_id) DO UPDATE SET until = greatest(public.pro_members.until, EXCLUDED.until), updated_at = now();
 
 -- 3. Verified creators. The old rule (a tick the moment you reach 100 friends) is replaced:
--- you ask for the tick from Ember once you meet the conditions below; it waits a few days for an
--- admin to look, and is given then unless an admin turned it down or you were reported meanwhile.
+-- you ask once you meet the conditions below, and the tick is given by itself after a waiting
+-- time if you still meet them. Only unusual requests (new reports while waiting, or a sudden jump
+-- in friends) are held for an admin to look at.
 DROP TRIGGER IF EXISTS on_friendship_check_verification ON public.friendships;
 
 CREATE TABLE IF NOT EXISTS public.verification_settings (
@@ -47,7 +48,7 @@ CREATE TABLE IF NOT EXISTS public.verification_settings (
   min_friends integer NOT NULL DEFAULT 50 CHECK (min_friends BETWEEN 0 AND 100000),
   min_posts integer NOT NULL DEFAULT 5 CHECK (min_posts BETWEEN 0 AND 10000),
   max_reports integer NOT NULL DEFAULT 2 CHECK (max_reports BETWEEN 0 AND 1000),
-  wait_days integer NOT NULL DEFAULT 3 CHECK (wait_days BETWEEN 0 AND 60),
+  wait_days integer NOT NULL DEFAULT 7 CHECK (wait_days BETWEEN 0 AND 60),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO public.verification_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
@@ -63,7 +64,7 @@ CREATE TABLE IF NOT EXISTS public.verification_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   note text CHECK (note IS NULL OR char_length(note) <= 300),
-  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'held', 'approved', 'rejected')),
   checks jsonb NOT NULL DEFAULT '{}'::jsonb,
   reject_reason text CHECK (reject_reason IS NULL OR char_length(reject_reason) <= 300),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -71,7 +72,7 @@ CREATE TABLE IF NOT EXISTS public.verification_requests (
   decided_at timestamptz,
   decided_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS verification_one_pending ON public.verification_requests (user_id) WHERE status = 'pending';
+CREATE UNIQUE INDEX IF NOT EXISTS verification_one_open ON public.verification_requests (user_id) WHERE status IN ('pending', 'held');
 CREATE INDEX IF NOT EXISTS verification_requests_status_idx ON public.verification_requests (status, created_at);
 ALTER TABLE public.verification_requests ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "You and staff read verification requests" ON public.verification_requests;
@@ -128,7 +129,7 @@ DECLARE
 BEGIN
   IF me IS NULL THEN RAISE EXCEPTION 'Please sign in' USING ERRCODE = '42501'; END IF;
   IF (SELECT is_verified FROM profiles WHERE profiles.id = me) THEN RAISE EXCEPTION 'You''re already verified' USING ERRCODE = '22023'; END IF;
-  IF EXISTS (SELECT 1 FROM verification_requests r WHERE r.user_id = me AND r.status = 'pending') THEN
+  IF EXISTS (SELECT 1 FROM verification_requests r WHERE r.user_id = me AND r.status IN ('pending', 'held')) THEN
     RAISE EXCEPTION 'Your request is already being reviewed' USING ERRCODE = '22023';
   END IF;
   IF EXISTS (SELECT 1 FROM verification_requests r WHERE r.user_id = me AND r.status = 'rejected' AND r.decided_at > now() - interval '30 days') THEN
@@ -162,7 +163,7 @@ BEGIN
      SET status = CASE WHEN _approve THEN 'approved' ELSE 'rejected' END,
          reject_reason = CASE WHEN _approve THEN NULL ELSE nullif(left(trim(coalesce(_reason, '')), 300), '') END,
          decided_at = now(), decided_by = auth.uid()
-   WHERE id = _request AND status = 'pending'
+   WHERE id = _request AND status IN ('pending', 'held')
    RETURNING user_id INTO who;
   IF who IS NULL THEN RAISE EXCEPTION 'This request was already decided' USING ERRCODE = '22023'; END IF;
   IF _approve THEN UPDATE profiles SET is_verified = true WHERE id = who; END IF;
@@ -171,8 +172,10 @@ $$;
 REVOKE ALL ON FUNCTION public.decide_verification(uuid, boolean, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.decide_verification(uuid, boolean, text) TO authenticated;
 
--- Every hour: requests past their waiting time are approved if the person still meets every
--- condition (no new reports, still in good standing); otherwise they wait for an admin.
+-- Every hour, for requests past their waiting time:
+--   still meets every condition, no new reports, no sudden jump in friends: the tick is given;
+--   no longer meets the conditions: turned down (they can ask again in 30 days);
+--   new reports, or friends up by more than half and by 30 or more since asking: held for an admin.
 CREATE OR REPLACE FUNCTION public.approve_due_verifications()
 RETURNS integer
 LANGUAGE plpgsql
@@ -181,10 +184,23 @@ SET search_path = public
 AS $$
 DECLARE
   r record;
+  c jsonb;
   done integer := 0;
+  friends_then integer;
+  friends_now integer;
 BEGIN
-  FOR r IN SELECT id, user_id FROM verification_requests WHERE status = 'pending' AND decide_after <= now() LOOP
-    IF coalesce((public.verification_checks(r.user_id) ->> 'all_met')::boolean, false) THEN
+  FOR r IN SELECT id, user_id, checks FROM verification_requests WHERE status = 'pending' AND decide_after <= now() LOOP
+    c := public.verification_checks(r.user_id);
+    friends_then := coalesce((r.checks ->> 'friends')::int, 0);
+    friends_now := coalesce((c ->> 'friends')::int, 0);
+    IF NOT coalesce((c ->> 'all_met')::boolean, false) THEN
+      UPDATE verification_requests SET status = 'rejected', decided_at = now(),
+             reject_reason = 'You no longer met every condition when your waiting time ended.'
+       WHERE id = r.id AND status = 'pending';
+    ELSIF coalesce((c ->> 'reports')::int, 0) > coalesce((r.checks ->> 'reports')::int, 0)
+       OR (friends_now - friends_then >= 30 AND friends_now > friends_then * 1.5) THEN
+      UPDATE verification_requests SET status = 'held' WHERE id = r.id AND status = 'pending';
+    ELSE
       UPDATE verification_requests SET status = 'approved', decided_at = now() WHERE id = r.id AND status = 'pending';
       UPDATE profiles SET is_verified = true WHERE id = r.user_id;
       done := done + 1;
